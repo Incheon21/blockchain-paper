@@ -1,0 +1,39 @@
+# Operating system and editor files
+.DS_Store
+._*
+.idea/
+*.swp
+*.swo
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+wallet/
+wallets/
+
+# Dependencies and generated output
+node_modules/
+dist/
+build/
+bin/
+coverage/
+*.test
+*.out
+*.log
+
+# Fabric-generated identities, ledgers, and packages
+network/organizations/
+network/channel-artifacts/
+network/system-genesis-block/
+network/crypto-config/
+network/data/
+network/fabric-samples/
+*.tar.gz
+
+# Local document storage; never commit real student records
+storage/
