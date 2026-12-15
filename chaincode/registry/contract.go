@@ -9,9 +9,11 @@ import (
 	"github.com/hyperledger/fabric-contract-api-go/v2/contractapi"
 )
 
-// UniversityMSP is the only issuer in this initial prototype. This must match
-// the deployed network. Adding issuers requires a reviewed contract update.
-const UniversityMSP = "UniversityMSP"
+// AuthorityMSP is the only organization allowed to register issuers and change
+// their enabled flag. It is a bootstrap constant that must match the deployed
+// network's authority organization, so there is no "first caller becomes admin"
+// initializer to race for.
+const AuthorityMSP = "AuthorityMSP"
 
 var (
 	idPattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
@@ -21,28 +23,24 @@ var (
 // Application roles are custom CA-issued certificate attributes named "role".
 // They are separate from Fabric's infrastructure admin role.
 const (
-	RoleRegistrar   = "registrar"
-	RoleIssuerAdmin = "issuerAdmin"
+	RoleRegistrar       = "registrar"
+	RoleIssuerAdmin     = "issuerAdmin"
+	RoleGovernanceAdmin = "governanceAdmin"
 )
 
-// SmartContract exposes issuance, lifecycle, read, and verification
-// transactions. Issuer registration is reserved for a later version.
+// SmartContract exposes issuer governance, issuance, lifecycle, read, and
+// verification transactions.
 type SmartContract struct {
 	contractapi.Contract
 }
 
-// IssueDiploma records the hash of a finalized PDF. Only a registrar identity
-// belonging to UniversityMSP may issue. The caller cannot choose its issuer MSP.
+// IssueDiploma records the hash of a finalized PDF. The caller must hold
+// role=registrar and belong to a registered, enabled issuer. The caller cannot
+// choose its issuer MSP.
 func (s *SmartContract) IssueDiploma(ctx contractapi.TransactionContextInterface, diplomaID, documentHash string) (*Diploma, error) {
-	mspID, err := ctx.GetClientIdentity().GetMSPID()
+	mspID, err := requireEnabledIssuer(ctx, RoleRegistrar)
 	if err != nil {
-		return nil, fmt.Errorf("read caller MSP: %w", err)
-	}
-	if mspID != UniversityMSP {
-		return nil, fmt.Errorf("issuance requires %s membership", UniversityMSP)
-	}
-	if err := ctx.GetClientIdentity().AssertAttributeValue("role", RoleRegistrar); err != nil {
-		return nil, fmt.Errorf("issuance requires role=%s: %w", RoleRegistrar, err)
+		return nil, err
 	}
 	if !hashPattern.MatchString(documentHash) {
 		return nil, fmt.Errorf("documentHash must be a lowercase SHA-256 hex digest")
@@ -74,6 +72,8 @@ func (s *SmartContract) IssueDiploma(ctx contractapi.TransactionContextInterface
 // another issuer's records. The reason must come from the allowlist; detailed
 // explanations stay off-chain.
 func (s *SmartContract) RevokeDiploma(ctx contractapi.TransactionContextInterface, diplomaID, reasonCode string) (*Diploma, error) {
+	// Revocation stays available to a disabled issuer: disabling stops new
+	// issuance but must not stop an organization from withdrawing its records.
 	mspID, err := requireRole(ctx, RoleIssuerAdmin)
 	if err != nil {
 		return nil, err
@@ -108,7 +108,8 @@ func (s *SmartContract) RevokeDiploma(ctx contractapi.TransactionContextInterfac
 // be replaced; a revoked diploma needs a fresh issuance under the university's
 // own approval process.
 func (s *SmartContract) ReplaceDiploma(ctx contractapi.TransactionContextInterface, oldDiplomaID, newDiplomaID, newDocumentHash, reasonCode string) (*Diploma, error) {
-	mspID, err := requireRole(ctx, RoleIssuerAdmin)
+	// Replacement creates a new active diploma, so the issuer must be enabled.
+	mspID, err := requireEnabledIssuer(ctx, RoleIssuerAdmin)
 	if err != nil {
 		return nil, err
 	}

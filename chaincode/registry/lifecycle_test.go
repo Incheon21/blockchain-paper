@@ -38,12 +38,12 @@ func sameState(a, b map[string]string) bool {
 
 func issued(t *testing.T, id, hash string) (*contractapi.TransactionContext, *SmartContract) {
 	t.Helper()
-	ctx := testContext(UniversityMSP, RoleRegistrar)
+	ctx := as(ledgerWithIssuer(t), testIssuer, RoleRegistrar)
 	c := new(SmartContract)
 	if _, err := c.IssueDiploma(ctx, id, hash); err != nil {
 		t.Fatal(err)
 	}
-	return as(ctx, UniversityMSP, RoleIssuerAdmin), c
+	return as(ctx, testIssuer, RoleIssuerAdmin), c
 }
 
 func TestRevokeDiploma(t *testing.T) {
@@ -59,11 +59,11 @@ func TestRevokeDiploma(t *testing.T) {
 	if got.DocumentHash != hash || got.IssuedTxID != "tx-test" {
 		t.Fatalf("revocation changed issuance fields: %+v", got)
 	}
-	read, err := c.ReadDiploma(ctx, UniversityMSP, "d1")
+	read, err := c.ReadDiploma(ctx, testIssuer, "d1")
 	if err != nil || *read != *got {
 		t.Fatalf("stored record differs from returned record: %+v, %v", read, err)
 	}
-	if ok, err := c.VerifyDiploma(ctx, UniversityMSP, "d1", hash); err != nil || ok {
+	if ok, err := c.VerifyDiploma(ctx, testIssuer, "d1", hash); err != nil || ok {
 		t.Fatalf("revoked diploma verified as valid: %v, %v", ok, err)
 	}
 }
@@ -73,13 +73,13 @@ func TestRevokeRejections(t *testing.T) {
 	for _, tc := range []struct {
 		name, msp, role, id, reason string
 	}{
-		{"registrar cannot revoke", UniversityMSP, RoleRegistrar, "d1", "ADMIN_ERROR"},
-		{"missing role", UniversityMSP, "", "d1", "ADMIN_ERROR"},
-		{"other issuer cannot revoke", "AuthorityMSP", RoleIssuerAdmin, "d1", "ADMIN_ERROR"},
-		{"unknown reason", UniversityMSP, RoleIssuerAdmin, "d1", "STUDENT_NAME_CHANGED"},
-		{"empty reason", UniversityMSP, RoleIssuerAdmin, "d1", ""},
-		{"unknown diploma", UniversityMSP, RoleIssuerAdmin, "missing", "ADMIN_ERROR"},
-		{"invalid ID", UniversityMSP, RoleIssuerAdmin, "../d1", "ADMIN_ERROR"},
+		{"registrar cannot revoke", testIssuer, RoleRegistrar, "d1", "ADMIN_ERROR"},
+		{"missing role", testIssuer, "", "d1", "ADMIN_ERROR"},
+		{"other issuer cannot revoke", "OtherMSP", RoleIssuerAdmin, "d1", "ADMIN_ERROR"},
+		{"unknown reason", testIssuer, RoleIssuerAdmin, "d1", "STUDENT_NAME_CHANGED"},
+		{"empty reason", testIssuer, RoleIssuerAdmin, "d1", ""},
+		{"unknown diploma", testIssuer, RoleIssuerAdmin, "missing", "ADMIN_ERROR"},
+		{"invalid ID", testIssuer, RoleIssuerAdmin, "../d1", "ADMIN_ERROR"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base, c := issued(t, "d1", hash)
@@ -110,7 +110,7 @@ func TestRevokeIsTerminal(t *testing.T) {
 		t.Fatal("rejected transitions changed state")
 	}
 	// The registrar cannot reissue under the same ID to bypass revocation.
-	if _, err := c.IssueDiploma(as(ctx, UniversityMSP, RoleRegistrar), "d1", strings.Repeat("c", 64)); err == nil {
+	if _, err := c.IssueDiploma(as(ctx, testIssuer, RoleRegistrar), "d1", strings.Repeat("c", 64)); err == nil {
 		t.Fatal("revoked ID was reissued")
 	}
 }
@@ -125,17 +125,17 @@ func TestReplaceDiploma(t *testing.T) {
 	if got.DiplomaID != "d2" || got.Status != StatusActive || got.Replaces != "d1" || got.DocumentHash != newHash {
 		t.Fatalf("unexpected replacement: %+v", got)
 	}
-	old, err := c.ReadDiploma(ctx, UniversityMSP, "d1")
+	old, err := c.ReadDiploma(ctx, testIssuer, "d1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if old.Status != StatusSuperseded || old.ReplacedBy != "d2" || old.ReasonCode != ReasonDocumentReissued || old.DocumentHash != oldHash {
 		t.Fatalf("unexpected superseded record: %+v", old)
 	}
-	if ok, _ := c.VerifyDiploma(ctx, UniversityMSP, "d1", oldHash); ok {
+	if ok, _ := c.VerifyDiploma(ctx, testIssuer, "d1", oldHash); ok {
 		t.Fatal("superseded diploma verified as valid")
 	}
-	if ok, err := c.VerifyDiploma(ctx, UniversityMSP, "d2", newHash); err != nil || !ok {
+	if ok, err := c.VerifyDiploma(ctx, testIssuer, "d2", newHash); err != nil || !ok {
 		t.Fatalf("replacement did not verify: %v, %v", ok, err)
 	}
 	if _, err := c.ReplaceDiploma(ctx, "d1", "d3", strings.Repeat("c", 64), "ADMIN_ERROR"); err == nil {
@@ -155,19 +155,19 @@ func TestReplaceRejections(t *testing.T) {
 	for _, tc := range []struct {
 		name, msp, role, oldID, newID, hash, reason string
 	}{
-		{"registrar cannot replace", UniversityMSP, RoleRegistrar, "d1", "d2", good, "ADMIN_ERROR"},
-		{"other issuer cannot replace", "AuthorityMSP", RoleIssuerAdmin, "d1", "d2", good, "ADMIN_ERROR"},
-		{"unknown reason", UniversityMSP, RoleIssuerAdmin, "d1", "d2", good, "OTHER"},
-		{"invalid hash", UniversityMSP, RoleIssuerAdmin, "d1", "d2", "xyz", "ADMIN_ERROR"},
-		{"uppercase hash", UniversityMSP, RoleIssuerAdmin, "d1", "d2", strings.Repeat("B", 64), "ADMIN_ERROR"},
-		{"same ID", UniversityMSP, RoleIssuerAdmin, "d1", "d1", good, "ADMIN_ERROR"},
-		{"unknown old", UniversityMSP, RoleIssuerAdmin, "missing", "d2", good, "ADMIN_ERROR"},
-		{"new ID taken", UniversityMSP, RoleIssuerAdmin, "d1", "taken", good, "ADMIN_ERROR"},
-		{"invalid new ID", UniversityMSP, RoleIssuerAdmin, "d1", "../d2", good, "ADMIN_ERROR"},
+		{"registrar cannot replace", testIssuer, RoleRegistrar, "d1", "d2", good, "ADMIN_ERROR"},
+		{"other issuer cannot replace", "OtherMSP", RoleIssuerAdmin, "d1", "d2", good, "ADMIN_ERROR"},
+		{"unknown reason", testIssuer, RoleIssuerAdmin, "d1", "d2", good, "OTHER"},
+		{"invalid hash", testIssuer, RoleIssuerAdmin, "d1", "d2", "xyz", "ADMIN_ERROR"},
+		{"uppercase hash", testIssuer, RoleIssuerAdmin, "d1", "d2", strings.Repeat("B", 64), "ADMIN_ERROR"},
+		{"same ID", testIssuer, RoleIssuerAdmin, "d1", "d1", good, "ADMIN_ERROR"},
+		{"unknown old", testIssuer, RoleIssuerAdmin, "missing", "d2", good, "ADMIN_ERROR"},
+		{"new ID taken", testIssuer, RoleIssuerAdmin, "d1", "taken", good, "ADMIN_ERROR"},
+		{"invalid new ID", testIssuer, RoleIssuerAdmin, "d1", "../d2", good, "ADMIN_ERROR"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base, c := issued(t, "d1", strings.Repeat("a", 64))
-			if _, err := c.IssueDiploma(as(base, UniversityMSP, RoleRegistrar), "taken", strings.Repeat("c", 64)); err != nil {
+			if _, err := c.IssueDiploma(as(base, testIssuer, RoleRegistrar), "taken", strings.Repeat("c", 64)); err != nil {
 				t.Fatal(err)
 			}
 			before := snapshot(base)
@@ -187,10 +187,13 @@ func TestReplaceWritesExactlyTwoRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := ctx.GetStub().(*memoryStub).state
-	if len(state) != 2 {
-		t.Fatalf("expected exactly two records, got %d", len(state))
+	if len(state) != 3 { // issuer + two diplomas
+		t.Fatalf("expected issuer plus two diploma records, got %d", len(state))
 	}
-	for _, raw := range state {
+	for key, raw := range state {
+		if strings.HasPrefix(key, "\x00issuer\x00") {
+			continue
+		}
 		for _, field := range []string{`"diplomaId"`, `"issuerMSP"`, `"documentHash"`, `"status"`} {
 			if !bytes.Contains(raw, []byte(field)) {
 				t.Fatalf("record lacks %s: %s", field, raw)

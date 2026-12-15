@@ -45,6 +45,20 @@ func (i *testIdentity) AssertAttributeValue(name, value string) error {
 	return fmt.Errorf("attribute mismatch")
 }
 
+// testIssuer is the issuer organization used by tests. Production code has no
+// built-in issuer; tests register it the same way a deployment would.
+const testIssuer = "UniversityMSP"
+
+// ledgerWithIssuer returns a context with testIssuer registered and enabled.
+func ledgerWithIssuer(t *testing.T) *contractapi.TransactionContext {
+	t.Helper()
+	ctx := testContext(AuthorityMSP, RoleGovernanceAdmin)
+	if _, err := new(SmartContract).RegisterIssuer(ctx, testIssuer); err != nil {
+		t.Fatal(err)
+	}
+	return ctx
+}
+
 func testContext(msp, role string) *contractapi.TransactionContext {
 	ctx := new(contractapi.TransactionContext)
 	ctx.SetStub(&memoryStub{state: make(map[string][]byte)})
@@ -73,17 +87,17 @@ func TestDiplomaSchemaAllowsAbsentLifecycleFields(t *testing.T) {
 }
 
 func TestIssueReadVerify(t *testing.T) {
-	ctx := testContext(UniversityMSP, "registrar")
+	ctx := as(ledgerWithIssuer(t), testIssuer, RoleRegistrar)
 	contract := new(SmartContract)
 	hash := strings.Repeat("a", 64)
 	diploma, err := contract.IssueDiploma(ctx, "diploma-001", hash)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if diploma.IssuerMSP != UniversityMSP || diploma.Status != StatusActive || diploma.IssuedTxID != "tx-test" || diploma.IssuedAt != "2026-11-03T00:00:00Z" {
+	if diploma.IssuerMSP != testIssuer || diploma.Status != StatusActive || diploma.IssuedTxID != "tx-test" || diploma.IssuedAt != "2026-11-03T00:00:00Z" {
 		t.Fatalf("unexpected issuance metadata: %+v", diploma)
 	}
-	read, err := contract.ReadDiploma(ctx, UniversityMSP, "diploma-001")
+	read, err := contract.ReadDiploma(ctx, testIssuer, "diploma-001")
 	if err != nil || read == nil || *read != *diploma {
 		t.Fatalf("read did not preserve issued record: %+v, %v", read, err)
 	}
@@ -95,7 +109,7 @@ func TestIssueReadVerify(t *testing.T) {
 		{"modified file", strings.Repeat("b", 64), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := contract.VerifyDiploma(ctx, UniversityMSP, "diploma-001", tc.candidate)
+			got, err := contract.VerifyDiploma(ctx, testIssuer, "diploma-001", tc.candidate)
 			if err != nil || got != tc.want {
 				t.Fatalf("verify = %v, %v; want %v", got, err, tc.want)
 			}
@@ -104,7 +118,7 @@ func TestIssueReadVerify(t *testing.T) {
 	if _, err := contract.IssueDiploma(ctx, "diploma-001", strings.Repeat("c", 64)); err == nil {
 		t.Fatal("duplicate issuance succeeded")
 	}
-	after, err := contract.ReadDiploma(ctx, UniversityMSP, "diploma-001")
+	after, err := contract.ReadDiploma(ctx, testIssuer, "diploma-001")
 	if err != nil || after.DocumentHash != hash {
 		t.Fatal("duplicate issuance changed the original hash")
 	}
@@ -112,19 +126,20 @@ func TestIssueReadVerify(t *testing.T) {
 
 func TestRejectUnauthorizedAndMalformedIssuance(t *testing.T) {
 	for _, tc := range []struct{ name, msp, role, id, hash string }{
-		{"other organization", "AuthorityMSP", "registrar", "d1", strings.Repeat("a", 64)},
-		{"wrong role", UniversityMSP, "verifier", "d1", strings.Repeat("a", 64)},
-		{"missing role", UniversityMSP, "", "d1", strings.Repeat("a", 64)},
-		{"invalid hash", UniversityMSP, "registrar", "d1", "not-a-hash"},
-		{"invalid ID", UniversityMSP, "registrar", "../d1", strings.Repeat("a", 64)},
-		{"empty ID", UniversityMSP, "registrar", "", strings.Repeat("a", 64)},
+		{"unregistered organization", "OtherMSP", RoleRegistrar, "d1", strings.Repeat("a", 64)},
+		{"wrong role", testIssuer, "verifier", "d1", strings.Repeat("a", 64)},
+		{"missing role", testIssuer, "", "d1", strings.Repeat("a", 64)},
+		{"invalid hash", testIssuer, RoleRegistrar, "d1", "not-a-hash"},
+		{"invalid ID", testIssuer, RoleRegistrar, "../d1", strings.Repeat("a", 64)},
+		{"empty ID", testIssuer, RoleRegistrar, "", strings.Repeat("a", 64)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := testContext(tc.msp, tc.role)
-			if _, err := new(SmartContract).IssueDiploma(ctx, tc.id, tc.hash); err == nil {
+			base := ledgerWithIssuer(t)
+			before := snapshot(base)
+			if _, err := new(SmartContract).IssueDiploma(as(base, tc.msp, tc.role), tc.id, tc.hash); err == nil {
 				t.Fatal("expected rejection")
 			}
-			if len(ctx.GetStub().(*memoryStub).state) != 0 {
+			if !sameState(before, snapshot(base)) {
 				t.Fatal("rejected issuance wrote state")
 			}
 		})
@@ -132,15 +147,15 @@ func TestRejectUnauthorizedAndMalformedIssuance(t *testing.T) {
 }
 
 func TestVerificationErrors(t *testing.T) {
-	ctx := testContext(UniversityMSP, "verifier")
+	ctx := as(ledgerWithIssuer(t), testIssuer, "verifier")
 	contract := new(SmartContract)
-	if _, err := contract.ReadDiploma(ctx, UniversityMSP, "missing"); err == nil {
+	if _, err := contract.ReadDiploma(ctx, testIssuer, "missing"); err == nil {
 		t.Fatal("unknown diploma should return an error")
 	}
-	if ok, err := contract.VerifyDiploma(ctx, UniversityMSP, "missing", strings.Repeat("a", 64)); err == nil || ok {
+	if ok, err := contract.VerifyDiploma(ctx, testIssuer, "missing", strings.Repeat("a", 64)); err == nil || ok {
 		t.Fatal("unknown diploma verification should return an error")
 	}
-	if ok, err := contract.VerifyDiploma(ctx, UniversityMSP, "missing", "invalid"); err == nil || ok {
+	if ok, err := contract.VerifyDiploma(ctx, testIssuer, "missing", "invalid"); err == nil || ok {
 		t.Fatal("malformed hash should return an error")
 	}
 }
