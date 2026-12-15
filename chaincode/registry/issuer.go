@@ -116,7 +116,7 @@ func getIssuer(ctx contractapi.TransactionContextInterface, mspID string) (strin
 		return "", nil, fmt.Errorf("read issuer: %w", err)
 	}
 	if data == nil {
-		return "", nil, fmt.Errorf("issuer not found")
+		return "", nil, errIssuerNotFound
 	}
 	var issuer Issuer
 	if err := json.Unmarshal(data, &issuer); err != nil {

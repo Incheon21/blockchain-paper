@@ -63,8 +63,9 @@ func TestRevokeDiploma(t *testing.T) {
 	if err != nil || *read != *got {
 		t.Fatalf("stored record differs from returned record: %+v, %v", read, err)
 	}
-	if ok, err := c.VerifyDiploma(ctx, testIssuer, "d1", hash); err != nil || ok {
-		t.Fatalf("revoked diploma verified as valid: %v, %v", ok, err)
+	v, err := c.VerifyDiploma(ctx, testIssuer, "d1", hash)
+	if err != nil || !v.Found || !v.DocumentMatch || v.Status != StatusRevoked {
+		t.Fatalf("revoked record must match the file but report REVOKED: %+v, %v", v, err)
 	}
 }
 
@@ -132,11 +133,13 @@ func TestReplaceDiploma(t *testing.T) {
 	if old.Status != StatusSuperseded || old.ReplacedBy != "d2" || old.ReasonCode != ReasonDocumentReissued || old.DocumentHash != oldHash {
 		t.Fatalf("unexpected superseded record: %+v", old)
 	}
-	if ok, _ := c.VerifyDiploma(ctx, testIssuer, "d1", oldHash); ok {
-		t.Fatal("superseded diploma verified as valid")
+	v, err := c.VerifyDiploma(ctx, testIssuer, "d1", oldHash)
+	if err != nil || !v.DocumentMatch || v.Status != StatusSuperseded || v.ReplacedBy != "d2" {
+		t.Fatalf("superseded record must point to its successor: %+v, %v", v, err)
 	}
-	if ok, err := c.VerifyDiploma(ctx, testIssuer, "d2", newHash); err != nil || !ok {
-		t.Fatalf("replacement did not verify: %v, %v", ok, err)
+	v, err = c.VerifyDiploma(ctx, testIssuer, "d2", newHash)
+	if err != nil || !v.Found || !v.DocumentMatch || v.Status != StatusActive || v.ReplacedBy != "" {
+		t.Fatalf("replacement did not verify: %+v, %v", v, err)
 	}
 	if _, err := c.ReplaceDiploma(ctx, "d1", "d3", strings.Repeat("c", 64), "ADMIN_ERROR"); err == nil {
 		t.Fatal("superseded diploma was replaced again")

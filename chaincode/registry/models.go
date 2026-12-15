@@ -49,3 +49,24 @@ type Diploma struct {
 	ReplacedBy    string        `json:"replacedBy,omitempty" metadata:",optional"`
 	ReasonCode    ReasonCode    `json:"reasonCode,omitempty" metadata:",optional"`
 }
+
+// RegistryVerification reports what the ledger knows about a presented file.
+// Each field is a separate fact, and there is deliberately no combined "valid"
+// flag. The registry cannot say whether the person graduated; that evidence
+// comes from a signed academic attestation checked outside the chaincode.
+type RegistryVerification struct {
+	// Found is false when the issuer has no record with this ID.
+	Found bool `json:"found"`
+	// DocumentMatch is true when the candidate digest equals the recorded one.
+	// It is false whenever Found is false.
+	DocumentMatch bool `json:"documentMatch"`
+	// Status is the record's lifecycle state, empty when Found is false.
+	Status DiplomaStatus `json:"status,omitempty" metadata:",optional"`
+	// IssuerRegistered and IssuerEnabled describe the issuer's current authority
+	// to issue new diplomas. A disabled issuer's older records keep their own
+	// status; this is reported next to it, not folded into it.
+	IssuerRegistered bool `json:"issuerRegistered"`
+	IssuerEnabled    bool `json:"issuerEnabled"`
+	// ReplacedBy names the successor record when Status is SUPERSEDED.
+	ReplacedBy string `json:"replacedBy,omitempty" metadata:",optional"`
+}

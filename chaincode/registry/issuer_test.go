@@ -75,8 +75,12 @@ func TestDisabledIssuerCannotIssueOrReplaceButCanRevoke(t *testing.T) {
 		t.Fatal("rejected calls wrote state")
 	}
 	// Disabling does not rewrite history: the old diploma is still ACTIVE and verifies.
-	if ok, err := c.VerifyDiploma(base, testIssuer, "d1", hash); err != nil || !ok {
-		t.Fatalf("existing diploma changed when issuer was disabled: %v, %v", ok, err)
+	v, err := c.VerifyDiploma(base, testIssuer, "d1", hash)
+	if err != nil || !v.Found || !v.DocumentMatch || v.Status != StatusActive {
+		t.Fatalf("existing diploma changed when issuer was disabled: %+v, %v", v, err)
+	}
+	if !v.IssuerRegistered || v.IssuerEnabled {
+		t.Fatalf("issuer state must be reported separately: %+v", v)
 	}
 	if got, err := c.RevokeDiploma(base, "d1", "FRAUD_CONFIRMED"); err != nil || got.Status != StatusRevoked {
 		t.Fatalf("disabled issuer could not revoke: %+v, %v", got, err)

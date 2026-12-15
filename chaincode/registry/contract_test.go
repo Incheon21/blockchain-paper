@@ -110,8 +110,8 @@ func TestIssueReadVerify(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := contract.VerifyDiploma(ctx, testIssuer, "diploma-001", tc.candidate)
-			if err != nil || got != tc.want {
-				t.Fatalf("verify = %v, %v; want %v", got, err, tc.want)
+			if err != nil || !got.Found || got.DocumentMatch != tc.want || got.Status != StatusActive {
+				t.Fatalf("verify = %+v, %v; want match=%v, ACTIVE", got, err, tc.want)
 			}
 		})
 	}
@@ -152,10 +152,17 @@ func TestVerificationErrors(t *testing.T) {
 	if _, err := contract.ReadDiploma(ctx, testIssuer, "missing"); err == nil {
 		t.Fatal("unknown diploma should return an error")
 	}
-	if ok, err := contract.VerifyDiploma(ctx, testIssuer, "missing", strings.Repeat("a", 64)); err == nil || ok {
-		t.Fatal("unknown diploma verification should return an error")
-	}
-	if ok, err := contract.VerifyDiploma(ctx, testIssuer, "missing", "invalid"); err == nil || ok {
-		t.Fatal("malformed hash should return an error")
+	for _, tc := range []struct{ name, issuer, id, hash string }{
+		{"malformed hash", testIssuer, "missing", "invalid"},
+		{"uppercase hash", testIssuer, "missing", strings.Repeat("A", 64)},
+		{"malformed diploma ID", testIssuer, "../x", strings.Repeat("a", 64)},
+		{"empty diploma ID", testIssuer, "", strings.Repeat("a", 64)},
+		{"malformed issuer", "bad issuer", "d1", strings.Repeat("a", 64)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, err := contract.VerifyDiploma(ctx, tc.issuer, tc.id, tc.hash); err == nil || got != nil {
+				t.Fatalf("expected error, got %+v, %v", got, err)
+			}
+		})
 	}
 }

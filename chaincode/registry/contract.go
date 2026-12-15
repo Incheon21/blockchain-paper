@@ -2,6 +2,7 @@ package registry
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"time"
@@ -16,6 +17,9 @@ import (
 const AuthorityMSP = "AuthorityMSP"
 
 var (
+	errDiplomaNotFound = errors.New("diploma not found")
+	errIssuerNotFound  = errors.New("issuer not found")
+
 	idPattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 	hashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
@@ -169,17 +173,38 @@ func (s *SmartContract) ReadDiploma(ctx contractapi.TransactionContextInterface,
 	return diploma, err
 }
 
-// VerifyDiploma checks exact-file integrity and active status. An unknown record
-// returns an error; a known record with a different hash returns false.
-func (s *SmartContract) VerifyDiploma(ctx contractapi.TransactionContextInterface, issuerMSP, diplomaID, candidateHash string) (bool, error) {
+// VerifyDiploma reports what the registry knows about a presented file, as
+// separate facts. It does not return an overall "valid" verdict: whether the
+// holder actually graduated is outside the ledger and is the job of the signed
+// academic attestation. An unknown record returns found=false rather than an
+// error; malformed input returns an error.
+func (s *SmartContract) VerifyDiploma(ctx contractapi.TransactionContextInterface, issuerMSP, diplomaID, candidateHash string) (*RegistryVerification, error) {
 	if !hashPattern.MatchString(candidateHash) {
-		return false, fmt.Errorf("candidateHash must be a lowercase SHA-256 hex digest")
+		return nil, fmt.Errorf("candidateHash must be a lowercase SHA-256 hex digest")
 	}
-	diploma, err := s.ReadDiploma(ctx, issuerMSP, diplomaID)
+	if _, err := diplomaKey(ctx, issuerMSP, diplomaID); err != nil {
+		return nil, err
+	}
+	result := &RegistryVerification{}
+	switch _, issuer, err := getIssuer(ctx, issuerMSP); {
+	case err == nil:
+		result.IssuerRegistered = true
+		result.IssuerEnabled = issuer.Enabled
+	case !errors.Is(err, errIssuerNotFound):
+		return nil, err
+	}
+	_, diploma, err := getDiploma(ctx, issuerMSP, diplomaID)
+	if errors.Is(err, errDiplomaNotFound) {
+		return result, nil
+	}
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return diploma.Status == StatusActive && diploma.DocumentHash == candidateHash, nil
+	result.Found = true
+	result.DocumentMatch = diploma.DocumentHash == candidateHash
+	result.Status = diploma.Status
+	result.ReplacedBy = diploma.ReplacedBy
+	return result, nil
 }
 
 func diplomaKey(ctx contractapi.TransactionContextInterface, issuerMSP, diplomaID string) (string, error) {
@@ -250,7 +275,7 @@ func getDiploma(ctx contractapi.TransactionContextInterface, issuerMSP, diplomaI
 		return "", nil, fmt.Errorf("read diploma: %w", err)
 	}
 	if data == nil {
-		return "", nil, fmt.Errorf("diploma not found")
+		return "", nil, errDiplomaNotFound
 	}
 	var diploma Diploma
 	if err := json.Unmarshal(data, &diploma); err != nil {
