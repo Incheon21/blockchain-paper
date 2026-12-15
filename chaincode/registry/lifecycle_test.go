@@ -1,0 +1,200 @@
+package registry
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/hyperledger/fabric-contract-api-go/v2/contractapi"
+)
+
+// as returns a context that shares ctx's ledger state but uses another caller.
+func as(ctx *contractapi.TransactionContext, msp, role string) *contractapi.TransactionContext {
+	next := new(contractapi.TransactionContext)
+	next.SetStub(ctx.GetStub())
+	next.SetClientIdentity(&testIdentity{msp: msp, role: role})
+	return next
+}
+
+func snapshot(ctx *contractapi.TransactionContext) map[string]string {
+	out := make(map[string]string)
+	for k, v := range ctx.GetStub().(*memoryStub).state {
+		out[k] = string(v)
+	}
+	return out
+}
+
+func sameState(a, b map[string]string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if b[k] != v {
+			return false
+		}
+	}
+	return true
+}
+
+func issued(t *testing.T, id, hash string) (*contractapi.TransactionContext, *SmartContract) {
+	t.Helper()
+	ctx := testContext(UniversityMSP, RoleRegistrar)
+	c := new(SmartContract)
+	if _, err := c.IssueDiploma(ctx, id, hash); err != nil {
+		t.Fatal(err)
+	}
+	return as(ctx, UniversityMSP, RoleIssuerAdmin), c
+}
+
+func TestRevokeDiploma(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	ctx, c := issued(t, "d1", hash)
+	got, err := c.RevokeDiploma(ctx, "d1", "FRAUD_CONFIRMED")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != StatusRevoked || got.ReasonCode != ReasonFraudConfirmed {
+		t.Fatalf("unexpected revoked record: %+v", got)
+	}
+	if got.DocumentHash != hash || got.IssuedTxID != "tx-test" {
+		t.Fatalf("revocation changed issuance fields: %+v", got)
+	}
+	read, err := c.ReadDiploma(ctx, UniversityMSP, "d1")
+	if err != nil || *read != *got {
+		t.Fatalf("stored record differs from returned record: %+v, %v", read, err)
+	}
+	if ok, err := c.VerifyDiploma(ctx, UniversityMSP, "d1", hash); err != nil || ok {
+		t.Fatalf("revoked diploma verified as valid: %v, %v", ok, err)
+	}
+}
+
+func TestRevokeRejections(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	for _, tc := range []struct {
+		name, msp, role, id, reason string
+	}{
+		{"registrar cannot revoke", UniversityMSP, RoleRegistrar, "d1", "ADMIN_ERROR"},
+		{"missing role", UniversityMSP, "", "d1", "ADMIN_ERROR"},
+		{"other issuer cannot revoke", "AuthorityMSP", RoleIssuerAdmin, "d1", "ADMIN_ERROR"},
+		{"unknown reason", UniversityMSP, RoleIssuerAdmin, "d1", "STUDENT_NAME_CHANGED"},
+		{"empty reason", UniversityMSP, RoleIssuerAdmin, "d1", ""},
+		{"unknown diploma", UniversityMSP, RoleIssuerAdmin, "missing", "ADMIN_ERROR"},
+		{"invalid ID", UniversityMSP, RoleIssuerAdmin, "../d1", "ADMIN_ERROR"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base, c := issued(t, "d1", hash)
+			before := snapshot(base)
+			if _, err := c.RevokeDiploma(as(base, tc.msp, tc.role), tc.id, tc.reason); err == nil {
+				t.Fatal("expected rejection")
+			}
+			if !sameState(before, snapshot(base)) {
+				t.Fatal("rejected revocation wrote state")
+			}
+		})
+	}
+}
+
+func TestRevokeIsTerminal(t *testing.T) {
+	ctx, c := issued(t, "d1", strings.Repeat("a", 64))
+	if _, err := c.RevokeDiploma(ctx, "d1", "ADMIN_ERROR"); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshot(ctx)
+	if _, err := c.RevokeDiploma(ctx, "d1", "FRAUD_CONFIRMED"); err == nil || !strings.Contains(err.Error(), "invalid state") {
+		t.Fatalf("second revocation: %v", err)
+	}
+	if _, err := c.ReplaceDiploma(ctx, "d1", "d2", strings.Repeat("b", 64), "DOCUMENT_REISSUED"); err == nil || !strings.Contains(err.Error(), "invalid state") {
+		t.Fatalf("replacing a revoked diploma: %v", err)
+	}
+	if !sameState(before, snapshot(ctx)) {
+		t.Fatal("rejected transitions changed state")
+	}
+	// The registrar cannot reissue under the same ID to bypass revocation.
+	if _, err := c.IssueDiploma(as(ctx, UniversityMSP, RoleRegistrar), "d1", strings.Repeat("c", 64)); err == nil {
+		t.Fatal("revoked ID was reissued")
+	}
+}
+
+func TestReplaceDiploma(t *testing.T) {
+	oldHash, newHash := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	ctx, c := issued(t, "d1", oldHash)
+	got, err := c.ReplaceDiploma(ctx, "d1", "d2", newHash, "DOCUMENT_REISSUED")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.DiplomaID != "d2" || got.Status != StatusActive || got.Replaces != "d1" || got.DocumentHash != newHash {
+		t.Fatalf("unexpected replacement: %+v", got)
+	}
+	old, err := c.ReadDiploma(ctx, UniversityMSP, "d1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if old.Status != StatusSuperseded || old.ReplacedBy != "d2" || old.ReasonCode != ReasonDocumentReissued || old.DocumentHash != oldHash {
+		t.Fatalf("unexpected superseded record: %+v", old)
+	}
+	if ok, _ := c.VerifyDiploma(ctx, UniversityMSP, "d1", oldHash); ok {
+		t.Fatal("superseded diploma verified as valid")
+	}
+	if ok, err := c.VerifyDiploma(ctx, UniversityMSP, "d2", newHash); err != nil || !ok {
+		t.Fatalf("replacement did not verify: %v, %v", ok, err)
+	}
+	if _, err := c.ReplaceDiploma(ctx, "d1", "d3", strings.Repeat("c", 64), "ADMIN_ERROR"); err == nil {
+		t.Fatal("superseded diploma was replaced again")
+	}
+	if _, err := c.RevokeDiploma(ctx, "d1", "ADMIN_ERROR"); err == nil {
+		t.Fatal("superseded diploma was revoked")
+	}
+	// The replacement itself can be revoked or replaced later.
+	if _, err := c.RevokeDiploma(ctx, "d2", "ADMIN_ERROR"); err != nil {
+		t.Fatalf("revoking replacement: %v", err)
+	}
+}
+
+func TestReplaceRejections(t *testing.T) {
+	good := strings.Repeat("b", 64)
+	for _, tc := range []struct {
+		name, msp, role, oldID, newID, hash, reason string
+	}{
+		{"registrar cannot replace", UniversityMSP, RoleRegistrar, "d1", "d2", good, "ADMIN_ERROR"},
+		{"other issuer cannot replace", "AuthorityMSP", RoleIssuerAdmin, "d1", "d2", good, "ADMIN_ERROR"},
+		{"unknown reason", UniversityMSP, RoleIssuerAdmin, "d1", "d2", good, "OTHER"},
+		{"invalid hash", UniversityMSP, RoleIssuerAdmin, "d1", "d2", "xyz", "ADMIN_ERROR"},
+		{"uppercase hash", UniversityMSP, RoleIssuerAdmin, "d1", "d2", strings.Repeat("B", 64), "ADMIN_ERROR"},
+		{"same ID", UniversityMSP, RoleIssuerAdmin, "d1", "d1", good, "ADMIN_ERROR"},
+		{"unknown old", UniversityMSP, RoleIssuerAdmin, "missing", "d2", good, "ADMIN_ERROR"},
+		{"new ID taken", UniversityMSP, RoleIssuerAdmin, "d1", "taken", good, "ADMIN_ERROR"},
+		{"invalid new ID", UniversityMSP, RoleIssuerAdmin, "d1", "../d2", good, "ADMIN_ERROR"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base, c := issued(t, "d1", strings.Repeat("a", 64))
+			if _, err := c.IssueDiploma(as(base, UniversityMSP, RoleRegistrar), "taken", strings.Repeat("c", 64)); err != nil {
+				t.Fatal(err)
+			}
+			before := snapshot(base)
+			if _, err := c.ReplaceDiploma(as(base, tc.msp, tc.role), tc.oldID, tc.newID, tc.hash, tc.reason); err == nil {
+				t.Fatal("expected rejection")
+			}
+			if !sameState(before, snapshot(base)) {
+				t.Fatal("rejected replacement wrote state")
+			}
+		})
+	}
+}
+
+func TestReplaceWritesExactlyTwoRecords(t *testing.T) {
+	ctx, c := issued(t, "d1", strings.Repeat("a", 64))
+	if _, err := c.ReplaceDiploma(ctx, "d1", "d2", strings.Repeat("b", 64), "ADMIN_ERROR"); err != nil {
+		t.Fatal(err)
+	}
+	state := ctx.GetStub().(*memoryStub).state
+	if len(state) != 2 {
+		t.Fatalf("expected exactly two records, got %d", len(state))
+	}
+	for _, raw := range state {
+		for _, field := range []string{`"diplomaId"`, `"issuerMSP"`, `"documentHash"`, `"status"`} {
+			if !bytes.Contains(raw, []byte(field)) {
+				t.Fatalf("record lacks %s: %s", field, raw)
+			}
+		}
+	}
+}

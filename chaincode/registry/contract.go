@@ -18,8 +18,15 @@ var (
 	hashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
-// SmartContract exposes the initial issue/read/verify transactions. Issuer
-// registration, revocation, and replacement are reserved for later versions.
+// Application roles are custom CA-issued certificate attributes named "role".
+// They are separate from Fabric's infrastructure admin role.
+const (
+	RoleRegistrar   = "registrar"
+	RoleIssuerAdmin = "issuerAdmin"
+)
+
+// SmartContract exposes issuance, lifecycle, read, and verification
+// transactions. Issuer registration is reserved for a later version.
 type SmartContract struct {
 	contractapi.Contract
 }
@@ -34,8 +41,8 @@ func (s *SmartContract) IssueDiploma(ctx contractapi.TransactionContextInterface
 	if mspID != UniversityMSP {
 		return nil, fmt.Errorf("issuance requires %s membership", UniversityMSP)
 	}
-	if err := ctx.GetClientIdentity().AssertAttributeValue("role", "registrar"); err != nil {
-		return nil, fmt.Errorf("issuance requires role=registrar: %w", err)
+	if err := ctx.GetClientIdentity().AssertAttributeValue("role", RoleRegistrar); err != nil {
+		return nil, fmt.Errorf("issuance requires role=%s: %w", RoleRegistrar, err)
 	}
 	if !hashPattern.MatchString(documentHash) {
 		return nil, fmt.Errorf("documentHash must be a lowercase SHA-256 hex digest")
@@ -51,53 +58,114 @@ func (s *SmartContract) IssueDiploma(ctx contractapi.TransactionContextInterface
 	if existing != nil {
 		return nil, fmt.Errorf("diploma already exists")
 	}
-	timestamp, err := ctx.GetStub().GetTxTimestamp()
+	now, txID, err := txMetadata(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("read transaction timestamp: %w", err)
+		return nil, err
 	}
-	if timestamp == nil {
-		return nil, fmt.Errorf("transaction timestamp is missing")
-	}
-	if err := timestamp.CheckValid(); err != nil {
-		return nil, fmt.Errorf("invalid transaction timestamp: %w", err)
-	}
-	now := timestamp.AsTime().UTC().Format(time.RFC3339Nano)
-	txID := ctx.GetStub().GetTxID()
-	diploma := &Diploma{
-		SchemaVersion: SchemaVersion,
-		DiplomaID:     diplomaID, IssuerMSP: mspID, DocumentHash: documentHash,
-		Status: StatusActive, IssuedAt: now, UpdatedAt: now,
-		IssuedTxID: txID, LastTxID: txID,
-	}
-	data, err := json.Marshal(diploma)
-	if err != nil {
-		return nil, fmt.Errorf("encode diploma: %w", err)
-	}
-	if err := ctx.GetStub().PutState(key, data); err != nil {
-		return nil, fmt.Errorf("write diploma: %w", err)
+	diploma := newActiveDiploma(mspID, diplomaID, documentHash, now, txID)
+	if err := putDiploma(ctx, key, diploma); err != nil {
+		return nil, err
 	}
 	return diploma, nil
+}
+
+// RevokeDiploma marks one of the caller's own active diplomas as revoked. The
+// issuer is derived from the caller's identity; a university cannot revoke
+// another issuer's records. The reason must come from the allowlist; detailed
+// explanations stay off-chain.
+func (s *SmartContract) RevokeDiploma(ctx contractapi.TransactionContextInterface, diplomaID, reasonCode string) (*Diploma, error) {
+	mspID, err := requireRole(ctx, RoleIssuerAdmin)
+	if err != nil {
+		return nil, err
+	}
+	reason, err := parseReasonCode(reasonCode)
+	if err != nil {
+		return nil, err
+	}
+	key, diploma, err := getDiploma(ctx, mspID, diplomaID)
+	if err != nil {
+		return nil, err
+	}
+	if diploma.Status != StatusActive {
+		return nil, fmt.Errorf("invalid state: diploma is %s, only ACTIVE diplomas can be revoked", diploma.Status)
+	}
+	now, txID, err := txMetadata(ctx)
+	if err != nil {
+		return nil, err
+	}
+	diploma.Status = StatusRevoked
+	diploma.ReasonCode = reason
+	diploma.UpdatedAt = now
+	diploma.LastTxID = txID
+	if err := putDiploma(ctx, key, diploma); err != nil {
+		return nil, err
+	}
+	return diploma, nil
+}
+
+// ReplaceDiploma atomically supersedes one of the caller's active diplomas and
+// creates its replacement. Both records are linked. Only ACTIVE originals can
+// be replaced; a revoked diploma needs a fresh issuance under the university's
+// own approval process.
+func (s *SmartContract) ReplaceDiploma(ctx contractapi.TransactionContextInterface, oldDiplomaID, newDiplomaID, newDocumentHash, reasonCode string) (*Diploma, error) {
+	mspID, err := requireRole(ctx, RoleIssuerAdmin)
+	if err != nil {
+		return nil, err
+	}
+	reason, err := parseReasonCode(reasonCode)
+	if err != nil {
+		return nil, err
+	}
+	if !hashPattern.MatchString(newDocumentHash) {
+		return nil, fmt.Errorf("newDocumentHash must be a lowercase SHA-256 hex digest")
+	}
+	if oldDiplomaID == newDiplomaID {
+		return nil, fmt.Errorf("replacement must use a new diplomaId")
+	}
+	oldKey, old, err := getDiploma(ctx, mspID, oldDiplomaID)
+	if err != nil {
+		return nil, err
+	}
+	if old.Status != StatusActive {
+		return nil, fmt.Errorf("invalid state: diploma is %s, only ACTIVE diplomas can be replaced", old.Status)
+	}
+	newKey, err := diplomaKey(ctx, mspID, newDiplomaID)
+	if err != nil {
+		return nil, err
+	}
+	existing, err := ctx.GetStub().GetState(newKey)
+	if err != nil {
+		return nil, fmt.Errorf("read diploma: %w", err)
+	}
+	if existing != nil {
+		return nil, fmt.Errorf("replacement diploma already exists")
+	}
+	now, txID, err := txMetadata(ctx)
+	if err != nil {
+		return nil, err
+	}
+	old.Status = StatusSuperseded
+	old.ReplacedBy = newDiplomaID
+	old.ReasonCode = reason
+	old.UpdatedAt = now
+	old.LastTxID = txID
+	replacement := newActiveDiploma(mspID, newDiplomaID, newDocumentHash, now, txID)
+	replacement.Replaces = oldDiplomaID
+	replacement.ReasonCode = reason
+	if err := putDiploma(ctx, oldKey, old); err != nil {
+		return nil, err
+	}
+	if err := putDiploma(ctx, newKey, replacement); err != nil {
+		return nil, err
+	}
+	return replacement, nil
 }
 
 // ReadDiploma returns a record to a caller allowed to query this Fabric channel.
 // A public website will need a backend with a Fabric identity.
 func (s *SmartContract) ReadDiploma(ctx contractapi.TransactionContextInterface, issuerMSP, diplomaID string) (*Diploma, error) {
-	key, err := diplomaKey(ctx, issuerMSP, diplomaID)
-	if err != nil {
-		return nil, err
-	}
-	data, err := ctx.GetStub().GetState(key)
-	if err != nil {
-		return nil, fmt.Errorf("read diploma: %w", err)
-	}
-	if data == nil {
-		return nil, fmt.Errorf("diploma not found")
-	}
-	var diploma Diploma
-	if err := json.Unmarshal(data, &diploma); err != nil {
-		return nil, fmt.Errorf("decode diploma: %w", err)
-	}
-	return &diploma, nil
+	_, diploma, err := getDiploma(ctx, issuerMSP, diplomaID)
+	return diploma, err
 }
 
 // VerifyDiploma checks exact-file integrity and active status. An unknown record
@@ -122,4 +190,81 @@ func diplomaKey(ctx contractapi.TransactionContextInterface, issuerMSP, diplomaI
 		return "", fmt.Errorf("create diploma key: %w", err)
 	}
 	return key, nil
+}
+
+// requireRole returns the caller's MSP ID after checking its role attribute.
+func requireRole(ctx contractapi.TransactionContextInterface, role string) (string, error) {
+	mspID, err := ctx.GetClientIdentity().GetMSPID()
+	if err != nil {
+		return "", fmt.Errorf("read caller MSP: %w", err)
+	}
+	if err := ctx.GetClientIdentity().AssertAttributeValue("role", role); err != nil {
+		return "", fmt.Errorf("operation requires role=%s: %w", role, err)
+	}
+	return mspID, nil
+}
+
+func parseReasonCode(value string) (ReasonCode, error) {
+	switch reason := ReasonCode(value); reason {
+	case ReasonAdminError, ReasonFraudConfirmed, ReasonDocumentReissued:
+		return reason, nil
+	default:
+		return "", fmt.Errorf("unknown reasonCode %q", value)
+	}
+}
+
+// txMetadata returns the transaction timestamp in UTC RFC3339 and the
+// transaction ID. The timestamp is client-supplied proposal metadata, not a
+// trusted time source.
+func txMetadata(ctx contractapi.TransactionContextInterface) (string, string, error) {
+	timestamp, err := ctx.GetStub().GetTxTimestamp()
+	if err != nil {
+		return "", "", fmt.Errorf("read transaction timestamp: %w", err)
+	}
+	if timestamp == nil {
+		return "", "", fmt.Errorf("transaction timestamp is missing")
+	}
+	if err := timestamp.CheckValid(); err != nil {
+		return "", "", fmt.Errorf("invalid transaction timestamp: %w", err)
+	}
+	return timestamp.AsTime().UTC().Format(time.RFC3339Nano), ctx.GetStub().GetTxID(), nil
+}
+
+func newActiveDiploma(issuerMSP, diplomaID, documentHash, now, txID string) *Diploma {
+	return &Diploma{
+		SchemaVersion: SchemaVersion,
+		DiplomaID:     diplomaID, IssuerMSP: issuerMSP, DocumentHash: documentHash,
+		Status: StatusActive, IssuedAt: now, UpdatedAt: now,
+		IssuedTxID: txID, LastTxID: txID,
+	}
+}
+
+func getDiploma(ctx contractapi.TransactionContextInterface, issuerMSP, diplomaID string) (string, *Diploma, error) {
+	key, err := diplomaKey(ctx, issuerMSP, diplomaID)
+	if err != nil {
+		return "", nil, err
+	}
+	data, err := ctx.GetStub().GetState(key)
+	if err != nil {
+		return "", nil, fmt.Errorf("read diploma: %w", err)
+	}
+	if data == nil {
+		return "", nil, fmt.Errorf("diploma not found")
+	}
+	var diploma Diploma
+	if err := json.Unmarshal(data, &diploma); err != nil {
+		return "", nil, fmt.Errorf("decode diploma: %w", err)
+	}
+	return key, &diploma, nil
+}
+
+func putDiploma(ctx contractapi.TransactionContextInterface, key string, diploma *Diploma) error {
+	data, err := json.Marshal(diploma)
+	if err != nil {
+		return fmt.Errorf("encode diploma: %w", err)
+	}
+	if err := ctx.GetStub().PutState(key, data); err != nil {
+		return fmt.Errorf("write diploma: %w", err)
+	}
+	return nil
 }
