@@ -8,7 +8,7 @@ The registry will record diploma hashes and lifecycle status. PDFs and student i
 
 Two Go modules are implemented and unit-tested; nothing is deployed.
 
-- `chaincode/`: issuer registry and governance, issuance, revocation, atomic replacement, reads, and a registry verification result that reports file match, record status and issuer state as separate facts.
+- `chaincode/`: issuer registry and governance, issuance, revocation, replacement (one transaction), reads, and a registry verification result that reports file match, record status and issuer state as separate facts.
 - `attestation/`: signed academic-status attestations (Ed25519), a verifier with a freshness policy, a simulated oracle, and a report that keeps registry and academic findings separate.
 
 Not implemented: a Fabric network, the TypeScript backend, the verification UI, any real institutional integration, endorsement and concurrency tests, and the baseline and performance experiments. The unit tests use an in-memory stub, so they do not show that Fabric enforces endorsement policies, validates commits, or resolves concurrent transactions. The attestation protocol follows the paper draft's specification and has no formal security analysis.

@@ -21,7 +21,7 @@ The caller's MSP ID and role are always taken from the authenticated Fabric iden
 
 Reads rely on channel access policies. Public employers will need a backend Fabric identity. This version does not enforce a separate verifier certificate attribute for reads.
 
-Generate an opaque random ID outside chaincode. Hash the finalized PDF bytes with SHA-256 and pass its lowercase hex digest. Never pass student details or PDF bytes to these functions. On macOS:
+Generate an opaque random ID outside chaincode. The contract only checks the format (1 to 128 ASCII letters, digits, underscores or hyphens); it cannot tell a random ID from a student number, so opacity is a convention the client must follow. A linkable ID next to a status such as `REVOKED` with reason `FRAUD_CONFIRMED` would put a sensitive fact on the ledger. Hash the finalized PDF bytes with SHA-256 and pass its lowercase hex digest. Never pass student details or PDF bytes to these functions. On macOS:
 
 ```sh
 shasum -a 256 /path/to/final-diploma.pdf
@@ -36,7 +36,7 @@ make fmt
 make check
 ```
 
-Tests cover contract registration and schema, issuance and readback, duplicate protection, issuer registration and governance rejections, the revoke and replace transitions (valid, invalid, wrong role, cross-issuer), disabled-issuer behavior, the separated verification result, and that rejected calls write nothing. They use an in-memory stub and do not exercise Fabric endorsement, commit validation, or concurrency. In particular, the claim that a concurrent issuer disable and issuance cannot both commit relies on Fabric's read-set version check at commit (Androulaki et al., EuroSys 2018, Sec. 3.4) and is not tested here.
+Tests cover contract registration and schema, issuance and readback, duplicate protection, issuer registration and governance rejections, the revoke and replace transitions (valid, invalid, wrong role, cross-issuer), disabled-issuer behavior, the separated verification result, and that rejected calls write nothing. They use an in-memory stub and do not exercise Fabric endorsement, commit validation, or concurrency. Two properties depend on Fabric itself and are not tested here. Replacement writes both records in one transaction, so it is atomic only because Fabric discards the write set when the chaincode returns an error. For an issuer disable racing with an issuance, the issuer record is read during issuance, so it is in the transaction's read set. Fabric's validation step marks a transaction invalid if a key it read changed in an earlier committed transaction (Androulaki et al., EuroSys 2018, Sec. 3.2 and 3.4). That means an issuance simulated before a disable cannot commit after it; an issuance ordered before the disable can still commit. This reasoning is from the paper's architecture description, which predates current Fabric releases, and has not been checked on a running network.
 
 ## Call after network deployment
 

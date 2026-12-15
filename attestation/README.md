@@ -16,16 +16,18 @@ Outcomes: `VALID`, `UNAVAILABLE`, `MALFORMED`, `UNKNOWN_KEY`, `BAD_SIGNATURE`, `
 
 Design choices to know about:
 
-- The signature is checked over the exact payload bytes before any payload field is parsed, so malformed content from an unauthenticated sender is never interpreted. The envelope's key ID is only a lookup hint; the signed payload must repeat it.
-- Signatures use Ed25519ctx (RFC 8032, Section 5.1) with the context string `diploma-attestation-v1`, so a plain Ed25519 signature over the same bytes, made for another purpose, does not verify here. RFC 8032 is an IRTF informational RFC, not a peer-reviewed paper.
-- The verifier holds the expected challenge, so replay protection needs no server-side state: an old attestation carries an old challenge and fails with `CHALLENGE_MISMATCH`.
+- The signature is checked over the exact payload bytes before any payload field is parsed, so an unauthenticated sender cannot make the verifier interpret payload content. The outer envelope is parsed first, to read the key ID and byte strings and find the key. The key ID is only a lookup hint; the signed payload must repeat it.
+- Signatures use Ed25519ctx (RFC 8032, Section 5.1) with the context string `diploma-attestation-v1`, so a plain Ed25519 signature over the same bytes, made for another purpose, does not verify here. RFC 8032 is an IRTF informational RFC, not a peer-reviewed paper. Go's standard library supports Ed25519ctx. I have not checked whether the planned TypeScript backend's libraries do; many non-Go libraries expose only plain Ed25519, so check before building a non-Go verifier. If they do not, the alternative is plain Ed25519 with the context string placed inside the signed payload.
+- `Verify` checks that the attestation echoes the challenge in the request it is given. It cannot tell whether that challenge was fresh. Replay protection therefore needs the caller to generate a new challenge for every request, keep it for the life of that request, and never reuse it. Reuse of a challenge within the freshness window lets a captured attestation verify again (`TestVerifyAloneCannotDetectChallengeReuse`). `ChallengeBook` helps by issuing challenges, redeeming each once, and expiring them; the backend must still call it.
 - The freshness policy has two numbers, `MaxAge` and `ClockSkew`. The defaults (5 minutes, 1 minute) are placeholders, not tuned values. Expiry is strict.
 - `Report` has no overall verdict. How to weigh "revoked but graduated" or "active but evidence unavailable" is left to the relying party.
+- The ledger answer has no diploma identifier. `Combine` takes the `Request`, copies its identifiers into the `Report`, and downgrades VALID evidence whose payload does not match that request, but it cannot check that the registry answer was fetched for the same diploma. The caller must pair them correctly.
+- `Verify` returns `MALFORMED` for an invalid `Request` as well as for bad evidence, so a caller bug can look like a bad attestation. `Result` has exported fields; only results returned by `Verify` should be trusted.
 
 ## What this does not establish
 
 - A valid signature shows who signed and that the bytes are unchanged. It does not show that the academic record behind it is true.
-- If an attacker controls both the issuer's registry entries and its signing key, the verifier sees the same report as for a genuine graduate. `TestBothCompromisedIsUndetectable` documents this; the design does not detect it.
+- If an attacker controls both the issuer's registry entries and its signing key, the verifier sees the same report as for a genuine graduate. `TestBothCompromisedIsUndetectable` demonstrates this in the simulation (honest oracle says `NO_RECORD`, attacker's oracle signs `GRADUATED` with the stolen key, reports are identical). It illustrates the trust boundary; it is not a measurement. The design does not detect this case.
 - How a verifier learns an issuer's public key (`TrustKey`) is out of scope. A key delivered through the same channel as the attestation proves nothing.
 - Key storage, rotation policy, and revocation distribution are not implemented beyond `RemoveKey`.
 - Request-level privacy, rate limiting, and oracle authentication are not implemented. Presenter identity is a separate problem.
@@ -37,10 +39,14 @@ Design choices to know about:
 v := attestation.NewVerifier(attestation.DefaultPolicy)
 v.TrustKey("UniversityMSP", "key-2026-1", publicKey)
 
-challenge, _ := attestation.NewChallenge()
+challenges := attestation.NewChallengeBook(time.Minute)
+challenge, _ := challenges.Issue()
 req := attestation.Request{IssuerMSP: "UniversityMSP", DiplomaID: "diploma-001", DocumentDigest: digest, Challenge: challenge}
 evidence := v.Fetch(oracle, req)               // any Oracle; errors become UNAVAILABLE
-report := attestation.Combine(registryResult, evidence)
+if evidence.Status == attestation.Valid && !challenges.Consume(challenge) {
+	evidence = attestation.Result{Status: attestation.ChallengeMismatch} // reused or expired challenge
+}
+report := attestation.Combine(req, registryResult, evidence)
 ```
 
 `RegistryResult` mirrors the chaincode's `VerifyDiploma` JSON, so a backend can decode the ledger answer straight into it.
