@@ -6,14 +6,20 @@ The registry will record diploma hashes and lifecycle status. PDFs and student i
 
 ## Current status
 
-The first Go smart contract implements diploma issuance, reads, and hash verification, with unit tests. Fabric deployment, the backend, and the verification UI are not implemented yet. This initial contract uses a fixed university issuer; the dynamic issuer registry and remaining lifecycle operations are future work.
+Two Go modules are implemented and unit-tested; nothing is deployed.
+
+- `chaincode/`: issuer registry and governance, issuance, revocation, atomic replacement, reads, and a registry verification result that reports file match, record status and issuer state as separate facts.
+- `attestation/`: signed academic-status attestations (Ed25519), a verifier with a freshness policy, a simulated oracle, and a report that keeps registry and academic findings separate.
+
+Not implemented: a Fabric network, the TypeScript backend, the verification UI, any real institutional integration, endorsement and concurrency tests, and the baseline and performance experiments. The unit tests use an in-memory stub, so they do not show that Fabric enforces endorsement policies, validates commits, or resolves concurrent transactions. The attestation protocol follows the paper draft's specification and has no formal security analysis.
 
 Read [the smart contract plan](SMART_CONTRACT_PLAN.md) for the proposed architecture, authorization rules, transaction interface, and evaluation criteria.
 
 ## Repository layout
 
 ```text
-chaincode/                 Go module and registry domain models
+chaincode/                 Go module: registry contract and domain models
+attestation/               Go module: signed academic attestations (stdlib only)
 backend/                   Gateway API implementation notes
 network/                   Fabric development network setup notes
 scripts/                   Local development checks
@@ -29,15 +35,15 @@ make doctor
 make check
 ```
 
-`doctor` checks tool availability and Docker daemon access. `check` checks Go formatting, runs the contract unit tests, and runs `go vet`. Its first run may download Go dependencies. Neither command starts a Fabric network.
+`doctor` checks tool availability and Docker daemon access. `check` checks Go formatting, runs the unit tests, and runs `go vet` in both Go modules. Its first run may download Go dependencies. Neither command starts a Fabric network.
 
 ## Development
 
 ```sh
 make fmt       # Format Go source
-make check     # Check the current Go module
+make check     # Check both Go modules
 ```
 
-Next: deploy and exercise the first contract on a local Fabric network, then add issuer registration, revocation, and replacement. See [chaincode](chaincode/README.md) for the contract and invocation examples, and [backend](backend/README.md) and [network](network/README.md) for setup tasks.
+Next: deploy and exercise the contract on a local Fabric network, test endorsement and concurrency there, and build the backend that connects the contract and the attestation module. See [chaincode](chaincode/README.md) for the contract and invocation examples, and [backend](backend/README.md) and [network](network/README.md) for setup tasks.
 
 Use synthetic student data during development. Keep private keys, enrollment credentials, wallets, real diploma files, and student records out of Git. Local storage and common generated credential paths are ignored, but review staged files before committing.
