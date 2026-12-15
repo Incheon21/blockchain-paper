@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -96,9 +97,11 @@ func TestUnknownRecordIsSignedNoRecord(t *testing.T) {
 func TestAcademicDisagreementIsReportedNotResolved(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", NotGraduated)
-	res := f.verifier.Fetch(f.oracle, f.request(t, "d1", digest("a")))
-	report := Combine(RegistryResult{Found: true, DocumentMatch: true, Status: "ACTIVE", IssuerRegistered: true, IssuerEnabled: true}, res)
-	want := Report{Found: true, DocumentMatch: true, RegistryStatus: "ACTIVE", IssuerEnabled: true,
+	req := f.request(t, "d1", digest("a"))
+	res := f.verifier.Fetch(f.oracle, req)
+	report := Combine(req, RegistryResult{Found: true, DocumentMatch: true, Status: "ACTIVE", IssuerRegistered: true, IssuerEnabled: true}, res)
+	want := Report{IssuerMSP: issuer, DiplomaID: "d1", DocumentDigest: digest("a"),
+		Found: true, DocumentMatch: true, RegistryStatus: "ACTIVE", IssuerRegistered: true, IssuerEnabled: true,
 		AcademicStatus: NotGraduated, EvidenceStatus: Valid}
 	if report != want {
 		t.Fatalf("got %+v, want %+v", report, want)
@@ -110,19 +113,20 @@ func TestAcademicDisagreementIsReportedNotResolved(t *testing.T) {
 func TestRevokedAndSupersededAreCarriedThrough(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", Graduated)
-	res := f.verifier.Fetch(f.oracle, f.request(t, "d1", digest("a")))
-	revoked := Combine(RegistryResult{Found: true, DocumentMatch: true, Status: "REVOKED", IssuerRegistered: true}, res)
+	req := f.request(t, "d1", digest("a"))
+	res := f.verifier.Fetch(f.oracle, req)
+	revoked := Combine(req, RegistryResult{Found: true, DocumentMatch: true, Status: "REVOKED", IssuerRegistered: true}, res)
 	if revoked.RegistryStatus != "REVOKED" || revoked.AcademicStatus != Graduated || revoked.IssuerEnabled {
 		t.Fatalf("revoked: %+v", revoked)
 	}
-	sup := Combine(RegistryResult{Found: true, DocumentMatch: true, Status: "SUPERSEDED", ReplacedBy: "d2"}, res)
+	sup := Combine(req, RegistryResult{Found: true, DocumentMatch: true, Status: "SUPERSEDED", ReplacedBy: "d2"}, res)
 	if sup.RegistryStatus != "SUPERSEDED" || sup.ReplacedBy != "d2" {
 		t.Fatalf("superseded: %+v", sup)
 	}
 }
 
 func TestCombineNotFound(t *testing.T) {
-	r := Combine(RegistryResult{}, Result{Status: Unavailable})
+	r := Combine(Request{IssuerMSP: issuer, DiplomaID: "d1", DocumentDigest: digest("a")}, RegistryResult{}, Result{Status: Unavailable})
 	if r.Found || r.RegistryStatus != "NOT_FOUND" || r.AcademicStatus != Inconclusive || r.EvidenceStatus != Unavailable {
 		t.Fatalf("got %+v", r)
 	}
@@ -201,8 +205,10 @@ func TestEvidenceBoundToAnotherSubject(t *testing.T) {
 	}
 }
 
-// A key that is trusted for issuer B must not vouch for issuer A's records, even
-// if its signer lies about the issuer inside the payload.
+// A key trusted for issuer B must not vouch for issuer A's records. Two ways to
+// try: ask the honest oracle of B about A (the key is not trusted for A), and
+// hand-sign a payload that claims issuer A with B's key (Signer.Sign would
+// refuse, so the test builds the bytes itself).
 func TestKeyTrustedForOtherIssuerCannotAttestForThisOne(t *testing.T) {
 	f := newFixture(t)
 	_, priv, _ := ed25519.GenerateKey(rand.Reader)
@@ -213,11 +219,32 @@ func TestKeyTrustedForOtherIssuerCannotAttestForThisOne(t *testing.T) {
 	other := NewSimulatedOracle(otherSigner, time.Hour)
 	other.Now = func() time.Time { return f.now }
 	req := f.request(t, "d1", digest("a"))
-	if got := f.verifier.Verify(mustAttest(t, other, Request{IssuerMSP: "OtherMSP", DiplomaID: "d1", DocumentDigest: digest("a"), Challenge: req.Challenge}), req).Status; got != UnknownKey {
-		t.Fatalf("got %s", got)
+	otherReq := req
+	otherReq.IssuerMSP = "OtherMSP"
+	// 1. B's attestation presented for a request about issuer A.
+	if got := f.verifier.Verify(mustAttest(t, other, otherReq), req).Status; got != UnknownKey {
+		t.Errorf("attestation by other issuer: got %s", got)
 	}
 	if _, err := otherSigner.Sign(req, Graduated, f.now, f.now.Add(time.Minute)); err == nil {
-		t.Fatal("signer signed for another issuer")
+		t.Error("signer signed for another issuer")
+	}
+	// 2. B's key signs a payload that claims issuer A. The verifier only trusts
+	// B's key for B, so a request about A cannot select it...
+	forged, _ := json.Marshal(Payload{Version: Version, IssuerMSP: issuer, DiplomaID: "d1",
+		DocumentDigest: digest("a"), AcademicStatus: Graduated, Challenge: req.Challenge,
+		ObservedAt: f.now.Format(time.RFC3339), ExpiresAt: f.now.Add(time.Minute).Format(time.RFC3339), KeyID: "other-key"})
+	sig, err := otherSigner.key.Sign(nil, forged, signOptions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(Envelope{KeyID: "other-key", Payload: forged, Signature: sig})
+	if got := f.verifier.Verify(raw, req).Status; got != UnknownKey {
+		t.Errorf("forged claim for issuer A: got %s", got)
+	}
+	// ...and a request about B finds the key, verifies, then sees the payload
+	// names the wrong issuer.
+	if got := f.verifier.Verify(raw, otherReq).Status; got != BindingMismatch {
+		t.Errorf("payload claiming another issuer: got %s", got)
 	}
 }
 
@@ -227,11 +254,12 @@ func TestOracleUnavailable(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", Graduated)
 	f.oracle.SetAvailable(false)
-	res := f.verifier.Fetch(f.oracle, f.request(t, "d1", digest("a")))
+	req := f.request(t, "d1", digest("a"))
+	res := f.verifier.Fetch(f.oracle, req)
 	if res.Status != Unavailable || res.AcademicStatus != "" || res.Payload != nil {
 		t.Fatalf("got %+v", res)
 	}
-	report := Combine(RegistryResult{Found: true, DocumentMatch: true, Status: "ACTIVE"}, res)
+	report := Combine(req, RegistryResult{Found: true, DocumentMatch: true, Status: "ACTIVE"}, res)
 	if report.AcademicStatus != Inconclusive || report.EvidenceStatus != Unavailable {
 		t.Fatalf("got %+v", report)
 	}
@@ -249,7 +277,7 @@ func TestOracleUnavailable(t *testing.T) {
 func TestOnlyValidEvidenceYieldsAcademicStatus(t *testing.T) {
 	for _, status := range []EvidenceStatus{Unavailable, Malformed, UnknownKey, BadSignature,
 		BindingMismatch, ChallengeMismatch, Expired, Stale, NotYetValid} {
-		got := Combine(RegistryResult{Found: true}, Result{Status: status, AcademicStatus: Graduated})
+		got := Combine(Request{}, RegistryResult{Found: true}, Result{Status: status, AcademicStatus: Graduated})
 		if got.AcademicStatus != Inconclusive {
 			t.Errorf("%s leaked academic status %s", status, got.AcademicStatus)
 		}
@@ -330,8 +358,9 @@ func TestTamperedAndMalformedEvidence(t *testing.T) {
 
 // The signature is checked over the raw bytes before the payload is parsed:
 // garbage with a bad signature is BAD_SIGNATURE, and garbage with a good
-// signature is MALFORMED, so parse errors are never reachable by an
-// unauthenticated sender.
+// signature is MALFORMED, so an unauthenticated sender cannot make the verifier
+// interpret payload content. (The outer envelope is parsed first, to find the
+// key; only its key ID and byte strings are read before the signature check.)
 func TestSignatureCheckedBeforeParsing(t *testing.T) {
 	f := newFixture(t)
 	req := f.request(t, "d1", digest("a"))
@@ -445,30 +474,42 @@ func TestChallenges(t *testing.T) {
 	}
 }
 
-// Trust boundary. Suppose an attacker controls both the issuer's registry
-// records and its academic oracle key. Everything the verifier receives is then
-// produced by the same authorities it trusts, so the report for a person who
-// never graduated is field-for-field the report for a genuine graduate. The
-// design does not detect this case and the paper does not claim it does.
-//
-// The simulation is deliberately simple: the attacker's oracle is the same code
-// as the honest one with a different record behind it, which is the point.
+// Trust boundary. Suppose an attacker controls the issuer's registry entries
+// and holds its academic-oracle signing key. The person never graduated: the
+// institution's real academic system says NO_RECORD. The attacker runs their own
+// oracle, backed by their own records and signing with the stolen key. Everything
+// the verifier receives was produced by authorities it trusts, so the report is
+// field for field the report for a genuine graduate. The design does not detect
+// this case, and the paper does not claim it does.
 func TestBothCompromisedIsUndetectable(t *testing.T) {
 	registry := RegistryResult{Found: true, DocumentMatch: true, Status: "ACTIVE", IssuerRegistered: true, IssuerEnabled: true}
 
-	honest := newFixture(t) // academic system really holds a graduation record
-	honest.oracle.SetStatus("d1", Graduated)
-	genuine := Combine(registry, honest.verifier.Fetch(honest.oracle, honest.request(t, "d1", digest("a"))))
+	// A real graduate, checked against the institution's real system.
+	genuineFixture := newFixture(t)
+	genuineFixture.oracle.SetStatus("d1", Graduated)
+	genuineReq := genuineFixture.request(t, "d1", digest("a"))
+	genuine := Combine(genuineReq, registry, genuineFixture.verifier.Fetch(genuineFixture.oracle, genuineReq))
 
-	attacker := newFixture(t) // attacker inserted a record and signs with the stolen key
-	attacker.oracle.SetStatus("d1", Graduated)
-	forged := Combine(registry, attacker.verifier.Fetch(attacker.oracle, attacker.request(t, "d1", digest("a"))))
-
-	if genuine != forged {
-		t.Fatal("reports differ; this test no longer demonstrates the trust boundary")
+	// The same verifier setup, but this person is not a graduate.
+	victim := newFixture(t)
+	victim.oracle.SetStatus("d1", NoRecord) // ground truth, held by the real system
+	victimReq := victim.request(t, "d1", digest("a"))
+	if res := victim.verifier.Fetch(victim.oracle, victimReq); res.AcademicStatus != NoRecord {
+		t.Fatalf("honest oracle should report NO_RECORD, got %+v", res)
 	}
-	if genuine.EvidenceStatus != Valid || genuine.AcademicStatus != Graduated {
-		t.Fatalf("unexpected report: %+v", genuine)
+	// The attacker's oracle: separate record store, same stolen signing key.
+	attackerOracle := NewSimulatedOracle(victim.signer, 10*time.Minute)
+	attackerOracle.Now = func() time.Time { return victim.now }
+	attackerOracle.SetStatus("d1", Graduated)
+	forged := Combine(victimReq, registry, victim.verifier.Fetch(attackerOracle, victimReq))
+
+	// Only the per-request challenge differs between the runs, and that is not
+	// part of the report.
+	if genuine != forged {
+		t.Fatalf("reports differ, so something distinguishes the forgery:\ngenuine %+v\nforged  %+v", genuine, forged)
+	}
+	if forged.EvidenceStatus != Valid || forged.AcademicStatus != Graduated {
+		t.Fatalf("unexpected report: %+v", forged)
 	}
 }
 
@@ -479,8 +520,170 @@ func TestRegistryOnlyCompromiseShowsDisagreement(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", NoRecord) // honest source: no such graduate
 	forgedRegistry := RegistryResult{Found: true, DocumentMatch: true, Status: "ACTIVE", IssuerRegistered: true, IssuerEnabled: true}
-	report := Combine(forgedRegistry, f.verifier.Fetch(f.oracle, f.request(t, "d1", digest("a"))))
+	req := f.request(t, "d1", digest("a"))
+	report := Combine(req, forgedRegistry, f.verifier.Fetch(f.oracle, req))
 	if report.RegistryStatus != "ACTIVE" || report.AcademicStatus != NoRecord || report.EvidenceStatus != Valid {
 		t.Fatalf("got %+v", report)
 	}
+}
+
+// Combine refuses evidence that was obtained for a different request than the
+// one the report claims to answer.
+func TestCombineRejectsEvidenceForAnotherRequest(t *testing.T) {
+	f := newFixture(t)
+	f.oracle.SetStatus("d1", Graduated)
+	f.oracle.SetStatus("d2", NotGraduated)
+	reqD1 := f.request(t, "d1", digest("a"))
+	evidenceD2 := f.verifier.Fetch(f.oracle, f.request(t, "d2", digest("a")))
+	if evidenceD2.Status != Valid {
+		t.Fatal("setup failed")
+	}
+	got := Combine(reqD1, RegistryResult{Found: true, Status: "ACTIVE"}, evidenceD2)
+	if got.EvidenceStatus != BindingMismatch || got.AcademicStatus != Inconclusive {
+		t.Fatalf("mismatched evidence accepted: %+v", got)
+	}
+	// A hand-built VALID result without a payload is not trusted either.
+	got = Combine(reqD1, RegistryResult{}, Result{Status: Valid, AcademicStatus: Graduated})
+	if got.EvidenceStatus != BindingMismatch || got.AcademicStatus != Inconclusive {
+		t.Fatalf("payload-less VALID accepted: %+v", got)
+	}
+}
+
+// The report distinguishes an unregistered issuer from a disabled one.
+func TestReportKeepsIssuerRegistration(t *testing.T) {
+	req := Request{IssuerMSP: issuer, DiplomaID: "d1", DocumentDigest: digest("a")}
+	unregistered := Combine(req, RegistryResult{}, Result{Status: Unavailable})
+	disabled := Combine(req, RegistryResult{IssuerRegistered: true}, Result{Status: Unavailable})
+	if unregistered.IssuerRegistered || !disabled.IssuerRegistered || disabled.IssuerEnabled {
+		t.Fatalf("unregistered %+v, disabled %+v", unregistered, disabled)
+	}
+}
+
+// Verify checks only that the attestation echoes the challenge it was given. It
+// does not know whether that challenge was fresh. A caller that reuses a
+// challenge gets no replay protection from Verify; the ChallengeBook closes
+// that gap.
+func TestVerifyAloneCannotDetectChallengeReuse(t *testing.T) {
+	f := newFixture(t)
+	f.oracle.SetStatus("d1", Graduated)
+	req := f.request(t, "d1", digest("a"))
+	captured := mustAttest(t, f.oracle, req)
+	for i := 0; i < 2; i++ {
+		if got := f.verifier.Verify(captured, req).Status; got != Valid {
+			t.Fatalf("attempt %d: got %s", i, got)
+		}
+	}
+}
+
+func TestChallengeBookIsSingleUse(t *testing.T) {
+	now := t0
+	book := NewChallengeBook(time.Minute)
+	book.Now = func() time.Time { return now }
+	c, err := book.Issue()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !book.Consume(c) {
+		t.Fatal("issued challenge was not redeemable")
+	}
+	if book.Consume(c) {
+		t.Fatal("challenge redeemed twice")
+	}
+	if book.Consume(strings.Repeat("0", 64)) {
+		t.Fatal("never-issued challenge redeemed")
+	}
+	late, _ := book.Issue()
+	now = now.Add(time.Minute + time.Second)
+	if book.Consume(late) {
+		t.Fatal("expired challenge redeemed")
+	}
+	// Expired entries are dropped when the next challenge is issued.
+	if _, err := book.Issue(); err != nil {
+		t.Fatal(err)
+	}
+	if len(book.outstanding) != 1 {
+		t.Fatalf("book holds %d entries", len(book.outstanding))
+	}
+}
+
+// Every real failure path yields no academic status and no payload.
+func TestFailuresLeakNothing(t *testing.T) {
+	f := newFixture(t)
+	f.oracle.SetStatus("d1", Graduated)
+	req := f.request(t, "d1", digest("a"))
+	good := mustAttest(t, f.oracle, req)
+	var env Envelope
+	if err := json.Unmarshal(good, &env); err != nil {
+		t.Fatal(err)
+	}
+	badSig := env
+	badSig.Signature = append([]byte{}, env.Signature...)
+	badSig.Signature[0] ^= 1
+	badSigRaw, _ := json.Marshal(badSig)
+	unknownKey := env
+	unknownKey.KeyID = "nope"
+	unknownKeyRaw, _ := json.Marshal(unknownKey)
+	otherReq := req
+	otherReq.DocumentDigest = digest("b")
+	otherChallenge := req
+	otherChallenge.Challenge = strings.Repeat("0", 64)
+
+	for _, tc := range []struct {
+		name string
+		raw  []byte
+		req  Request
+		now  time.Time
+		want EvidenceStatus
+	}{
+		{"unavailable", nil, req, t0, Unavailable},
+		{"malformed", []byte("x"), req, t0, Malformed},
+		{"unknown key", unknownKeyRaw, req, t0, UnknownKey},
+		{"bad signature", badSigRaw, req, t0, BadSignature},
+		{"binding", good, otherReq, t0, BindingMismatch},
+		{"challenge", good, otherChallenge, t0, ChallengeMismatch},
+		{"expired", good, req, t0.Add(time.Hour), Expired},
+		{"stale", good, req, t0.Add(6 * time.Minute), Stale},
+		{"not yet valid", good, req, t0.Add(-time.Hour), NotYetValid},
+	} {
+		f.now = tc.now
+		res := f.verifier.Verify(tc.raw, tc.req)
+		if res.Status != tc.want || res.AcademicStatus != "" || res.Payload != nil {
+			t.Errorf("%s: got %+v, want status %s with no academic status or payload", tc.name, res, tc.want)
+		}
+	}
+}
+
+// TrustKey, RemoveKey and Verify may be called from different goroutines. Run
+// with -race.
+func TestVerifierIsSafeForConcurrentUse(t *testing.T) {
+	f := newFixture(t)
+	f.oracle.SetStatus("d1", Graduated)
+	f.verifier.Now = func() time.Time { return t0 }
+	f.oracle.Now = func() time.Time { return t0 }
+	req := f.request(t, "d1", digest("a"))
+	raw := mustAttest(t, f.oracle, req)
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(3)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 100; j++ {
+				f.verifier.Verify(raw, req)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 100; j++ {
+				_ = f.verifier.TrustKey(issuer, keyID, f.signer.PublicKey())
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 100; j++ {
+				f.verifier.RemoveKey(issuer, "other-key")
+				f.oracle.SetAvailable(true)
+			}
+		}()
+	}
+	wg.Wait()
 }

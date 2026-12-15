@@ -36,9 +36,20 @@ func sameState(a, b map[string]string) bool {
 	return true
 }
 
+// testOtherIssuer is a second registered, enabled issuer, so that cross-issuer
+// attempts are rejected by record scoping and not merely by "not registered".
+const testOtherIssuer = "OtherMSP"
+
+// issued returns a ledger where testIssuer and testOtherIssuer are registered
+// and testIssuer has issued one diploma. The returned context acts as
+// testIssuer's issuerAdmin.
 func issued(t *testing.T, id, hash string) (*contractapi.TransactionContext, *SmartContract) {
 	t.Helper()
-	ctx := as(ledgerWithIssuer(t), testIssuer, RoleRegistrar)
+	base := ledgerWithIssuer(t)
+	if _, err := new(SmartContract).RegisterIssuer(base, testOtherIssuer); err != nil {
+		t.Fatal(err)
+	}
+	ctx := as(base, testIssuer, RoleRegistrar)
 	c := new(SmartContract)
 	if _, err := c.IssueDiploma(ctx, id, hash); err != nil {
 		t.Fatal(err)
@@ -76,7 +87,8 @@ func TestRevokeRejections(t *testing.T) {
 	}{
 		{"registrar cannot revoke", testIssuer, RoleRegistrar, "d1", "ADMIN_ERROR"},
 		{"missing role", testIssuer, "", "d1", "ADMIN_ERROR"},
-		{"other issuer cannot revoke", "OtherMSP", RoleIssuerAdmin, "d1", "ADMIN_ERROR"},
+		{"registered other issuer cannot revoke", testOtherIssuer, RoleIssuerAdmin, "d1", "ADMIN_ERROR"},
+		{"unregistered organization cannot revoke", "UnregisteredMSP", RoleIssuerAdmin, "d1", "ADMIN_ERROR"},
 		{"unknown reason", testIssuer, RoleIssuerAdmin, "d1", "STUDENT_NAME_CHANGED"},
 		{"empty reason", testIssuer, RoleIssuerAdmin, "d1", ""},
 		{"unknown diploma", testIssuer, RoleIssuerAdmin, "missing", "ADMIN_ERROR"},
@@ -159,7 +171,8 @@ func TestReplaceRejections(t *testing.T) {
 		name, msp, role, oldID, newID, hash, reason string
 	}{
 		{"registrar cannot replace", testIssuer, RoleRegistrar, "d1", "d2", good, "ADMIN_ERROR"},
-		{"other issuer cannot replace", "OtherMSP", RoleIssuerAdmin, "d1", "d2", good, "ADMIN_ERROR"},
+		{"registered other issuer cannot replace", testOtherIssuer, RoleIssuerAdmin, "d1", "d2", good, "ADMIN_ERROR"},
+		{"unregistered organization cannot replace", "UnregisteredMSP", RoleIssuerAdmin, "d1", "d2", good, "ADMIN_ERROR"},
 		{"unknown reason", testIssuer, RoleIssuerAdmin, "d1", "d2", good, "OTHER"},
 		{"invalid hash", testIssuer, RoleIssuerAdmin, "d1", "d2", "xyz", "ADMIN_ERROR"},
 		{"uppercase hash", testIssuer, RoleIssuerAdmin, "d1", "d2", strings.Repeat("B", 64), "ADMIN_ERROR"},
@@ -184,16 +197,30 @@ func TestReplaceRejections(t *testing.T) {
 	}
 }
 
-func TestReplaceWritesExactlyTwoRecords(t *testing.T) {
+// The in-memory stub cannot show atomicity: that comes from Fabric discarding
+// a transaction's write set when the chaincode returns an error. This test only
+// checks what a successful replacement writes.
+func TestReplaceWritesBothDiplomaRecordsAndNothingElse(t *testing.T) {
 	ctx, c := issued(t, "d1", strings.Repeat("a", 64))
+	before := snapshot(ctx)
 	if _, err := c.ReplaceDiploma(ctx, "d1", "d2", strings.Repeat("b", 64), "ADMIN_ERROR"); err != nil {
 		t.Fatal(err)
 	}
-	state := ctx.GetStub().(*memoryStub).state
-	if len(state) != 3 { // issuer + two diplomas
-		t.Fatalf("expected issuer plus two diploma records, got %d", len(state))
+	after := snapshot(ctx)
+	changed, created := 0, 0
+	for k, v := range after {
+		old, existed := before[k]
+		switch {
+		case !existed:
+			created++
+		case old != v:
+			changed++
+		}
 	}
-	for key, raw := range state {
+	if changed != 1 || created != 1 || len(after) != len(before)+1 {
+		t.Fatalf("expected one updated and one new record, got %d changed, %d created", changed, created)
+	}
+	for key, raw := range ctx.GetStub().(*memoryStub).state {
 		if strings.HasPrefix(key, "\x00issuer\x00") {
 			continue
 		}
@@ -202,5 +229,26 @@ func TestReplaceWritesExactlyTwoRecords(t *testing.T) {
 				t.Fatalf("record lacks %s: %s", field, raw)
 			}
 		}
+	}
+}
+
+// A cross-issuer attempt on an ID that exists only under the first issuer must
+// fail even though the caller is a registered, enabled issuer admin.
+func TestRegisteredIssuerCannotTouchAnotherIssuersDiploma(t *testing.T) {
+	base, c := issued(t, "only-under-first", strings.Repeat("a", 64))
+	other := as(base, testOtherIssuer, RoleIssuerAdmin)
+	before := snapshot(base)
+	if _, err := c.RevokeDiploma(other, "only-under-first", "ADMIN_ERROR"); err == nil {
+		t.Fatal("cross-issuer revoke succeeded")
+	}
+	if _, err := c.ReplaceDiploma(other, "only-under-first", "new-id", strings.Repeat("b", 64), "ADMIN_ERROR"); err == nil {
+		t.Fatal("cross-issuer replace succeeded")
+	}
+	if !sameState(before, snapshot(base)) {
+		t.Fatal("rejected cross-issuer calls wrote state")
+	}
+	v, err := c.VerifyDiploma(other, testIssuer, "only-under-first", strings.Repeat("a", 64))
+	if err != nil || v.Status != StatusActive {
+		t.Fatalf("record changed: %+v, %v", v, err)
 	}
 }
