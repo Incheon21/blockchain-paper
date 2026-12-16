@@ -80,7 +80,8 @@ type Server struct {
 
 	mu       sync.RWMutex
 	students map[string]Student
-	seed     map[string]Student // as loaded; used by the demo panel to restore graduation data
+	seed     map[string]Student   // as loaded; used by the demo panel to restore graduation data
+	refs     map[string][]DemoRef // demo panel only: sample diplomas per NIM, pushed by the demo seed; survives /admin/reload
 }
 
 // New builds a server from the seed file at cfg.SeedPath.
@@ -166,6 +167,7 @@ func (s *Server) Handler() http.Handler {
 	if s.cfg.DemoPanel {
 		mux.HandleFunc("GET /demo", s.demoPage)
 		mux.HandleFunc("GET /demo/students", s.auth(s.demoStudents))
+		mux.HandleFunc("PUT /demo/refs", s.auth(s.putDemoRefs))
 	}
 	return s.logging(mux)
 }

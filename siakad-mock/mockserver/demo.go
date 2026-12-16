@@ -46,6 +46,49 @@ type demoStudent struct {
 	// them, otherwise made-up demo values.
 	RestoreGraduationDate    string `json:"restoreGraduationDate"`
 	RestoreCertificateNumber string `json:"restoreCertificateNumber"`
+	// Diplomas are the sample diplomas the demo seed issued for this student (empty before the seed ran).
+	Diplomas []DemoRef `json:"diplomas"`
+}
+
+// DemoRef points the panel at one sample diploma on the ledger. Pushed by the demo seed with PUT /demo/refs.
+type DemoRef struct {
+	File      string `json:"file"`
+	Expect    string `json:"expect"`
+	IssuerMSP string `json:"issuerMSP"`
+	DiplomaID string `json:"diplomaId"`
+	URL       string `json:"url"`
+}
+
+const maxDemoRefs = 200
+
+// putDemoRefs replaces the sample references shown by the panel. DEMO ONLY, same API key as the rest.
+func (s *Server) putDemoRefs(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Refs map[string][]DemoRef `json:"refs"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err := dec.Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+		return
+	}
+	n := 0
+	for _, list := range in.Refs {
+		n += len(list)
+		for _, d := range list {
+			if len(d.File) > 200 || len(d.Expect) > 32 || len(d.IssuerMSP) > 128 || len(d.DiplomaID) > 128 || len(d.URL) > 500 {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "field too long"})
+				return
+			}
+		}
+	}
+	if n > maxDemoRefs {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "too many references"})
+		return
+	}
+	s.mu.Lock()
+	s.refs = in.Refs
+	s.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) demoStudents(w http.ResponseWriter, _ *http.Request) {
@@ -55,6 +98,7 @@ func (s *Server) demoStudents(w http.ResponseWriter, _ *http.Request) {
 		d := demoStudent{
 			NIM: st.NIM, Name: st.Name, Institution: st.Institution, Program: st.Program, Status: st.Status,
 			GraduationDate: st.GraduationDate, CertificateNumber: st.CertificateNumber,
+			Diplomas:                 append([]DemoRef{}, s.refs[nim]...),
 			RestoreGraduationDate:    time.Now().UTC().Format("2006-01-02"),
 			RestoreCertificateNumber: strings.TrimSuffix(st.Institution, "MSP") + "/DEMO/" + nim,
 		}

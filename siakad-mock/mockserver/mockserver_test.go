@@ -304,3 +304,35 @@ func TestDemoStudentsNeedsKeyAndFlipsRoundTrip(t *testing.T) {
 		t.Fatal("reload must restore the seed")
 	}
 }
+
+func TestDemoRefsShownPerStudentAndSurviveReload(t *testing.T) {
+	ts := newDemo(t, true)
+	body := `{"refs":{"13520001":[{"file":"01.pdf","expect":"VALID","issuerMSP":"ITBMSP","diplomaId":"abc123","url":"http://localhost:5173/v/ITBMSP/abc123"}]}}`
+	if code, _ := do(t, "PUT", ts.URL+"/demo/refs", "wrong", body); code != 401 {
+		t.Fatalf("refs without key: %d", code)
+	}
+	if code, _ := do(t, "PUT", ts.URL+"/demo/refs", testKey, `not json`); code != 400 {
+		t.Fatalf("bad json: %d", code)
+	}
+	if code, _ := do(t, "PUT", ts.URL+"/demo/refs", testKey, body); code != 204 {
+		t.Fatalf("set refs: %d", code)
+	}
+	if code, _ := do(t, "POST", ts.URL+"/admin/reload", testKey, ""); code != 200 {
+		t.Fatalf("reload: %d", code)
+	}
+	_, m := do(t, "GET", ts.URL+"/demo/students", testKey, "")
+	found, empty := false, false
+	for _, v := range m["students"].([]any) {
+		r := v.(map[string]any)
+		d, _ := r["diplomas"].([]any)
+		switch r["nim"] {
+		case "13520001":
+			found = len(d) == 1 && d[0].(map[string]any)["diplomaId"] == "abc123"
+		case "13520002":
+			empty = len(d) == 0
+		}
+	}
+	if !found || !empty {
+		t.Fatalf("diplomas not attached to the right student: %v", m)
+	}
+}

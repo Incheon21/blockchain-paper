@@ -315,6 +315,7 @@ func sha256Hex(b []byte) string {
 // sample is one file of the output folder with the verdict a tester should see.
 type sample struct {
 	File      string
+	NIM       string // the student this sample belongs to (for the SIAKAD demo panel)
 	DiplomaID string // the ID to enter when verifying this file
 	Expect    string
 	Note      string
@@ -430,11 +431,11 @@ func Run(ctx context.Context, cfg Config, logf Logf) error {
 	tampered := tamperPDF(pa, budi)
 
 	samples := []sample{
-		{File: fileValid, DiplomaID: a.DiplomaID, Expect: "VALID", Note: "ijazah asli, masih berlaku"},
-		{File: fileRevoked, DiplomaID: b.DiplomaID, Expect: "REVOKED", Note: "ijazah ini sudah dicabut oleh admin institusi"},
-		{File: fileSuperseded, DiplomaID: cOld.DiplomaID, Expect: "SUPERSEDED", Note: "versi lama; sudah diganti oleh ijazah pengganti (file 04, ID " + cNew.DiplomaID + ")"},
-		{File: fileReplacer, DiplomaID: cNew.DiplomaID, Expect: "VALID", Note: "ijazah pengganti versi 2 dari file 03"},
-		{File: fileTampered, DiplomaID: a.DiplomaID, Expect: "INVALID", Note: "salinan file 01 yang diedit satu karakter; hash berbeda dari yang tercatat"},
+		{File: fileValid, NIM: budi.NIM, DiplomaID: a.DiplomaID, Expect: "VALID", Note: "ijazah asli, masih berlaku"},
+		{File: fileRevoked, NIM: siti.NIM, DiplomaID: b.DiplomaID, Expect: "REVOKED", Note: "ijazah ini sudah dicabut oleh admin institusi"},
+		{File: fileSuperseded, NIM: rizky.NIM, DiplomaID: cOld.DiplomaID, Expect: "SUPERSEDED", Note: "versi lama; sudah diganti oleh ijazah pengganti (file 04, ID " + cNew.DiplomaID + ")"},
+		{File: fileReplacer, NIM: rizky.NIM, DiplomaID: cNew.DiplomaID, Expect: "VALID", Note: "ijazah pengganti versi 2 dari file 03"},
+		{File: fileTampered, NIM: budi.NIM, DiplomaID: a.DiplomaID, Expect: "INVALID", Note: "salinan file 01 yang diedit satu karakter; hash berbeda dari yang tercatat"},
 	}
 	files := map[string][]byte{fileValid: pa, fileRevoked: pb, fileSuperseded: pc, fileReplacer: pd, fileTampered: tampered}
 
@@ -474,6 +475,7 @@ func Run(ctx context.Context, cfg Config, logf Logf) error {
 	if err := writeFile(filepath.Join(cfg.OutDir, fileReadme), []byte(renderReadme(cfg.FrontendURL, samples, cfg.DevAuth))); err != nil {
 		return err
 	}
+	c.pushPanelRefs(ctx, cfg, samples, logf)
 	logf("selesai: %d berkas contoh ditulis ke %s", len(files)+1, cfg.OutDir)
 	return nil
 }
@@ -570,4 +572,42 @@ func renderReadme(frontendURL string, samples []sample, native bool) string {
 	b.WriteString("Hasil berubah setelah SIAKAD diubah: buka http://localhost:8091/demo, ubah status Budi Santoso (13520001)\n")
 	b.WriteString("menjadi 'Mengundurkan diri', lalu periksa berkas 01 lagi (INVALID). Kembalikan ke 'Lulus' (VALID lagi).\n")
 	return b.String()
+}
+
+// pushPanelRefs shows each sample diploma (file, expected verdict, ID, link) next to its student in the SIAKAD
+// demo panel. Best effort: the panel only exists in the demo stacks, so a failure is a note, not an error.
+func (c *client) pushPanelRefs(ctx context.Context, cfg Config, samples []sample, logf Logf) {
+	type ref struct {
+		File      string `json:"file"`
+		Expect    string `json:"expect"`
+		IssuerMSP string `json:"issuerMSP"`
+		DiplomaID string `json:"diplomaId"`
+		URL       string `json:"url"`
+	}
+	refs := map[string][]ref{}
+	base := strings.TrimRight(cfg.FrontendURL, "/")
+	for _, s := range samples {
+		refs[s.NIM] = append(refs[s.NIM], ref{File: s.File, Expect: s.Expect, IssuerMSP: "ITBMSP", DiplomaID: s.DiplomaID,
+			URL: base + "/v/ITBMSP/" + s.DiplomaID})
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, strings.TrimRight(cfg.Siakad, "/")+"/demo/refs", nil)
+	if err != nil {
+		return
+	}
+	body, _ := json.Marshal(map[string]any{"refs": refs})
+	req.Body = io.NopCloser(bytes.NewReader(body))
+	req.ContentLength = int64(len(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-API-Key", cfg.SiakadKey)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		logf("catatan: panel SIAKAD tidak diperbarui (%v)", err)
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		logf("catatan: panel SIAKAD tidak diperbarui (HTTP %d; panel demo mungkin tidak aktif)", resp.StatusCode)
+		return
+	}
+	logf("panel SIAKAD (/demo) menampilkan ID tiap ijazah sample")
 }

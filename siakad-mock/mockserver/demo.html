@@ -25,6 +25,8 @@
   #msg.err { color: #b00020; }
   #msg.ok { color: #14532d; }
   .top { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .ref { margin: 0 0 6px; font-size: .8rem; }
+  .ref code { user-select: all; word-break: break-all; }
   code { background: #eceff3; padding: 1px 4px; border-radius: 3px; }
 </style>
 </head>
@@ -42,7 +44,7 @@
   </div>
   <div id="msg" role="status"></div>
   <table>
-    <thead><tr><th>NIM</th><th>Nama</th><th>Institusi</th><th>Program</th><th>Status</th><th>Tgl lulus</th><th>No. sertifikat</th><th>Ubah status menjadi</th></tr></thead>
+    <thead><tr><th>NIM</th><th>Nama</th><th>Institusi</th><th>Program</th><th>Status</th><th>Tgl lulus</th><th>No. sertifikat</th><th>Ijazah sample (ID verifikasi)</th><th>Ubah status menjadi</th></tr></thead>
     <tbody id="rows"></tbody>
   </table>
 </main>
@@ -82,6 +84,22 @@
       .catch(function (e) { say("Gagal: " + e.message, "err"); });
   }
 
+  function refBlock(d) {
+    var box = document.createElement("div"); box.className = "ref";
+    var t = document.createElement("div"); t.textContent = d.file + " \u2192 " + d.expect; box.appendChild(t);
+    var c = document.createElement("code"); c.textContent = d.diplomaId; box.appendChild(c);
+    var cp = document.createElement("button"); cp.textContent = "Salin ID";
+    cp.addEventListener("click", function () {
+      if (navigator.clipboard) { navigator.clipboard.writeText(d.diplomaId).then(function () { say("ID " + d.diplomaId + " disalin.", "ok"); }); }
+    });
+    box.appendChild(cp);
+    if (/^https?:\/\//.test(d.url || "")) {
+      var a = document.createElement("a"); a.href = d.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Buka verifikasi";
+      box.appendChild(a);
+    }
+    return box;
+  }
+
   function render(list) {
     rows.textContent = "";
     list.forEach(function (st) {
@@ -90,6 +108,9 @@
       var b = document.createElement("span"); b.className = "badge " + st.status; b.textContent = st.status;
       cell(tr, "").appendChild(b);
       cell(tr, st.graduationDate || "-"); cell(tr, st.certificateNumber || "-");
+      var refCell = cell(tr, "");
+      (st.diplomas || []).forEach(function (d) { refCell.appendChild(refBlock(d)); });
+      if (!(st.diplomas || []).length) { refCell.textContent = "-"; }
       var act = cell(tr, "");
       ["GRADUATED", "ACTIVE_STUDENT", "WITHDRAWN"].forEach(function (s) {
         var btn = document.createElement("button");
