@@ -61,10 +61,8 @@ func isInFlight(s string) bool { return s == StateDraft || s == StateAttested ||
 func (m *Memory) CreateDraft(_ context.Context, in DraftInput) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.diplomas[in.DiplomaID]; ok {
-		return ErrConflict
-	}
-	// Drop stale FAILED pending rows that would collide on the certificate key.
+	// Drop stale FAILED pending rows that would collide on the certificate key (the ID is derived from the
+	// certificate number, so a failed attempt holds the same ID and must go first).
 	for id, d := range m.diplomas {
 		if d.IssuerMSP == in.IssuerMSP && d.CertificateNumber == in.Claims.CertificateNumber && d.Version == in.Version {
 			if ob := m.latestOutbox(id); d.Status == StatusPending && ob != nil && ob.State == StateFailed {
@@ -73,6 +71,9 @@ func (m *Memory) CreateDraft(_ context.Context, in DraftInput) error {
 			}
 			return ErrConflict
 		}
+	}
+	if _, ok := m.diplomas[in.DiplomaID]; ok {
+		return ErrConflict
 	}
 	for _, g := range m.graduates {
 		if g.NIM != in.Claims.NIM && g.CertificateNumber == in.Claims.CertificateNumber && m.gradMSP[g.NIM] == in.IssuerMSP {

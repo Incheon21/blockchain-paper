@@ -559,14 +559,14 @@ func renderReadme(frontendURL string, samples []sample, native bool) string {
 		guide = "DEMO-NATIVE.md"
 	}
 	b.WriteString("Berkas ini dibuat otomatis oleh `" + startCmd + "` (demo-seed). Semua data fiktif.\n")
-	b.WriteString("Cara memakai: buka " + base + "/verify, isi Penerbit = " + issuerMSP + " dan Nomor referensi = ID di bawah,\n")
+	b.WriteString("Cara memakai: buka " + base + "/verify, isi Penerbit = " + issuerMSP + " dan Nomor ijazah = ID di bawah (boleh ditulis dengan \"/\" atau \"-\"),\n")
 	b.WriteString("pilih berkas PDF-nya, lalu tekan periksa. Atau buka langsung tautan QR di kolom 'Tautan'.\n")
 	b.WriteString("Catatan: ID dan berkas dibuat ulang setiap `" + resetCmd + "`.\n\n")
 	for _, s := range samples {
-		fmt.Fprintf(&b, "%s\n  Hasil yang diharapkan : %s\n  ID yang dimasukkan    : %s\n  Tautan                : %s/v/%s/%s\n  Keterangan            : %s\n\n",
+		fmt.Fprintf(&b, "%s\n  Hasil yang diharapkan : %s\n  Nomor ijazah / ID     : %s\n  Tautan                : %s/v/%s/%s\n  Keterangan            : %s\n\n",
 			s.File, s.Expect, s.DiplomaID, base, issuerMSP, s.DiplomaID, s.Note)
 	}
-	fmt.Fprintf(&b, "(ID tidak dikenal)\n  Hasil yang diharapkan : NOT_FOUND\n  ID yang dimasukkan    : %s\n  Berkas                : berkas PDF apa saja\n\n", unknownDiploma)
+	fmt.Fprintf(&b, "(ID tidak dikenal)\n  Hasil yang diharapkan : NOT_FOUND\n  Nomor ijazah / ID     : %s\n  Berkas                : berkas PDF apa saja\n\n", unknownDiploma)
 	b.WriteString("Hasil INCONCLUSIVE: hentikan oracle (" + oracleStop + "), periksa berkas 01 dengan ID-nya, lalu\n")
 	b.WriteString("nyalakan lagi (" + oracleStart + "). Lihat " + guide + ".\n")
 	b.WriteString("Hasil berubah setelah SIAKAD diubah: buka http://localhost:8091/demo, ubah status Budi Santoso (13520001)\n")

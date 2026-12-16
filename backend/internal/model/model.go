@@ -107,3 +107,25 @@ type ShareView struct {
 	ExpiresAt string       `json:"expiresAt"`
 	PdfURL    string       `json:"pdfUrl"`
 }
+
+// SanitizeDiplomaID turns a printed certificate number into a ledger-safe ID: every run of characters other than
+// letters and digits becomes one "-" (so "ITB/2024/IJZ/000101" gives "ITB-2024-IJZ-000101"), trimmed, at most 120
+// characters (room for a "-v<version>" suffix under the 128 limit). The result is "" when nothing usable is left.
+func SanitizeDiplomaID(certificateNumber string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.TrimSpace(certificateNumber) {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			dash = false
+		} else if !dash && b.Len() > 0 {
+			b.WriteByte('-')
+			dash = true
+		}
+	}
+	s := strings.TrimRight(b.String(), "-")
+	if len(s) > 120 {
+		s = strings.TrimRight(s[:120], "-")
+	}
+	return s
+}

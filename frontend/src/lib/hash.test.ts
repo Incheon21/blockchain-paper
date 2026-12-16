@@ -40,3 +40,16 @@ describe('looksLikePdf', () => {
     expect(await looksLikePdf(new Blob(['<html>']))).toBe(false);
   });
 });
+
+import { normalizeDiplomaId } from './format';
+
+describe('normalizeDiplomaId', () => {
+  it('turns the printed certificate number into the ledger ID', () => {
+    expect(normalizeDiplomaId('ITB/2024/IJZ/000101')).toBe('ITB-2024-IJZ-000101');
+    expect(normalizeDiplomaId('  UNIVB/2024/0001 ')).toBe('UNIVB-2024-0001');
+  });
+  it('leaves an ID that is already normalised alone', () => {
+    expect(normalizeDiplomaId('ITB-2023-IJZ-000055-v2')).toBe('ITB-2023-IJZ-000055-v2');
+    expect(normalizeDiplomaId('44e8a02c66d250b58b4e56873c5b527b')).toBe('44e8a02c66d250b58b4e56873c5b527b');
+  });
+});

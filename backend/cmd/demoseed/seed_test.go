@@ -216,7 +216,7 @@ func idFromReadme(t *testing.T, readme, file string) string {
 		t.Fatalf("%s not in README", file)
 	}
 	block := readme[i:]
-	const tag = "ID yang dimasukkan    : "
+	const tag = "Nomor ijazah / ID     : "
 	j := strings.Index(block, tag)
 	if j < 0 {
 		t.Fatalf("no ID for %s", file)

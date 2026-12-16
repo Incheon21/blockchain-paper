@@ -66,6 +66,26 @@ func (s *Issuance) giveUp() time.Duration {
 	return 15 * time.Minute
 }
 
+// diplomaIDFor derives the ledger ID from the printed certificate number, so the number on the diploma is the
+// number a verifier types ("ITB/2024/IJZ/000101" becomes "ITB-2024-IJZ-000101"). Version 1 uses it as is; a
+// replacement is "<number>-v<version>" because the replacement keeps the certificate number but needs its own key.
+// The ledger only ever sees this ID and hashes, never the claims. It falls back to a random ID if the number has
+// no usable characters.
+func diplomaIDFor(certificateNumber string, version int) (string, error) {
+	id := model.SanitizeDiplomaID(certificateNumber)
+	if id == "" {
+		return newDiplomaID()
+	}
+	if version > 1 {
+		suffix := fmt.Sprintf("-v%d", version)
+		if len(id)+len(suffix) > 128 {
+			id = strings.TrimRight(id[:128-len(suffix)], "-_")
+		}
+		id += suffix
+	}
+	return id, nil
+}
+
 func newDiplomaID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -113,7 +133,7 @@ func (s *Issuance) Replace(ctx context.Context, c Caller, oldID string, claims m
 }
 
 func (s *Issuance) start(ctx context.Context, c Caller, claims model.Claims, op, reason string, version int, replaces string, backfill bool) (*model.DiplomaView, error) {
-	id, err := newDiplomaID()
+	id, err := diplomaIDFor(claims.CertificateNumber, version)
 	if err != nil {
 		return nil, err
 	}

@@ -6,6 +6,7 @@ import { useApi } from '../components/api-context';
 import { ResultView } from '../components/ResultView';
 import { ErrorNote } from '../components/States';
 import { useI18n, type Key } from '../i18n';
+import { normalizeDiplomaId } from '../lib/format';
 import { looksLikePdf, MAX_PDF_BYTES, sha256Hex } from '../lib/hash';
 
 type Phase = 'idle' | 'hashing' | 'checking' | 'done' | 'error';
@@ -26,7 +27,7 @@ export function VerifyPage() {
   const input = useRef<HTMLInputElement>(null);
 
   const busy = phase === 'hashing' || phase === 'checking';
-  const canSubmit = Boolean(file && issuerMSP.trim() && diplomaId.trim() && !busy);
+  const canSubmit = Boolean(file && issuerMSP.trim() && normalizeDiplomaId(diplomaId) && !busy);
 
   async function pick(f: File | null) {
     setResult(null);
@@ -54,7 +55,7 @@ export function VerifyPage() {
       setPhase('hashing');
       const documentDigest = await sha256Hex(file); // computed locally; the PDF is never uploaded
       setPhase('checking');
-      const r = await api.verify({ issuerMSP: issuerMSP.trim(), diplomaId: diplomaId.trim(), documentDigest });
+      const r = await api.verify({ issuerMSP: issuerMSP.trim(), diplomaId: normalizeDiplomaId(diplomaId), documentDigest });
       setResult(r);
       setPhase('done');
     } catch (err) {
@@ -82,7 +83,7 @@ export function VerifyPage() {
             </div>
             <div className="field">
               <label htmlFor="dipid">{t('verify.diplomaId')}</label>
-              <input id="dipid" value={diplomaId} onChange={(e) => setDiplomaId(e.target.value)} autoComplete="off" />
+              <input id="dipid" value={diplomaId} onChange={(e) => setDiplomaId(e.target.value)} placeholder="ITB/2024/IJZ/000101" autoComplete="off" />
               <small>{t('verify.diplomaId.help')}</small>
             </div>
           </div>
