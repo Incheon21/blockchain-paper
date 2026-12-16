@@ -1,4 +1,4 @@
-.PHONY: doctor fmt check check-docker network-up network-down cc-deploy smoke app-up app-core-up app-down app-reset db-migrate db-seed demo demo-seed demo-down demo-reset demo-logs demo-status demo-config demo-oracle-stop demo-oracle-start
+.PHONY: demo-native demo-native-stop demo-native-status demo-native-logs demo-native-reset demo-native-oracle-stop demo-native-oracle-start demo-native-ledger doctor fmt check check-docker check-native network-up network-down cc-deploy smoke app-up app-core-up app-down app-reset db-migrate db-seed demo demo-seed demo-down demo-reset demo-logs demo-status demo-config demo-oracle-stop demo-oracle-start
 
 MODULES := chaincode attestation oracle siakad-mock backend network/tools/attest
 
@@ -16,6 +16,7 @@ check:
 		(cd $$m && go test ./... && go vet ./...) || exit 1; \
 	done
 	@$(MAKE) --no-print-directory check-docker
+	@$(MAKE) --no-print-directory check-native
 
 # Static Dockerfile checks, no Docker needed: COPY/ADD sources exist in the build context and
 # survive .dockerignore (scripts/dockercheck). The demo realm is compared with its generator when jq exists.
@@ -29,6 +30,12 @@ check-docker:
 	@go run scripts/dockercheck/main.go -dockerfile siakad-mock/Dockerfile -context siakad-mock || exit 1
 	@go run scripts/dockercheck/main.go -dockerfile frontend/Dockerfile -context frontend || exit 1
 	@sh scripts/check-demo-realm.sh
+
+# Native demo scripts: syntax only, nothing is started and nothing needs Docker (node is optional here).
+check-native:
+	@echo "== native demo scripts"
+	@bash -n scripts/demo-native.sh && sh -n scripts/demo-native-ledger.sh
+	@if command -v node >/dev/null 2>&1; then node --check scripts/demo-native-ledger.mjs; fi
 
 # Fabric network (needs Docker; not run by `make check`)
 network-up:
@@ -117,3 +124,34 @@ demo-oracle-stop:
 demo-oracle-start:
 	$(DEMO_DC) start oracle
 	@sh scripts/demo-wait.sh oracle
+
+# ---- Native demo (NO Docker, NO Keycloak, NO PostgreSQL; needs only Go and Node; not run by `make check`). ----
+# Real siakad-mock, oracle and backend (simulated in-memory ledger, DEV_AUTH login without passwords) and
+# the Vite dev server as plain processes. State, logs and binaries live in .demo-native/ (git-ignored).
+demo-native:
+	@bash scripts/demo-native.sh start
+
+demo-native-stop:
+	@bash scripts/demo-native.sh stop
+
+demo-native-status:
+	@bash scripts/demo-native.sh status
+
+# follow logs; limit to one service with: make demo-native-logs SERVICE=backend
+demo-native-logs:
+	@bash scripts/demo-native.sh logs $(SERVICE)
+
+# stop, delete .demo-native/ and demo/samples, start from scratch (node_modules is kept)
+demo-native-reset:
+	@bash scripts/demo-native.sh reset
+
+# INCONCLUSIVE demo: with the oracle stopped a verification cannot be confirmed academically
+demo-native-oracle-stop:
+	@bash scripts/demo-native.sh oracle-stop
+
+demo-native-oracle-start:
+	@bash scripts/demo-native.sh oracle-start
+
+# simulated ledger history, audit anchors and chain check; ID is the diploma reference number (optional)
+demo-native-ledger:
+	@sh scripts/demo-native-ledger.sh $(ID)
