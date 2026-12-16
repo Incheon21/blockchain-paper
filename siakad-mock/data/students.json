@@ -70,6 +70,26 @@
       "graduationDate": null,
       "certificateNumber": null,
       "note": "UnivB active student."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13522006",
+      "name": "Citra Dewanti",
+      "program": "Teknik Industri",
+      "status": "GRADUATED",
+      "graduationDate": "2026-08-15",
+      "certificateNumber": "ITB/2026/IJZ/000150",
+      "note": "Graduate not yet issued: use this one to try issuing a diploma in the UI."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13522007",
+      "name": "Eko Prasetyo",
+      "program": "Teknik Mesin",
+      "status": "GRADUATED",
+      "graduationDate": "2026-08-15",
+      "certificateNumber": "ITB/2026/IJZ/000151",
+      "note": "Second graduate not yet issued: use for revoke/replace tries."
     }
   ]
 }

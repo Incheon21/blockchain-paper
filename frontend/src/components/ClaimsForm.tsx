@@ -89,6 +89,7 @@ export function ClaimsForm({ initial, idPrefix, submitLabel, busy, allowBackfill
         </label>
       )}
       {extra}
+      <p className="muted">{t('claims.siakadHint')}</p>
       <p className="muted">{t('claims.privacy')}</p>
       <button type="submit" className="btn primary" disabled={busy}>
         {submitLabel}

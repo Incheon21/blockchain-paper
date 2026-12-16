@@ -130,6 +130,7 @@ export const en: Record<Key, string> = {
   'claims.graduationDate': 'Graduation date',
   'claims.certificateNumber': 'Certificate number',
   'claims.backfill': 'Older graduate (back-filling earlier records)',
+  'claims.siakadHint': 'Enter exactly what SIAKAD holds (name, NIM, program, graduation date, certificate number). Data that differs is refused by the oracle. In the demo: see http://localhost:8091/demo.',
   'claims.privacy': 'Personal data stays in the institution system and is not written to the ledger.',
   'form.required': 'Required.',
   'form.nim.invalid': 'Invalid student ID (4 to 20 letters, digits or hyphens).',

@@ -133,6 +133,7 @@ export const id = {
   'claims.graduationDate': 'Tanggal lulus',
   'claims.certificateNumber': 'Nomor ijazah',
   'claims.backfill': 'Lulusan lama (pengisian data terdahulu)',
+  'claims.siakadHint': 'Isi persis sama dengan data di SIAKAD (nama, NIM, program, tanggal lulus, nomor ijazah). Data yang berbeda ditolak oleh oracle. Di demo: lihat http://localhost:8091/demo.',
   'claims.privacy': 'Data pribadi hanya disimpan di sistem institusi dan tidak dicatat pada ledger.',
   'form.required': 'Wajib diisi.',
   'form.nim.invalid': 'NIM tidak valid (4 sampai 20 huruf, angka, atau tanda hubung).',
