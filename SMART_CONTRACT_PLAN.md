@@ -2,7 +2,7 @@
 
 Status: design proposal, not deployed code. Assumption: a small consortium of a university and an independent education authority; an additional university can join later. These are proposed roles, not claims about actual institutional participation.
 
-Implementation update: the first minimal contract in `chaincode/registry/contract.go` implements issue/read/verify with a fixed `UniversityMSP` issuer and `role=registrar` authorization. It is not deployed. The issuer registry, status administration, revocation, replacement, richer verification result, and events below remain planned. See `chaincode/README.md` for the implemented API.
+Implementation update: `chaincode/registry` implements the issuer registry (`RegisterIssuer`, `SetIssuerEnabled`, `ReadIssuer`), issuance, revocation, atomic replacement, reads, and a separated `RegistryVerification` result, with unit tests on an in-memory stub. `AuthorityMSP` is a bootstrap constant. It is not deployed; events, the endorsement policy, and all network-level behavior below remain planned and untested. `ReadDiploma` returns an error for a missing record, while `VerifyDiploma` returns `found=false`. The signed academic attestation lives in the separate `attestation/` module. See `chaincode/README.md` and `attestation/README.md` for the implemented APIs.
 
 ## 1. Platform decision and research scope
 
