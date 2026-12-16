@@ -37,6 +37,9 @@ export function explainError(e: unknown, t: T): Explained {
   switch (e.status) {
     case 0:
       return { kind: 'failed', message: t('err.network') };
+    case 400:
+      // The server says exactly which field is wrong (for example "nim cannot change in a replacement"); show it.
+      return { kind: 'failed', message: `${t('err.400')} ${e.message}`.trim(), technical };
     case 401:
       return { kind: 'failed', message: t('err.401') };
     case 403:
@@ -44,7 +47,7 @@ export function explainError(e: unknown, t: T): Explained {
     case 404:
       return { kind: 'failed', message: t('err.404') };
     case 409:
-      return { kind: 'failed', message: t('err.409'), technical };
+      return { kind: 'failed', message: `${t('err.409')} ${e.message}`.trim(), technical };
     case 422: {
       const parts: string[] = [];
       const ck = e.code ? CODE_KEYS[e.code] ?? (e.code.startsWith('E_ATTESTATION_') ? 'err.E_ATTESTATION_OTHER' : undefined) : undefined;

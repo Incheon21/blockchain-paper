@@ -183,6 +183,7 @@ export const id = {
   // errors
   'err.unknown': 'Terjadi kesalahan yang tidak dikenal.',
   'err.network': 'Tidak dapat menghubungi server. Periksa koneksi lalu coba lagi.',
+  'err.400': 'Isian ditolak oleh server:',
   'err.401': 'Sesi Anda berakhir. Silakan masuk lagi.',
   'err.403': 'Akun Anda tidak berhak melakukan tindakan ini.',
   'err.404': 'Data yang diminta tidak ditemukan.',

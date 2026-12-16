@@ -178,6 +178,7 @@ export const en: Record<Key, string> = {
 
   'err.unknown': 'An unknown error occurred.',
   'err.network': 'Cannot reach the server. Check your connection and try again.',
+  'err.400': 'The server rejected the input:',
   'err.401': 'Your session has ended. Please sign in again.',
   'err.403': 'Your account is not allowed to do this.',
   'err.404': 'The requested data was not found.',
