@@ -38,8 +38,8 @@ type GatewayConfig struct {
 	EvaluateTimeout, EndorseTimeout, SubmitTimeout, CommitTimeout time.Duration
 }
 
-// Gateway is the Fabric Gateway implementation of Client. It is compiled and
-// vetted here, but has not been run against a live network from this workspace.
+// Gateway is the Fabric Gateway implementation of Client. It has run against the native Fabric network (native-fabric/) and
+// is vetted; see native-fabric/README.md.
 type Gateway struct {
 	cfg GatewayConfig
 

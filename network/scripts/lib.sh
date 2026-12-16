@@ -84,7 +84,7 @@ cli_as() {
   docker exec \
     -e CORE_PEER_LOCALMSPID="$(msp_of "$org")" \
     -e CORE_PEER_ADDRESS="peer0.$vd:$(peer_port "$via")" \
-    -e CORE_PEER_TLS_ENABLED=true \
+    -e CORE_PEER_TLS_ENABLED=true -e FABRIC_LOGGING_SPEC="${CLI_LOGGING:-WARNING}" \
     -e CORE_PEER_TLS_ROOTCERT_FILE="$(cli_org_dir "$via")/peers/peer0.$vd/tls/ca.crt" \
     -e CORE_PEER_MSPCONFIGPATH="$d/users/$user/msp" \
     cli "$@"
@@ -131,7 +131,9 @@ cc_invoke() {
   # shellcheck disable=SC2086
   while IFS= read -r line; do args+=("$line"); done < <(peer_conn_flags $endorsers)
   if [ -n "$transient" ]; then args+=(--transient "$transient"); fi
-  cli_as "$org" "$user" peer chaincode invoke "${args[@]}" -C "$CHANNEL" -n "$CC_NAME" -c "$ctor" 2>&1
+  # info level: the CLI prints "Chaincode invoke successful" at INFO, and --waitForEvent makes it report
+  # the real commit status (without it the CLI returns before commit and an invalid tx looks successful).
+  CLI_LOGGING=info cli_as "$org" "$user" peer chaincode invoke --waitForEvent --waitForEventTimeout 60s "${args[@]}" -C "$CHANNEL" -n "$CC_NAME" -c "$ctor" 2>&1
 }
 
 # cc_query ORG USER CTOR_JSON  (evaluate on ORG's own peer; no ordering)
