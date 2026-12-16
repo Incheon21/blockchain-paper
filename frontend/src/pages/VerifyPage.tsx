@@ -58,7 +58,7 @@ export function VerifyPage() {
       setResult(r);
       setPhase('done');
     } catch (err) {
-      setErrKey(err instanceof ApiError && err.status === 429 ? 'verify.err.rate' : 'verify.err.generic');
+      setErrKey(err instanceof ApiError && err.status === 429 ? 'verify.err.rate' : err instanceof ApiError && err.status === 400 ? 'verify.err.badId' : 'verify.err.generic');
       setPhase('error');
     }
   }

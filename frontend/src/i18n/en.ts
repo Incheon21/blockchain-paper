@@ -4,6 +4,7 @@ export const en: Record<Key, string> = {
   'app.name': 'Diploma Verification',
   'footer.note': 'This check is valid only at the moment it was made. Your PDF is never uploaded.',
   'dev.banner': 'DEVELOPMENT MODE: sample data and fake login. Do not use for real data.',
+  'dev.bannerReal': 'DEMO MODE: REAL Hyperledger Fabric ledger (local, no Docker) and sign-in without passwords (DEV_AUTH). No Keycloak. Do not use for real data.',
   'dev.bannerNative': 'NATIVE DEMO MODE: simulated in-memory ledger and sign-in without passwords (DEV_AUTH). No Keycloak. Do not use for real data.',
   'nav.skip': 'Skip to main content',
   'nav.main': 'Main navigation',
@@ -51,6 +52,7 @@ export const en: Record<Key, string> = {
   'verify.hashing': 'Reading file...',
   'verify.checking': 'Checking...',
   'verify.err.generic': 'The check cannot be done right now. Please try again in a moment.',
+  'verify.err.badId': 'The reference number or issuer code is not valid. Use letters, digits, "-" or "_" (up to 128 characters), exactly as printed on the diploma or in the QR link.',
   'verify.err.rate': 'Too many checks in a short time. Wait a moment and try again.',
 
   'verdict.VALID.title': 'Diploma is GENUINE and in force',
