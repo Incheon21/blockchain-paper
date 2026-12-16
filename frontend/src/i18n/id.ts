@@ -3,6 +3,7 @@ export const id = {
   'app.name': 'Verifikasi Ijazah',
   'footer.note': 'Pemeriksaan ini hanya berlaku pada saat dilakukan. Berkas PDF Anda tidak pernah diunggah.',
   'dev.banner': 'MODE PENGEMBANGAN: data contoh dan login palsu. Jangan dipakai untuk data nyata.',
+  'dev.bannerReal': 'MODE DEMO: ledger Hyperledger Fabric ASLI (lokal, tanpa Docker) dan login tanpa kata sandi (DEV_AUTH). Tidak ada Keycloak. Jangan dipakai untuk data nyata.',
   'dev.bannerNative': 'MODE DEMO NATIF: ledger simulasi di memori dan login tanpa kata sandi (DEV_AUTH). Tidak ada Keycloak. Jangan dipakai untuk data nyata.',
   'nav.skip': 'Lewati ke isi utama',
   'nav.main': 'Navigasi utama',
@@ -51,6 +52,7 @@ export const id = {
   'verify.hashing': 'Membaca berkas...',
   'verify.checking': 'Memeriksa...',
   'verify.err.generic': 'Pemeriksaan tidak dapat dilakukan saat ini. Silakan coba lagi beberapa saat lagi.',
+  'verify.err.badId': 'Nomor referensi atau kode penerbit tidak valid. Gunakan huruf, angka, "-" atau "_" (maksimal 128 karakter), persis seperti yang tertera pada ijazah atau tautan QR.',
   'verify.err.rate': 'Terlalu banyak pemeriksaan dalam waktu singkat. Tunggu sebentar lalu coba lagi.',
 
   'verdict.VALID.title': 'Ijazah ASLI dan berlaku',

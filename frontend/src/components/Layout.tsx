@@ -14,7 +14,7 @@ export function Layout() {
       </a>
       {(mock || devAuth) && (
         <div className="devbar" role="note">
-          {devAuth ? t('dev.bannerNative') : t('dev.banner')}
+          {devAuth ? t(import.meta.env.VITE_REAL_LEDGER === '1' ? 'dev.bannerReal' : 'dev.bannerNative') : t('dev.banner')}
         </div>
       )}
       <header className="site-header">
