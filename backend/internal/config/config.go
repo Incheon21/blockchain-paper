@@ -4,6 +4,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"sort"
 	"strconv"
@@ -20,6 +21,9 @@ type Config struct {
 	OIDCIssuer   string
 	OIDCJWKSURL  string
 	OIDCAudience string
+	// DevAuth (DEV_AUTH=1) mounts /dev/jwks, /dev/users and /dev/token and signs tokens locally
+	// instead of using Keycloak. Native demo only; Validate requires FABRIC_MOCK=1.
+	DevAuth bool
 
 	OracleURL    string
 	OracleAPIKey string
@@ -102,6 +106,16 @@ func Load(getenv func(string) string, environ func() []string) (*Config, error) 
 		AllowMemoryStore:   str("ALLOW_MEMORY_STORE", "") == "1",
 		MockRequireEmptyDB: str("MOCK_REQUIRE_EMPTY_DB", "") == "1",
 	}
+	c.DevAuth = str("DEV_AUTH", "") == "1"
+	if c.DevAuth {
+		// Defaults that only exist under DEV_AUTH: the local issuer and its own JWKS endpoint.
+		if c.OIDCIssuer == "" {
+			c.OIDCIssuer = "http://localhost:8080/dev"
+		}
+		if c.OIDCJWKSURL == "" {
+			c.OIDCJWKSURL = "http://" + loopbackHostPort(c.ListenAddr) + "/dev/jwks"
+		}
+	}
 	c.CORSOrigins = splitList(str("CORS_ORIGINS", "http://localhost:5173"))
 	var err error
 	dur := func(k, def string) time.Duration {
@@ -169,6 +183,9 @@ func resolveOrg(suffix string) (msp, domain string) {
 
 // Validate rejects unsafe or incomplete configuration.
 func (c *Config) Validate() error {
+	if c.DevAuth && !c.FabricMock {
+		return fmt.Errorf("DEV_AUTH=1 is allowed only together with FABRIC_MOCK=1: it issues tokens without passwords and must never sit in front of a real ledger")
+	}
 	if c.OIDCIssuer == "" {
 		return fmt.Errorf("OIDC_ISSUER is required")
 	}
@@ -182,6 +199,19 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("ORACLE_API_KEY is required unless ORACLE_MOCK=1")
 	}
 	return nil
+}
+
+// loopbackHostPort turns a listen address (":8080", "0.0.0.0:8080", "127.0.0.1:9") into a host:port
+// this process can dial on the local machine.
+func loopbackHostPort(listen string) string {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return "127.0.0.1:8080"
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, port)
 }
 
 func splitList(s string) []string {

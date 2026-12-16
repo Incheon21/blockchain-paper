@@ -78,3 +78,43 @@ func TestMockRequireEmptyDB(t *testing.T) {
 		t.Fatal("must default to off")
 	}
 }
+
+func TestDevAuthRequiresFabricMock(t *testing.T) {
+	g, e := env(map[string]string{"DEV_AUTH": "1", "ORACLE_API_KEY": "k", "DATABASE_URL": "postgres://x", "FABRIC_PEER_ENDPOINT_ITB": "a:1"})
+	c, err := Load(g, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Validate(); err == nil {
+		t.Fatal("DEV_AUTH=1 without FABRIC_MOCK=1 must be refused, even with a database and peers configured")
+	}
+	g, e = env(map[string]string{"DEV_AUTH": "1", "FABRIC_MOCK": "1", "ORACLE_API_KEY": "k"})
+	c, _ = Load(g, e)
+	if err := c.Validate(); err != nil || !c.DevAuth {
+		t.Fatalf("%v %+v", err, c)
+	}
+}
+
+func TestDevAuthDefaultsAndOff(t *testing.T) {
+	g, e := env(map[string]string{"DEV_AUTH": "1", "FABRIC_MOCK": "1", "ORACLE_API_KEY": "k", "LISTEN_ADDR": "127.0.0.1:9090"})
+	c, _ := Load(g, e)
+	if c.OIDCIssuer != "http://localhost:8080/dev" || c.OIDCJWKSURL != "http://127.0.0.1:9090/dev/jwks" || c.OIDCAudience != "backend" {
+		t.Fatalf("defaults: %q %q %q", c.OIDCIssuer, c.OIDCJWKSURL, c.OIDCAudience)
+	}
+	g, e = env(map[string]string{"DEV_AUTH": "1", "FABRIC_MOCK": "1", "OIDC_ISSUER": "http://x/dev", "OIDC_JWKS_URL": "http://y/j", "PORT": "7000"})
+	if c, _ = Load(g, e); c.OIDCIssuer != "http://x/dev" || c.OIDCJWKSURL != "http://y/j" {
+		t.Fatalf("explicit values must win: %q %q", c.OIDCIssuer, c.OIDCJWKSURL)
+	}
+	g, e = env(map[string]string{"DEV_AUTH": "1", "FABRIC_MOCK": "1", "PORT": "7000"})
+	if c, _ = Load(g, e); c.OIDCJWKSURL != "http://127.0.0.1:7000/dev/jwks" {
+		t.Fatalf("jwks default follows the port: %q", c.OIDCJWKSURL)
+	}
+	// Without DEV_AUTH nothing changes: no defaults, issuer still required, flag off (also for odd values).
+	for _, v := range []string{"", "0", "true", "yes"} {
+		g, e = env(map[string]string{"DEV_AUTH": v, "FABRIC_MOCK": "1", "ORACLE_API_KEY": "k"})
+		c, _ = Load(g, e)
+		if c.DevAuth || c.OIDCIssuer != "" || c.OIDCJWKSURL != "" || c.Validate() == nil {
+			t.Fatalf("DEV_AUTH=%q leaked defaults: %+v", v, c)
+		}
+	}
+}

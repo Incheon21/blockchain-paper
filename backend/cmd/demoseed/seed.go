@@ -31,6 +31,24 @@ type Config struct {
 	OutDir      string
 	FrontendURL string
 	Wait        time.Duration
+	// DevAuth logs in through the backend's POST /dev/token (backend started with DEV_AUTH=1, native
+	// demo) instead of the Keycloak token endpoint. The Docker demo leaves it false.
+	DevAuth bool
+}
+
+func (c Config) authWait() string {
+	if c.DevAuth {
+		return ""
+	}
+	return " dan Keycloak"
+}
+
+// resetHint is the command that clears a stale demo, per demo flavour.
+func (c Config) resetHint() string {
+	if c.DevAuth {
+		return "make demo-native-reset"
+	}
+	return "make demo-reset && make demo"
 }
 
 // Logf is the logging callback (log.Printf in main, t.Logf in tests).
@@ -140,6 +158,9 @@ func (c *client) do(ctx context.Context, method, rawURL, token string, body, out
 
 // login does the password grant of the demo-only client and returns the access token.
 func (c *client) login(ctx context.Context, cfg Config, user, pass string) (string, error) {
+	if cfg.DevAuth {
+		return c.devLogin(ctx, cfg, user)
+	}
 	form := url.Values{"grant_type": {"password"}, "client_id": {cfg.ClientID}, "username": {user}, "password": {pass}}
 	u := strings.TrimRight(cfg.Keycloak, "/") + "/realms/" + cfg.Realm + "/protocol/openid-connect/token"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, strings.NewReader(form.Encode()))
@@ -170,6 +191,20 @@ func (c *client) login(ctx context.Context, cfg Config, user, pass string) (stri
 	return tok.AccessToken, nil
 }
 
+// devLogin asks the backend's DEV_AUTH endpoint for a token of a demo persona (no password).
+func (c *client) devLogin(ctx context.Context, cfg Config, user string) (string, error) {
+	var tok struct {
+		AccessToken string `json:"access_token"`
+	}
+	if _, err := c.do(ctx, http.MethodPost, strings.TrimRight(cfg.Backend, "/")+"/dev/token", "", map[string]string{"user": user}, &tok); err != nil {
+		return "", err
+	}
+	if tok.AccessToken == "" {
+		return "", errors.New("/dev/token returned no access_token")
+	}
+	return tok.AccessToken, nil
+}
+
 func truncate(s string, n int) string {
 	s = strings.TrimSpace(s)
 	if len(s) > n {
@@ -187,7 +222,13 @@ func (c *client) waitReady(ctx context.Context, cfg Config, logf Logf) (string, 
 			last = fmt.Errorf("backend: %w", err)
 		} else if tok, err := c.login(ctx, cfg, registrarUser, registrarPass); err != nil {
 			last = fmt.Errorf("keycloak login: %w", err)
+			if cfg.DevAuth {
+				last = fmt.Errorf("dev login: %w", err)
+			}
 			var he *HTTPError
+			if cfg.DevAuth && errors.As(err, &he) && he.Status != http.StatusServiceUnavailable {
+				return "", fmt.Errorf("%w (was the backend started with DEV_AUTH=1 and FABRIC_MOCK=1?)", err)
+			}
 			// 400/401 with valid grant parameters is a wrong password or a missing demo client:
 			// waiting will not fix it.
 			if errors.As(err, &he) && (he.Status == http.StatusUnauthorized || he.Status == http.StatusBadRequest) {
@@ -199,7 +240,7 @@ func (c *client) waitReady(ctx context.Context, cfg Config, logf Logf) (string, 
 		if time.Now().After(deadline) {
 			return "", fmt.Errorf("not ready after %s: %w", cfg.Wait, last)
 		}
-		logf("menunggu backend dan Keycloak siap: %v", last)
+		logf("menunggu backend%s siap: %v", cfg.authWait(), last)
 		select {
 		case <-ctx.Done():
 			return "", ctx.Err()
@@ -254,7 +295,7 @@ func (c *client) siakadClaims(ctx context.Context, cfg Config, nim string) (mode
 		return model.Claims{}, err
 	}
 	if r.Status != "GRADUATED" || r.GraduationDate == nil || r.CertificateNumber == nil {
-		return model.Claims{}, fmt.Errorf("siakad: student %s is %s, not GRADUATED; open the SIAKAD panel and restore the seed (or run make demo-reset)", nim, r.Status)
+		return model.Claims{}, fmt.Errorf("siakad: student %s is %s, not GRADUATED; open the SIAKAD panel and restore the seed (or run %s)", nim, r.Status, cfg.resetHint())
 	}
 	return model.Claims{Name: r.Name, NIM: r.NIM, Program: r.Program, GraduationDate: *r.GraduationDate, CertificateNumber: *r.CertificateNumber}, nil
 }
@@ -430,7 +471,7 @@ func Run(ctx context.Context, cfg Config, logf Logf) error {
 			return err
 		}
 	}
-	if err := writeFile(filepath.Join(cfg.OutDir, fileReadme), []byte(renderReadme(cfg.FrontendURL, samples))); err != nil {
+	if err := writeFile(filepath.Join(cfg.OutDir, fileReadme), []byte(renderReadme(cfg.FrontendURL, samples, cfg.DevAuth))); err != nil {
 		return err
 	}
 	logf("selesai: %d berkas contoh ditulis ke %s", len(files)+1, cfg.OutDir)
@@ -454,12 +495,12 @@ func (c *client) alreadySeeded(ctx context.Context, cfg Config, regTok string, e
 			return fmt.Errorf("verifikasi %s: %w", d.DiplomaID, err)
 		}
 		if v.Verdict == "NOT_FOUND" {
-			return &StaleError{Msg: "database berisi ijazah yang tidak dikenal oleh ledger (ledger simulasi kosong setelah backend restart). Jalankan: make demo-reset && make demo"}
+			return &StaleError{Msg: "database berisi ijazah yang tidak dikenal oleh ledger (ledger simulasi kosong setelah backend restart). Jalankan: " + cfg.resetHint()}
 		}
 		break
 	}
 	if _, err := os.Stat(filepath.Join(cfg.OutDir, fileReadme)); err != nil {
-		return &StaleError{Msg: "backend sudah berisi data tetapi " + cfg.OutDir + "/" + fileReadme + " tidak ada. Jalankan: make demo-reset && make demo"}
+		return &StaleError{Msg: "backend sudah berisi data tetapi " + cfg.OutDir + "/" + fileReadme + " tidak ada. Jalankan: " + cfg.resetHint()}
 	}
 	logf("data demo sudah ada (%d ijazah); tidak ada yang diubah. Berkas contoh ada di %s", len(existing), cfg.OutDir)
 	return nil
@@ -500,22 +541,32 @@ func tamperPDF(pdf []byte, cl model.Claims) []byte {
 	return append(out, []byte("\n% DIEDIT\n")...)
 }
 
-func renderReadme(frontendURL string, samples []sample) string {
+func renderReadme(frontendURL string, samples []sample, native bool) string {
 	base := strings.TrimRight(frontendURL, "/")
 	var b strings.Builder
 	b.WriteString("BERKAS CONTOH DEMO - verifikasi ijazah\n")
 	b.WriteString("=======================================\n\n")
-	b.WriteString("Berkas ini dibuat otomatis oleh `make demo` (demo-seed). Semua data fiktif.\n")
+	mk := map[bool][3]string{
+		false: {"make demo", "make demo-reset && make demo", "make demo-oracle-stop"},
+		true:  {"make demo-native", "make demo-native-reset", "make demo-native-oracle-stop"},
+	}[native]
+	startCmd, resetCmd, oracleStop := mk[0], mk[1], mk[2]
+	oracleStart := strings.Replace(oracleStop, "-stop", "-start", 1)
+	guide := "DEMO.md"
+	if native {
+		guide = "DEMO-NATIVE.md"
+	}
+	b.WriteString("Berkas ini dibuat otomatis oleh `" + startCmd + "` (demo-seed). Semua data fiktif.\n")
 	b.WriteString("Cara memakai: buka " + base + "/verify, isi Penerbit = " + issuerMSP + " dan Nomor referensi = ID di bawah,\n")
 	b.WriteString("pilih berkas PDF-nya, lalu tekan periksa. Atau buka langsung tautan QR di kolom 'Tautan'.\n")
-	b.WriteString("Catatan: ID dan berkas dibuat ulang setiap `make demo-reset && make demo`.\n\n")
+	b.WriteString("Catatan: ID dan berkas dibuat ulang setiap `" + resetCmd + "`.\n\n")
 	for _, s := range samples {
 		fmt.Fprintf(&b, "%s\n  Hasil yang diharapkan : %s\n  ID yang dimasukkan    : %s\n  Tautan                : %s/v/%s/%s\n  Keterangan            : %s\n\n",
 			s.File, s.Expect, s.DiplomaID, base, issuerMSP, s.DiplomaID, s.Note)
 	}
 	fmt.Fprintf(&b, "(ID tidak dikenal)\n  Hasil yang diharapkan : NOT_FOUND\n  ID yang dimasukkan    : %s\n  Berkas                : berkas PDF apa saja\n\n", unknownDiploma)
-	b.WriteString("Hasil INCONCLUSIVE: hentikan oracle (make demo-oracle-stop), periksa berkas 01 dengan ID-nya, lalu\n")
-	b.WriteString("nyalakan lagi (make demo-oracle-start). Lihat DEMO.md.\n")
+	b.WriteString("Hasil INCONCLUSIVE: hentikan oracle (" + oracleStop + "), periksa berkas 01 dengan ID-nya, lalu\n")
+	b.WriteString("nyalakan lagi (" + oracleStart + "). Lihat " + guide + ".\n")
 	b.WriteString("Hasil berubah setelah SIAKAD diubah: buka http://localhost:8091/demo, ubah status Budi Santoso (13520001)\n")
 	b.WriteString("menjadi 'Mengundurkan diri', lalu periksa berkas 01 lagi (INVALID). Kembalikan ke 'Lulus' (VALID lagi).\n")
 	return b.String()

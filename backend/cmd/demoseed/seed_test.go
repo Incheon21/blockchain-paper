@@ -17,6 +17,7 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/api"
 	"github.com/Incheon21/blockchain-paper/backend/internal/auth"
 	"github.com/Incheon21/blockchain-paper/backend/internal/config"
+	"github.com/Incheon21/blockchain-paper/backend/internal/devauth"
 	"github.com/Incheon21/blockchain-paper/backend/internal/fabric"
 	"github.com/Incheon21/blockchain-paper/backend/internal/model"
 	"github.com/Incheon21/blockchain-paper/backend/internal/pdfgen"
@@ -44,7 +45,11 @@ type stack struct {
 
 // newStack runs the REAL backend handlers over the fake ledger and simulated oracle, behind a
 // fake Keycloak token endpoint and a fake SIAKAD. Only Keycloak, SIAKAD and the oracle process are faked.
-func newStack(t *testing.T) *stack {
+func newStack(t *testing.T) *stack { return newStackAuth(t, false) }
+
+// newStackAuth with dev=true wires the backend like DEV_AUTH=1: its own /dev/token and a REAL
+// auth.Validator reading /dev/jwks; the fake Keycloak is then never called.
+func newStackAuth(t *testing.T, dev bool) *stack {
 	t.Helper()
 	env := testenv.New(t)
 	for _, s := range seedStudents {
@@ -59,7 +64,21 @@ func newStack(t *testing.T) *stack {
 		Verification: env.Verify, Issuance: env.Issuance, Shares: env.Shares, Erasure: env.Erasure, Admin: env.Admin,
 	}
 	st := &stack{t: t, env: env}
-	st.backend = httptest.NewServer(srv.Handler())
+	if dev {
+		svc, err := devauth.New(idp.Issuer, idp.Audience)
+		if err != nil {
+			t.Fatal(err)
+		}
+		svc.Now = env.Clock.Now
+		st.backend = httptest.NewUnstartedServer(nil)
+		dv := auth.NewValidator(idp.Issuer, idp.Audience, "http://"+st.backend.Listener.Addr().String()+"/dev/jwks")
+		dv.Now = env.Clock.Now
+		srv.Tokens, srv.Dev = dv, svc
+		st.backend.Config.Handler = srv.Handler()
+		st.backend.Start()
+	} else {
+		st.backend = httptest.NewServer(srv.Handler())
+	}
 	t.Cleanup(st.backend.Close)
 
 	st.keycloak = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -107,7 +126,7 @@ func newStack(t *testing.T) *stack {
 
 	st.cfg = Config{
 		Backend: st.backend.URL, Keycloak: st.keycloak.URL, TokenHost: "localhost:8180", Realm: "ijazah", ClientID: "demo-seed",
-		Siakad: st.siakad.URL, SiakadKey: siakadKey, OutDir: filepath.Join(t.TempDir(), "samples"), FrontendURL: "http://localhost:5173", Wait: 5 * time.Second,
+		DevAuth: dev, Siakad: st.siakad.URL, SiakadKey: siakadKey, OutDir: filepath.Join(t.TempDir(), "samples"), FrontendURL: "http://localhost:5173", Wait: 5 * time.Second,
 	}
 	return st
 }
@@ -375,4 +394,59 @@ func errorsAs(err error, target **StaleError) bool {
 		err = u.Unwrap()
 	}
 	return false
+}
+
+func TestSeedThroughDevAuth(t *testing.T) {
+	st := newStackAuth(t, true)
+	if err := st.run(); err != nil {
+		t.Fatalf("seed with -dev-auth: %v", err)
+	}
+	if len(st.hosts) != 0 {
+		t.Fatalf("Keycloak must not be contacted with -dev-auth, saw %v", st.hosts)
+	}
+	dir := st.cfg.OutDir
+	for _, f := range []string{fileValid, fileRevoked, fileSuperseded, fileReplacer, fileTampered, fileReadme} {
+		if len(readSample(t, dir, f)) == 0 {
+			t.Fatalf("%s is empty", f)
+		}
+	}
+	readme := string(readSample(t, dir, fileReadme))
+	for _, want := range []string{"make demo-native", "make demo-native-oracle-stop", "make demo-native-oracle-start", "DEMO-NATIVE.md"} {
+		if !strings.Contains(readme, want) {
+			t.Fatalf("native README.txt lacks %q:\n%s", want, readme)
+		}
+	}
+	if err := st.run(); err != nil {
+		t.Fatalf("re-run must be a no-op: %v", err)
+	}
+}
+
+func TestDockerReadmeIsUnchangedByNativeSupport(t *testing.T) {
+	st := newStack(t)
+	if err := st.run(); err != nil {
+		t.Fatal(err)
+	}
+	readme := string(readSample(t, st.cfg.OutDir, fileReadme))
+	for _, want := range []string{"`make demo` (demo-seed)", "make demo-reset && make demo", "make demo-oracle-stop", "make demo-oracle-start", "Lihat DEMO.md."} {
+		if !strings.Contains(readme, want) {
+			t.Fatalf("Docker README.txt lost %q", want)
+		}
+	}
+	if strings.Contains(readme, "native") {
+		t.Fatal("Docker README mentions native mode")
+	}
+}
+
+func TestDevAuthSeedFailsFastWhenBackendLacksDevAuth(t *testing.T) {
+	st := newStack(t) // backend without Dev routes
+	st.cfg.DevAuth = true
+	st.cfg.Wait = 30 * time.Second
+	start := time.Now()
+	err := st.run()
+	if err == nil || !strings.Contains(err.Error(), "DEV_AUTH=1") {
+		t.Fatalf("want a clear DEV_AUTH hint, got %v", err)
+	}
+	if time.Since(start) > 10*time.Second {
+		t.Fatal("must not wait out the full timeout")
+	}
 }

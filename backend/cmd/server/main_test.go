@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -88,5 +90,16 @@ func TestCheckEmptyDBForMock(t *testing.T) {
 	}
 	if err := checkEmptyDBForMock(ctx, st2, issuers); err == nil {
 		t.Fatal("a database holding a diploma must be refused")
+	}
+}
+
+func TestRunRefusesDevAuthWithoutFabricMock(t *testing.T) {
+	for k, v := range map[string]string{"DEV_AUTH": "1", "FABRIC_MOCK": "", "DATABASE_URL": "postgres://x/y", "ORACLE_API_KEY": "k", "ORACLE_MOCK": "", "LISTEN_ADDR": "127.0.0.1:0"} {
+		t.Setenv(k, v)
+	}
+	t.Setenv("FABRIC_PEER_ENDPOINT_ITB", "localhost:7051")
+	err := run(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err == nil || !strings.Contains(err.Error(), "DEV_AUTH=1") || !strings.Contains(err.Error(), "FABRIC_MOCK=1") {
+		t.Fatalf("run must refuse to start, got %v", err)
 	}
 }
