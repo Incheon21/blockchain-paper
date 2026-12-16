@@ -3,7 +3,9 @@ package attestation
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -25,6 +27,9 @@ const (
 	Expired           EvidenceStatus = "EXPIRED"
 	Stale             EvidenceStatus = "STALE"
 	NotYetValid       EvidenceStatus = "NOT_YET_VALID"
+	// PurposeMismatch means the attestation was signed for the other purpose
+	// (ISSUE versus VERIFY) than the request asks for.
+	PurposeMismatch EvidenceStatus = "PURPOSE_MISMATCH"
 )
 
 // Policy is the verifier's freshness policy.
@@ -34,6 +39,10 @@ type Policy struct {
 	// ClockSkew is how far in the future an observation time may be before it
 	// is rejected. Expiry is checked strictly, with no leniency.
 	ClockSkew time.Duration
+	// Now supplies the clock for verifiers built from this policy; nil means
+	// time.Now. The chaincode passes the transaction timestamp here and never
+	// reads the wall clock. Verifier.Now, when set, takes precedence.
+	Now func() time.Time
 }
 
 // DefaultPolicy accepts observations up to five minutes old and tolerates one
@@ -47,6 +56,12 @@ type Result struct {
 	Status         EvidenceStatus
 	AcademicStatus AcademicStatus
 	Payload        *Payload
+	// HolderRef and ClaimsDigest repeat the payload's binding fields (empty for
+	// VERIFY attestations). PayloadDigest is hex SHA-256 of the exact signed
+	// payload bytes, which the chaincode records as attestationDigest.
+	HolderRef     string
+	ClaimsDigest  string
+	PayloadDigest string
 }
 
 // Verifier checks attestations against trusted issuer keys.
@@ -103,6 +118,9 @@ func (v *Verifier) now() time.Time {
 	if v.Now != nil {
 		return v.Now()
 	}
+	if v.Policy.Now != nil {
+		return v.Policy.Now()
+	}
 	return time.Now()
 }
 
@@ -137,6 +155,9 @@ func (v *Verifier) Verify(raw []byte, req Request) Result {
 	if !ok {
 		return Result{Status: Malformed}
 	}
+	if p.Purpose != req.Purpose {
+		return Result{Status: PurposeMismatch}
+	}
 	if p.IssuerMSP != req.IssuerMSP || p.DiplomaID != req.DiplomaID ||
 		p.DocumentDigest != req.DocumentDigest || p.KeyID != env.KeyID {
 		return Result{Status: BindingMismatch}
@@ -153,11 +174,14 @@ func (v *Verifier) Verify(raw []byte, req Request) Result {
 	case now.Sub(observed) > v.Policy.MaxAge:
 		return Result{Status: Stale}
 	}
-	return Result{Status: Valid, AcademicStatus: p.AcademicStatus, Payload: &p}
+	sum := sha256.Sum256(env.Payload)
+	return Result{Status: Valid, AcademicStatus: p.AcademicStatus, Payload: &p,
+		HolderRef: p.HolderRef, ClaimsDigest: p.ClaimsDigest, PayloadDigest: hex.EncodeToString(sum[:])}
 }
 
 func parsePayload(p Payload) (observed, expires time.Time, ok bool) {
-	if p.Version != Version || !p.AcademicStatus.signable() ||
+	if p.Version != Version || !p.Purpose.valid() || !p.AcademicStatus.signable() ||
+		(Binding{HolderRef: p.HolderRef, ClaimsDigest: p.ClaimsDigest}).validate(p.Purpose) != nil ||
 		!idPattern.MatchString(p.IssuerMSP) || !idPattern.MatchString(p.DiplomaID) ||
 		!idPattern.MatchString(p.KeyID) || !digestPattern.MatchString(p.DocumentDigest) ||
 		!digestPattern.MatchString(p.Challenge) {
@@ -185,4 +209,27 @@ func strictUnmarshal(data []byte, out any) error {
 		return errors.New("trailing data")
 	}
 	return nil
+}
+
+// PeekChallenge returns the challenge an envelope claims to answer, WITHOUT
+// authenticating it. It exists for verifiers, such as the chaincode, that did
+// not choose the challenge themselves: they pass the peeked value as
+// Request.Challenge and rely on Verify to authenticate the payload. The value is
+// worth nothing until Verify returns VALID, and Verify's challenge check is then
+// trivially satisfied, so such a verifier must enforce single use on its own.
+func PeekChallenge(raw []byte) (string, error) {
+	var env Envelope
+	if err := strictUnmarshal(raw, &env); err != nil {
+		return "", err
+	}
+	var p struct {
+		Challenge string `json:"challenge"`
+	}
+	if err := json.Unmarshal(env.Payload, &p); err != nil {
+		return "", err
+	}
+	if !digestPattern.MatchString(p.Challenge) {
+		return "", errors.New("payload has no well-formed challenge")
+	}
+	return p.Challenge, nil
 }
