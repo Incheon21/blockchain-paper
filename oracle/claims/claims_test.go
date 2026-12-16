@@ -128,6 +128,17 @@ func TestValidate(t *testing.T) {
 		{"newline inside", func(c *Claims) { c.Name = "a\nb" }, false},
 		{"too long", func(c *Claims) { c.Name = strings.Repeat("a", MaxFieldLen+1) }, false},
 		{"invalid utf8", func(c *Claims) { c.Name = "a\xffb" }, false},
+		{"alphanumeric nim", func(c *Claims) { c.NIM = "Ab1" }, true},
+		{"32 char nim", func(c *Claims) { c.NIM = strings.Repeat("1", 32) }, true},
+		{"33 char nim", func(c *Claims) { c.NIM = strings.Repeat("1", 33) }, false},
+		{"nim dotdot", func(c *Claims) { c.NIM = ".." }, false},
+		{"nim dot", func(c *Claims) { c.NIM = "." }, false},
+		{"nim with slash", func(c *Claims) { c.NIM = "a/b" }, false},
+		{"nim with query", func(c *Claims) { c.NIM = "1?x=2" }, false},
+		{"nim with percent", func(c *Claims) { c.NIM = "%2e%2e" }, false},
+		{"nim with hyphen", func(c *Claims) { c.NIM = "135-20001" }, false},
+		{"nim with inner space", func(c *Claims) { c.NIM = "135 20001" }, false},
+		{"non-ascii digit nim", func(c *Claims) { c.NIM = "１３５２" }, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -137,5 +148,39 @@ func TestValidate(t *testing.T) {
 				t.Fatalf("err=%v want ok=%v", err, tc.ok)
 			}
 		})
+	}
+}
+
+// The name comparison is case-insensitive only: characters that merely fold or
+// normalize to an ASCII letter must not match it, in either direction.
+func TestMatchesNameIsCaseInsensitiveOnly(t *testing.T) {
+	for _, tc := range []struct{ name, lookalike, ascii string }{
+		{"Kelvin sign vs k", "Ken\u212Aeth", "Kenketh"},
+		{"Kelvin sign vs K", "\u212Aenneth", "Kenneth"},
+		{"long s vs s", "Sa\u017Fmito", "Sasmito"},
+		{"long s vs S", "\u017Fiti", "Siti"},
+		{"dotted capital I vs i", "\u0130wan", "iwan"},
+		{"dotless i vs I", "\u0131wan", "Iwan"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, b := base, base
+			a.Name, b.Name = tc.lookalike, tc.ascii
+			if Matches(a, rec(b)) {
+				t.Fatalf("claim %q matched record %q", a.Name, b.Name)
+			}
+			if Matches(b, rec(a)) {
+				t.Fatalf("claim %q matched record %q", b.Name, a.Name)
+			}
+			// The same lookalike on both sides still matches itself.
+			if !Matches(a, rec(a)) {
+				t.Fatal("a name must match itself")
+			}
+		})
+	}
+	// Plain case differences still match, including a non-ASCII letter.
+	a, b := base, base
+	a.Name, b.Name = "BUDI \u00c9MILE", "budi \u00e9mile"
+	if !Matches(a, rec(b)) || !Matches(b, rec(a)) {
+		t.Fatal("case-insensitive match failed")
 	}
 }

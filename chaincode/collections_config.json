@@ -6,7 +6,10 @@
     "maxPeerCount": 1,
     "blockToLive": 0,
     "memberOnlyRead": true,
-    "memberOnlyWrite": true
+    "memberOnlyWrite": true,
+    "endorsementPolicy": {
+      "signaturePolicy": "AND('ITBMSP.peer', 'RegulatorMSP.peer')"
+    }
   },
   {
     "name": "holders_UnivBMSP",
@@ -15,6 +18,9 @@
     "maxPeerCount": 1,
     "blockToLive": 0,
     "memberOnlyRead": true,
-    "memberOnlyWrite": true
+    "memberOnlyWrite": true,
+    "endorsementPolicy": {
+      "signaturePolicy": "AND('UnivBMSP.peer', 'RegulatorMSP.peer')"
+    }
   }
 ]

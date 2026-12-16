@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -76,6 +77,11 @@ type Key struct {
 type Client interface {
 	Attest(ctx context.Context, req Request) (*Response, error)
 	Keys(ctx context.Context) ([]Key, error)
+	// DeleteHolder erases the oracle's stored binding for (issuerMSP, diplomaID)
+	// (DELETE /holders/{issuerMSP}/{diplomaId}). It is idempotent. This
+	// endpoint is an extension that contracts/oracle.openapi.yaml does not
+	// list yet.
+	DeleteHolder(ctx context.Context, issuerMSP, diplomaID string) error
 }
 
 // HTTPClient is the REST implementation.
@@ -119,10 +125,12 @@ func (c *HTTPClient) do(ctx context.Context, method, path string, body any, auth
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	switch {
-	case resp.StatusCode == http.StatusOK:
+	case resp.StatusCode == http.StatusOK && out != nil:
 		if err := json.Unmarshal(data, out); err != nil {
 			return fmt.Errorf("%w: bad response: %v", ErrUnavailable, err)
 		}
+		return nil
+	case resp.StatusCode == http.StatusNoContent || (resp.StatusCode == http.StatusOK && out == nil):
 		return nil
 	case resp.StatusCode >= 500:
 		return fmt.Errorf("%w: status %d", ErrUnavailable, resp.StatusCode)
@@ -148,6 +156,11 @@ func (c *HTTPClient) Attest(ctx context.Context, req Request) (*Response, error)
 		return nil, fmt.Errorf("%w: empty envelope", ErrUnavailable)
 	}
 	return &out, nil
+}
+
+// DeleteHolder implements Client.
+func (c *HTTPClient) DeleteHolder(ctx context.Context, issuerMSP, diplomaID string) error {
+	return c.do(ctx, http.MethodDelete, "/holders/"+url.PathEscape(issuerMSP)+"/"+url.PathEscape(diplomaID), nil, true, nil)
 }
 
 // Keys implements Client.

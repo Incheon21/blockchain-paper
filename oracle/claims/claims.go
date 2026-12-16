@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -33,6 +34,8 @@ type Claims struct {
 // MaxFieldLen bounds every field in bytes.
 const MaxFieldLen = 256
 
+var nimPattern = regexp.MustCompile(`^[A-Za-z0-9]{1,32}$`)
+
 // ErrInvalid is returned for claims that are structurally unacceptable.
 var ErrInvalid = errors.New("invalid claims")
 
@@ -52,7 +55,8 @@ func Normalize(c Claims) Claims {
 }
 
 // Validate checks a (normalized) claim set: all fields present, valid UTF-8,
-// bounded, free of control characters, and graduationDate a real YYYY-MM-DD.
+// bounded, free of control characters, the NIM 1-32 ASCII letters or digits,
+// and graduationDate a real YYYY-MM-DD.
 func Validate(c Claims) error {
 	for _, f := range []string{c.Name, c.NIM, c.Program, c.GraduationDate, c.CertificateNumber} {
 		if f == "" || len(f) > MaxFieldLen || !utf8.ValidString(f) {
@@ -63,6 +67,11 @@ func Validate(c Claims) error {
 				return ErrInvalid
 			}
 		}
+	}
+	// The NIM becomes a SIAKAD URL path segment and a store key input, so it is
+	// restricted to a safe alphabet instead of being escaped case by case.
+	if !nimPattern.MatchString(c.NIM) {
+		return ErrInvalid
 	}
 	if _, err := time.Parse("2006-01-02", c.GraduationDate); err != nil {
 		return ErrInvalid
@@ -126,13 +135,37 @@ type Record struct {
 // fields are compared exactly, except the name, which is compared
 // case-insensitively. It reports whether every field matched. It does not say
 // which field differed, so callers cannot leak that to a client by accident.
+//
+// Pass the claims as submitted, not the output of Normalize: the name
+// comparison has to see the original characters (see foldName).
 func Matches(c Claims, r Record) bool {
 	a := Normalize(c)
 	b := Normalize(Claims{Name: r.Name, NIM: r.NIM, Program: r.Program,
 		GraduationDate: r.GraduationDate, CertificateNumber: r.CertificateNumber})
 	return a.NIM == b.NIM &&
-		strings.EqualFold(a.Name, b.Name) &&
+		foldName(c.Name) == foldName(r.Name) &&
 		a.Program == b.Program &&
 		a.GraduationDate == b.GraduationDate &&
 		a.CertificateNumber == b.CertificateNumber
+}
+
+// foldName is the name comparison key: NFC, trimmed, lower-cased. It is case
+// insensitive and nothing more. strings.EqualFold would also equate the Kelvin
+// sign (U+212A) with k and the long s (U+017F) with s, and NFC maps the Kelvin
+// sign to a plain K, so characters that are not ASCII but would turn into an
+// ASCII letter by case mapping or normalization are first replaced by a
+// private-use stand-in that matches only the same character.
+func foldName(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r < 0x80:
+			b.WriteRune(r)
+		case r == 0x212A, unicode.ToLower(r) < 0x80, unicode.ToUpper(r) < 0x80:
+			b.WriteRune(0xF0000 + r) // supplementary private use area
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return strings.ToLower(normString(b.String()))
 }

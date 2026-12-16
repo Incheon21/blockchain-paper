@@ -79,6 +79,11 @@ type wire struct {
 
 // Lookup implements Client. Errors never contain the NIM or URL.
 func (c *REST) Lookup(ctx context.Context, nim string) (Record, error) {
+	// url.PathEscape leaves "." and ".." alone, which a server or proxy would
+	// resolve to another path, and an empty NIM is no student.
+	if nim == "" || nim == "." || nim == ".." {
+		return Record{}, ErrNotFound
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
 		c.BaseURL+"/students/"+url.PathEscape(nim)+"/graduation", nil)
 	if err != nil {

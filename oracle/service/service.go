@@ -14,6 +14,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -109,6 +110,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /keys", s.keys)
 	mux.HandleFunc("POST /attest", s.authed(s.attest))
+	mux.HandleFunc("DELETE /holders/{issuerMSP}/{diplomaId}", s.authed(s.eraseHolder))
 	return s.logged(mux)
 }
 
@@ -152,6 +154,28 @@ func (s *Server) keys(w http.ResponseWriter, _ *http.Request) {
 		"keyId":     s.opt.KeyID,
 		"publicKey": base64.StdEncoding.EncodeToString(s.pub),
 	}})
+}
+
+var idPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+
+// eraseHolder deletes the oracle's stored (issuer, diploma) -> NIM binding, for
+// the right to erasure. It is idempotent: 204 whether or not a binding existed.
+// Afterwards VERIFY for that diploma answers NO_RECORD. The path values are
+// matched against the same ID pattern as attestation requests; nothing from
+// the path is logged.
+func (s *Server) eraseHolder(w http.ResponseWriter, r *http.Request) {
+	issuer, id := r.PathValue("issuerMSP"), r.PathValue("diplomaId")
+	if !idPattern.MatchString(issuer) || !idPattern.MatchString(id) {
+		writeError(w, http.StatusBadRequest, "invalid issuer MSP or diploma id")
+		return
+	}
+	if err := s.opt.Store.Delete(issuer, id); err != nil {
+		s.log.Error("erase holder binding failed")
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	s.log.Info("holder binding erased", "issuer", issuer)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 type attestRequest struct {
@@ -313,7 +337,7 @@ func (s *Server) decideIssue(ctx context.Context, req attestation.Request, in *c
 	if rec.Status != siakad.StatusGraduated {
 		return attestation.NotGraduated, reasonNotYet, bind, nil
 	}
-	if !claims.Matches(c, claims.Record{NIM: rec.NIM, Name: rec.Name, Program: rec.Program,
+	if !claims.Matches(*in, claims.Record{NIM: rec.NIM, Name: rec.Name, Program: rec.Program,
 		GraduationDate: rec.GraduationDate, CertificateNumber: rec.CertificateNumber}) {
 		return attestation.NotGraduated, reasonMismatch, bind, nil
 	}
@@ -328,7 +352,7 @@ func (s *Server) decideIssue(ctx context.Context, req attestation.Request, in *c
 }
 
 func (s *Server) decideVerify(ctx context.Context, req attestation.Request) (attestation.AcademicStatus, string, error) {
-	b, found, err := s.opt.Store.Get(req.DiplomaID)
+	b, found, err := s.opt.Store.Get(req.IssuerMSP, req.DiplomaID)
 	if err != nil {
 		return "", "", err
 	}

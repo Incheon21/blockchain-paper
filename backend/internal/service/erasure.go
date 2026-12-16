@@ -3,16 +3,22 @@ package service
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/Incheon21/blockchain-paper/backend/internal/fabric"
+	"github.com/Incheon21/blockchain-paper/backend/internal/oracle"
 	"github.com/Incheon21/blockchain-paper/backend/internal/store"
 )
 
 // Erasure implements the right to erasure: purge the on-chain holder entries,
-// then delete the off-chain personal rows, keeping the diploma record.
+// ask the oracle to forget its diploma -> NIM bindings, then delete the
+// off-chain personal rows, keeping the diploma record.
 type Erasure struct {
 	Ledger fabric.Client
+	Oracle oracle.Client
 	Store  store.Store
+	// OracleTimeout bounds each oracle call (0 = no extra bound).
+	OracleTimeout time.Duration
 }
 
 // ErasureActor is the authorised caller.
@@ -62,6 +68,18 @@ func (e *Erasure) Erase(ctx context.Context, a ErasureActor, diplomaID, reason s
 			return nil, err
 		}
 	}
+	// The oracle keeps a binding per diploma ID (issuer + ID -> NIM). Delete
+	// every one this holder has, before the off-chain rows (which are how we
+	// find them) disappear. A failure leaves the request FAILED, so a retry
+	// starts again; the calls are idempotent.
+	if err := e.eraseOracleBindings(ctx, rec); err != nil {
+		_ = e.Store.UpdateErasure(ctx, req.ID, store.ErasureFailed, "", "oracle erase failed")
+		var rej *oracle.RejectedError
+		if errors.As(err, &rej) && oracle.IsHardError(err) {
+			return nil, &Rejection{Code: "E_ORACLE_REJECTED", Message: "the oracle refused to erase its holder binding"}
+		}
+		return nil, &ErrUnavailable{Dependency: "oracle", DiplomaID: diplomaID, Err: err}
+	}
 	n, err := e.Store.EraseHolder(ctx, diplomaID)
 	if err != nil {
 		_ = e.Store.UpdateErasure(ctx, req.ID, store.ErasureFailed, "", "off-chain erase failed")
@@ -75,4 +93,34 @@ func (e *Erasure) Erase(ctx context.Context, a ErasureActor, diplomaID, reason s
 	}
 	res.State, res.DiplomasWipe = store.ErasureCompleted, n
 	return res, nil
+}
+
+func (e *Erasure) eraseOracleBindings(ctx context.Context, rec *store.DiplomaRecord) error {
+	type ref struct{ msp, id string }
+	targets := []ref{{rec.IssuerMSP, rec.DiplomaID}}
+	if rec.NIM != "" {
+		// Every diploma of this holder, including replaced ones, matching what
+		// the off-chain erasure wipes.
+		all, err := e.Store.ListByNIM(ctx, rec.NIM)
+		if err != nil {
+			return err
+		}
+		for _, d := range all {
+			if d.DiplomaID != rec.DiplomaID {
+				targets = append(targets, ref{d.IssuerMSP, d.DiplomaID})
+			}
+		}
+	}
+	for _, t := range targets {
+		cctx, cancel := ctx, context.CancelFunc(func() {})
+		if e.OracleTimeout > 0 {
+			cctx, cancel = context.WithTimeout(ctx, e.OracleTimeout)
+		}
+		err := e.Oracle.DeleteHolder(cctx, t.msp, t.id)
+		cancel()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

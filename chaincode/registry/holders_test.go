@@ -1,6 +1,9 @@
 package registry
 
 import (
+	"encoding/json"
+	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -111,4 +114,103 @@ func mustKey(t *testing.T, e *env, msp, id string) string {
 		t.Fatal(err)
 	}
 	return k
+}
+
+// publicState copies the public world state, for "public records untouched".
+func publicState(e *env) map[string]string {
+	out := map[string]string{}
+	for k, v := range e.led.state {
+		out[k] = string(v)
+	}
+	return out
+}
+
+func TestPurgeHolderFollowsTheReplacementChain(t *testing.T) {
+	for _, from := range []string{"dA", "dB", "dC"} {
+		for _, caller := range []struct{ msp, role string }{{RegulatorMSP, RoleGovernanceAdmin}, {itb, RoleIssuerAdmin}} {
+			t.Run(from+"/"+caller.msp, func(t *testing.T) {
+				e := newEnv(t)
+				e.issue("dA", digestOf("a"), "NIM-1")
+				e.issue("dX", digestOf("e"), "NIM-9") // unrelated holder at the same issuer
+				if _, err := e.replace("dA", "dB", digestOf("b"), "NIM-1"); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := e.replace("dB", "dC", digestOf("c"), "NIM-1"); err != nil {
+					t.Fatal(err)
+				}
+				ref := holderRefFor("NIM-1")
+				for _, id := range []string{"dA", "dB", "dC"} {
+					if string(e.led.private[pk("holders_ITBMSP", "byDiploma~"+id)]) != ref {
+						t.Fatalf("setup: byDiploma~%s missing", id)
+					}
+				}
+				publicBefore := publicState(e)
+				if err := e.c.PurgeHolder(e.ctx(caller.msp, caller.role), from); err != nil {
+					t.Fatal(err)
+				}
+				for k, v := range e.led.private {
+					if strings.Contains(k, ref) || string(v) == ref || strings.Contains(k, "byDiploma~dA") ||
+						strings.Contains(k, "byDiploma~dB") || strings.Contains(k, "byDiploma~dC") {
+						t.Fatalf("holder-derived private entry survived: %q", k)
+					}
+				}
+				// The unrelated holder is untouched.
+				if _, ok := e.holderSlot(itb, "NIM-9"); !ok {
+					t.Fatal("unrelated holder purged")
+				}
+				if len(e.led.private) != 2 {
+					t.Fatalf("private entries: %v", e.led.private)
+				}
+				if got := publicState(e); !reflect.DeepEqual(got, publicBefore) {
+					t.Fatal("public diploma records changed by purge")
+				}
+				// Idempotent, and a second purge from another member is fine too.
+				if err := e.c.PurgeHolder(e.ctx(caller.msp, caller.role), "dB"); err != nil {
+					t.Fatalf("second purge: %v", err)
+				}
+			})
+		}
+	}
+}
+
+func TestPurgeHolderChainWalkSurvivesLoops(t *testing.T) {
+	e := newEnv(t)
+	e.issue("dA", digestOf("a"), "NIM-1")
+	if _, err := e.replace("dA", "dB", digestOf("b"), "NIM-1"); err != nil {
+		t.Fatal(err)
+	}
+	// Corrupt the public links into a cycle: dA.replacedBy=dB, dB.replacedBy=dA.
+	kb := mustKey(t, e, itb, "dB")
+	var b Diploma
+	if err := json.Unmarshal(e.led.state[kb], &b); err != nil {
+		t.Fatal(err)
+	}
+	b.ReplacedBy = "dA"
+	raw, _ := json.Marshal(&b)
+	e.led.state[kb] = raw
+	if err := e.c.PurgeHolder(e.ctx(RegulatorMSP, RoleGovernanceAdmin), "dB"); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.led.private) != 0 {
+		t.Fatalf("private entries survived: %v", e.led.private)
+	}
+}
+
+func TestPurgeHolderIsDeterministic(t *testing.T) {
+	var first []string
+	for i := 0; i < 5; i++ {
+		e := newEnv(t)
+		e.issue("dA", digestOf("a"), "NIM-1")
+		if _, err := e.replace("dA", "dB", digestOf("b"), "NIM-1"); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.c.PurgeHolder(e.ctx(RegulatorMSP, RoleGovernanceAdmin), "dB"); err != nil {
+			t.Fatal(err)
+		}
+		if first == nil {
+			first = e.led.purged
+		} else if !reflect.DeepEqual(first, e.led.purged) {
+			t.Fatalf("purge order differs: %v vs %v", first, e.led.purged)
+		}
+	}
 }

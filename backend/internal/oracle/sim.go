@@ -82,6 +82,29 @@ func (s *Sim) hmacHex(key []byte, msg string) string {
 	return hex.EncodeToString(m.Sum(nil))
 }
 
+func bindingKey(issuerMSP, diplomaID string) string { return issuerMSP + "/" + diplomaID }
+
+// DeleteHolder implements Client: it forgets the diploma -> NIM binding, so a
+// later VERIFY is signed NO_RECORD. Idempotent; counted in Calls["DELETE_HOLDER"].
+func (s *Sim) DeleteHolder(_ context.Context, issuerMSP, diplomaID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Calls["DELETE_HOLDER"]++
+	if !s.available {
+		return ErrUnavailable
+	}
+	delete(s.diplomaNIM, bindingKey(issuerMSP, diplomaID))
+	return nil
+}
+
+// HasBinding is a test helper: does the oracle still hold a binding?
+func (s *Sim) HasBinding(issuerMSP, diplomaID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.diplomaNIM[bindingKey(issuerMSP, diplomaID)]
+	return ok
+}
+
 // Keys implements Client.
 func (s *Sim) Keys(context.Context) ([]Key, error) {
 	return []Key{{KeyID: s.KeyID, PublicKey: s.PublicKey()}}, nil
@@ -117,11 +140,11 @@ func (s *Sim) Attest(_ context.Context, r Request) (*Response, error) {
 			} else {
 				status, reason = attestation.NotGraduated, "CLAIMS_MISMATCH"
 			}
-			s.diplomaNIM[r.DiplomaID] = c.NIM
+			s.diplomaNIM[bindingKey(r.IssuerMSP, r.DiplomaID)] = c.NIM
 		}
 		binding = attestation.Binding{HolderRef: s.hmacHex(s.holderKey, c.NIM), ClaimsDigest: s.hmacHex(s.claimsKey, c.NIM+"|"+c.Name+"|"+c.Program+"|"+c.GraduationDate+"|"+c.CertificateNumber)}
 	case attestation.PurposeVerify:
-		if nim, ok := s.diplomaNIM[r.DiplomaID]; ok {
+		if nim, ok := s.diplomaNIM[bindingKey(r.IssuerMSP, r.DiplomaID)]; ok {
 			if _, grad := s.students[nim]; grad {
 				status, reason = attestation.Graduated, "OK"
 			}
@@ -144,6 +167,17 @@ func (s *Sim) Handler(apiKey string) http.Handler {
 	mux.HandleFunc("GET /keys", func(w http.ResponseWriter, r *http.Request) {
 		k, _ := s.Keys(r.Context())
 		_ = json.NewEncoder(w).Encode(k)
+	})
+	mux.HandleFunc("DELETE /holders/{issuerMSP}/{diplomaId}", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+apiKey {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if err := s.DeleteHolder(r.Context(), r.PathValue("issuerMSP"), r.PathValue("diplomaId")); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /attest", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+apiKey {

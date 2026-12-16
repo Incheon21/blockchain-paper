@@ -381,6 +381,61 @@ func TestErasure(t *testing.T) {
 	}
 }
 
+func TestErasureDeletesTheOraclesCopyIncludingReplacedDiplomas(t *testing.T) {
+	e := testenv.New(t)
+	id, _ := e.IssueFirst(t, 1)
+	fixed := testenv.Students[1]
+	fixed.CertificateNumber = "ITB/IJZ/2025/000002"
+	nv, err := e.Issuance.Replace(bg, testenv.Registrar(), id, fixed, "DOCUMENT_REISSUED")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _ := e.IssueFirst(t, 0) // a different holder, must keep its binding
+	for _, d := range []string{id, nv.DiplomaID, other} {
+		if !e.Sim.HasBinding(testenv.ITB, d) {
+			t.Fatalf("precondition: oracle has no binding for %s", d)
+		}
+	}
+	if _, err := e.Erasure.Erase(bg, service.ErasureActor{Sub: "reg", Regulator: true}, nv.DiplomaID, ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{id, nv.DiplomaID} {
+		if e.Sim.HasBinding(testenv.ITB, d) {
+			t.Fatalf("oracle still holds a binding for %s", d)
+		}
+	}
+	if !e.Sim.HasBinding(testenv.ITB, other) {
+		t.Fatal("another holder's binding was erased")
+	}
+}
+
+func TestErasureOracleFailureIsNotSilentAndIsRetryable(t *testing.T) {
+	e := testenv.New(t)
+	id, _ := e.IssueFirst(t, 0)
+	nim := testenv.Students[0].NIM
+	actor := service.ErasureActor{Sub: "reg", Regulator: true}
+
+	e.Sim.SetAvailable(false)
+	_, err := e.Erasure.Erase(bg, actor, id, "")
+	var unavailable *service.ErrUnavailable
+	if !errors.As(err, &unavailable) || unavailable.Dependency != "oracle" {
+		t.Fatalf("want an oracle ErrUnavailable, got %v", err)
+	}
+	// Nothing was reported as done: the off-chain rows are still there for the retry.
+	if !e.Store.PersonalDataPresent(nim) {
+		t.Fatal("off-chain data was erased although the oracle copy could not be")
+	}
+
+	e.Sim.SetAvailable(true)
+	res, err := e.Erasure.Erase(bg, actor, id, "")
+	if err != nil || res.State != store.ErasureCompleted {
+		t.Fatalf("retry: %+v %v", res, err)
+	}
+	if e.Sim.HasBinding(testenv.ITB, id) || e.Store.PersonalDataPresent(nim) {
+		t.Fatal("retry left personal data behind")
+	}
+}
+
 func TestAdminRegisterOracleKeyFetchesFromOracle(t *testing.T) {
 	e := testenv.New(t)
 	if _, err := e.Admin.RegisterIssuer(bg, "NewUniMSP"); err != nil {

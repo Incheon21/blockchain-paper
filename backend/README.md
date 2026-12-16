@@ -85,7 +85,7 @@ All under `/api/v1`. Error bodies are `{code, reason, message}` (`code` is the c
 | `GET/POST /admin/oracle-keys`, `DELETE /admin/oracle-keys/{issuerMSP}/{keyId}` | `regulator-admin` | list is `[{issuerMSP, keyId, publicKey, revoked, ...}]`; POST without `publicKey` fetches it from the oracle's `/keys` |
 | `GET /admin/audit[?diplomaId=&issuerMSP=]` | `regulator-admin` | `{entries, anchors, history?}`; no personal data |
 | `POST /admin/audit/verify-chain` | `regulator-admin` | `{ok, firstBadSeq?, entries, anchorsChecked, problem?}` |
-| `POST /admin/erasure/{diplomaId}` | `regulator-admin`, `institution-admin` (own issuer) | idempotent and resumable |
+| `POST /admin/erasure/{diplomaId}` | `regulator-admin`, `institution-admin` (own issuer) | idempotent and resumable; order: chain purge, oracle `DELETE /holders/{issuerMSP}/{diplomaId}` for each of the holder's diplomas, then off-chain rows |
 | `GET /healthz` | anyone | database ping |
 
 There is no list or search endpoint for the public. Institution lists are limited to the caller's `msp`, student lists to their `nim`, and the audit view is Regulator-only.
@@ -118,6 +118,6 @@ The reconciler runs 5 seconds after start and then every `RECONCILE_INTERVAL`. F
 - The audit hash chain detects modification and truncation relative to on-chain anchors only up to the last anchor; entries after it are protected by the append-only trigger and nothing else. The database owner can disable the triggers; run the backend with a non-owner role (see `migrations/README.md`).
 - PDFs use the built-in PDF fonts: characters outside Latin-1 are printed as `?`. The PDF layout is a prototype, not a designed certificate.
 - Share tokens are 256-bit random values returned once; only SHA-256 is stored. Anyone holding a link can view the PDF and verification result until it expires or is revoked.
-- Erasure removes the PDF, the holder row and share tokens in PostgreSQL and asks the chaincode to purge the holder's private entries. It does not delete the Keycloak user, and the ledger record (hash, status, ids, version) stays by design. The optional `reason` text is stored in `erasure_requests`: it is limited to 200 characters and must not contain personal data.
+- Erasure removes the PDF, the holder row and share tokens in PostgreSQL asks the chaincode to purge the holder's private entries (the chaincode follows the replacement chain), and asks the oracle to delete its stored NIM binding for every diploma of that holder (the oracle endpoint is an extension not yet listed in `contracts/oracle.openapi.yaml`). If the oracle call fails (unreachable, 5xx), the request is marked `FAILED`, the off-chain rows are kept and the API returns an error; retrying the same call repeats the idempotent steps. A holder's diplomas still in `PENDING` status are not listed for the oracle step (the off-chain erase refuses while an issuance is in flight). It does not delete the Keycloak user, and the ledger record (hash, status, ids, version) stays by design. The optional `reason` text is stored in `erasure_requests`: it is limited to 200 characters and must not contain personal data.
 - Logs carry the route pattern, status, duration and a request id; never paths with tokens, query strings, headers, bodies or client addresses.
 - No formal security analysis. Do not describe this as proven secure.

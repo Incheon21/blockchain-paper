@@ -20,7 +20,7 @@ type Claims struct {
 }
 
 var (
-	nimPattern  = regexp.MustCompile(`^[0-9A-Za-z._-]{3,32}$`)
+	nimPattern  = regexp.MustCompile(`^[0-9A-Za-z]{1,32}$`)
 	certPattern = regexp.MustCompile(`^[0-9A-Za-z./_ -]{1,64}$`)
 	// IDPattern matches ledger identifiers (diploma ids, MSP ids, key ids).
 	IDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)

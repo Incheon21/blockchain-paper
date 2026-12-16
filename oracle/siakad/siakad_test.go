@@ -95,3 +95,27 @@ func TestRESTTimeoutAndDown(t *testing.T) {
 		t.Fatalf("error leaks NIM or URL: %v", err)
 	}
 }
+
+func TestRESTNeverRequestsDotSegments(t *testing.T) {
+	hits := 0
+	var gotPath string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		gotPath = r.URL.EscapedPath()
+		w.WriteHeader(404)
+	}))
+	defer ts.Close()
+	c := NewREST(ts.URL, "k", time.Second)
+	for _, nim := range []string{"", ".", ".."} {
+		if _, err := c.Lookup(context.Background(), nim); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("%q: %v", nim, err)
+		}
+	}
+	if hits != 0 {
+		t.Fatalf("%d requests sent for dot-segment NIMs", hits)
+	}
+	c.Lookup(context.Background(), "a/b")
+	if gotPath != "/students/a%2Fb/graduation" {
+		t.Fatalf("path %q", gotPath)
+	}
+}

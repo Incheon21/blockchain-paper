@@ -96,7 +96,7 @@ func NewWithStore(t testing.TB, db store.Store) *Env {
 	e.Verify.Challenges.Now = clk.Now
 	e.Issuance = &service.Issuance{Ledger: e.Ledger, Oracle: e.Oracle, Store: db, FrontendURL: "http://localhost:5173", Now: clk.Now}
 	e.Shares = &service.Shares{Store: db, Verifier: e.Verify, Now: clk.Now}
-	e.Erasure = &service.Erasure{Ledger: e.Ledger, Store: db}
+	e.Erasure = &service.Erasure{Ledger: e.Ledger, Oracle: e.Oracle, Store: db}
 	e.Admin = service.NewAdmin(e.Ledger, e.Oracle, db, []string{ITB, "UnivBMSP"})
 	return e
 }

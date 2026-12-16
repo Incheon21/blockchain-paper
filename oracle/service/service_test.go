@@ -248,7 +248,7 @@ func TestIssueClaimsComparison(t *testing.T) {
 			if tc.wantStatus != "GRADUATED" && res.AcademicStatus == attestation.Graduated {
 				t.Fatal("signed GRADUATED")
 			}
-			_, found, _ := h.store.Get(diplomaID)
+			_, found, _ := h.store.Get(issuer, diplomaID)
 			if found != (tc.wantStatus == "GRADUATED") {
 				t.Fatalf("store has binding = %v", found)
 			}
@@ -414,7 +414,7 @@ func TestAuth(t *testing.T) {
 			}
 		})
 	}
-	if _, found, _ := h.store.Get(diplomaID); found {
+	if _, found, _ := h.store.Get(issuer, diplomaID); found {
 		t.Fatal("unauthenticated request changed state")
 	}
 	// Open endpoints.
@@ -617,5 +617,106 @@ func TestNewValidation(t *testing.T) {
 				t.Fatal("accepted")
 			}
 		})
+	}
+}
+
+func TestSameDiplomaIDAtAnotherIssuerCannotBlockOrBeBlocked(t *testing.T) {
+	h := newHarness(t, nil)
+	other := siakad.Record{NIM: "13520002", Name: "Siti Rahmawati", Program: "Teknik Elektro", Status: siakad.StatusGraduated,
+		GraduationDate: "2024-07-20", CertificateNumber: "ITB/2024/IJZ/000102"}
+	h.fake.set(other)
+	oc := claims.Claims{Name: other.Name, NIM: other.NIM, Program: other.Program,
+		GraduationDate: other.GraduationDate, CertificateNumber: other.CertificateNumber}
+	// UnivB binds the ID first, with a different holder.
+	in := issueBody(chal(30), oc)
+	in["issuerMSP"] = "UnivBMSP"
+	h.mustAttest(in, "GRADUATED", "OK")
+	// ITB can still bind the same ID to its own holder.
+	h.mustAttest(issueBody(chal(31), goodClaims()), "GRADUATED", "OK")
+	// And each issuer's VERIFY resolves its own binding.
+	h.mustAttest(verifyBody(chal(32)), "GRADUATED", "OK")
+	v := verifyBody(chal(33))
+	v["issuerMSP"] = "UnivBMSP"
+	h.mustAttest(v, "GRADUATED", "OK")
+}
+
+func (h *harness) erase(auth, issuerMSP, id string) int {
+	h.t.Helper()
+	req, _ := http.NewRequest("DELETE", h.srv.URL+"/holders/"+issuerMSP+"/"+id, nil)
+	if auth != "" {
+		req.Header.Set("Authorization", auth)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestEraseHolder(t *testing.T) {
+	h := newHarness(t, nil)
+	h.mustAttest(issueBody(chal(34), goodClaims()), "GRADUATED", "OK")
+	// Another issuer's binding under the same ID must survive.
+	h.fake.set(siakad.Record{NIM: "13520002", Name: "Siti Rahmawati", Program: "Teknik Elektro", Status: siakad.StatusGraduated,
+		GraduationDate: "2024-07-20", CertificateNumber: "ITB/2024/IJZ/000102"})
+	in := issueBody(chal(35), claims.Claims{Name: "Siti Rahmawati", NIM: "13520002", Program: "Teknik Elektro",
+		GraduationDate: "2024-07-20", CertificateNumber: "ITB/2024/IJZ/000102"})
+	in["issuerMSP"] = "UnivBMSP"
+	h.mustAttest(in, "GRADUATED", "OK")
+
+	bearer := "Bearer " + apiKey
+	if code := h.erase("", issuer, diplomaID); code != 401 {
+		t.Fatalf("unauthenticated: %d", code)
+	}
+	if code := h.erase("Bearer nope", issuer, diplomaID); code != 401 {
+		t.Fatalf("wrong key: %d", code)
+	}
+	if _, found, _ := h.store.Get(issuer, diplomaID); !found {
+		t.Fatal("unauthenticated request erased the binding")
+	}
+	for _, bad := range [][2]string{{"IT%20B", diplomaID}, {issuer, "a%2Fb"}, {issuer, strings.Repeat("a", 129)}, {issuer, "d.1"}} {
+		if code := h.erase(bearer, bad[0], bad[1]); code != 400 && code != 404 {
+			t.Fatalf("%v: %d", bad, code)
+		}
+	}
+	if code := h.erase(bearer, issuer, diplomaID); code != 204 {
+		t.Fatalf("erase: %d", code)
+	}
+	if code := h.erase(bearer, issuer, diplomaID); code != 204 { // idempotent
+		t.Fatalf("second erase: %d", code)
+	}
+	if code := h.erase(bearer, issuer, "never-issued"); code != 204 {
+		t.Fatalf("erase unknown: %d", code)
+	}
+	if _, found, _ := h.store.Get(issuer, diplomaID); found {
+		t.Fatal("binding survived")
+	}
+	h.mustAttest(verifyBody(chal(36)), "NO_RECORD", "UNKNOWN_STUDENT")
+	v := verifyBody(chal(37))
+	v["issuerMSP"] = "UnivBMSP"
+	h.mustAttest(v, "GRADUATED", "OK")
+	if strings.Contains(h.logs.String(), diplomaID) {
+		t.Fatal("diploma id in logs")
+	}
+}
+
+func TestIssueNameLookalikesAndBadNIM(t *testing.T) {
+	h := newHarness(t, nil)
+	ken := siakad.Record{NIM: "13520007", Name: "Kenneth Sasmito", Program: "Teknik Informatika",
+		Status: siakad.StatusGraduated, GraduationDate: "2024-07-20", CertificateNumber: "ITB/2024/IJZ/000107"}
+	h.fake.set(ken)
+	c := claims.Claims{Name: ken.Name, NIM: ken.NIM, Program: ken.Program, GraduationDate: ken.GraduationDate, CertificateNumber: ken.CertificateNumber}
+	h.mustAttest(issueBody(chal(40), c), "GRADUATED", "OK")
+	for _, name := range []string{"\u212Aenneth Sasmito", "Kenneth Sa\u017Fmito"} { // Kelvin sign, long s
+		c.Name = name
+		h.mustAttest(issueBody(chal(41), c), "NOT_GRADUATED", "CLAIMS_MISMATCH")
+	}
+	for _, nim := range []string{"..", "a/b", "1?x=2"} {
+		c := goodClaims()
+		c.NIM = nim
+		if code, _, body := h.attest(issueBody(chal(42), c)); code != 400 {
+			t.Fatalf("nim %q: code %d: %s", nim, code, body)
+		}
 	}
 }

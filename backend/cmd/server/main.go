@@ -112,7 +112,7 @@ func run(log *slog.Logger) error {
 	srv := &api.Server{
 		Cfg: cfg, Log: log, Tokens: auth.NewValidator(cfg.OIDCIssuer, cfg.OIDCAudience, cfg.OIDCJWKSURL), Store: st,
 		Verification: ver, Issuance: iss, Shares: &service.Shares{Store: st, Verifier: ver},
-		Erasure: &service.Erasure{Ledger: ledger, Store: st}, Admin: service.NewAdmin(ledger, orc, st, cfg.KnownIssuers),
+		Erasure: &service.Erasure{Ledger: ledger, Oracle: orc, Store: st, OracleTimeout: cfg.OracleTimeout}, Admin: service.NewAdmin(ledger, orc, st, cfg.KnownIssuers),
 		TrustProxy: cfg.TrustProxy,
 	}
 

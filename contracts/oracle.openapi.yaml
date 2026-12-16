@@ -53,6 +53,17 @@ paths:
                   reason: {type: string, enum: [OK, CLAIMS_MISMATCH, UNKNOWN_STUDENT, NOT_YET_GRADUATED], description: "Unsigned hint for the registrar UI, never trusted"}
         "401": {description: bad API key}
         "503": {description: SIAKAD unreachable (backend maps this to INCONCLUSIVE)}
+  /holders/{issuerMSP}/{diplomaId}:
+    delete:
+      summary: Erase the oracle's stored diplomaId -> NIM binding (right to erasure). Idempotent.
+      parameters:
+        - {name: issuerMSP, in: path, required: true, schema: {type: string, pattern: "^[A-Za-z0-9_-]{1,128}$"}}
+        - {name: diplomaId, in: path, required: true, schema: {type: string, pattern: "^[A-Za-z0-9_-]{1,128}$"}}
+      responses:
+        "204": {description: erased, also returned when nothing was bound}
+        "400": {description: invalid identifier}
+        "401": {description: bad API key}
+        "500": {description: store failure}
 components:
   securitySchemes:
     bearer: {type: http, scheme: bearer}
