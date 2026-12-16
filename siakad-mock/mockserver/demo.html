@@ -44,6 +44,19 @@
     <span id="count"></span>
     <span>Data hanya ada di memori; restart siakad-mock juga mengembalikan data awal.</span>
   </div>
+  <details id="addbox" style="margin:8px 0 12px;background:#fff;border:1px solid #d5d9de;padding:8px 12px">
+    <summary><strong>Tambah mahasiswa baru</strong> (supaya Anda bisa menerbitkan ijazah untuk siapa saja)</summary>
+    <form id="addform" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px;font-size:.85rem">
+      <label>Institusi<br><select id="a-inst" style="width:100%"><option value="ITBMSP">ITBMSP</option><option value="UnivBMSP">UnivBMSP</option></select></label>
+      <label>NIM<br><input id="a-nim" required pattern="[A-Za-z0-9._-]{1,32}" style="width:100%"></label>
+      <label>Nama lengkap<br><input id="a-name" required style="width:100%"></label>
+      <label>Program studi<br><input id="a-prog" required style="width:100%"></label>
+      <label>Status<br><select id="a-status" style="width:100%"><option value="GRADUATED">GRADUATED (lulus)</option><option value="ACTIVE_STUDENT">ACTIVE_STUDENT</option><option value="WITHDRAWN">WITHDRAWN</option></select></label>
+      <label>Tanggal lulus<br><input id="a-date" type="date" style="width:100%"></label>
+      <label>Nomor ijazah<br><input id="a-cert" placeholder="kosong = dibuat otomatis" style="width:100%"></label>
+      <div style="align-self:end"><button type="submit">Tambah / perbarui</button></div>
+    </form>
+  </details>
   <div id="msg" role="status"></div>
   <table>
     <thead><tr><th>NIM</th><th>Nama</th><th>Institusi</th><th>Program</th><th>Status</th><th>Tgl lulus</th><th>No. sertifikat</th><th>Ijazah sample (nomor ijazah / ID)</th><th>Ubah status menjadi</th></tr></thead>
@@ -137,6 +150,22 @@
       .catch(function (e) { say("Gagal memuat daftar: " + e.message, "err"); });
   }
 
+  var addDate = document.getElementById("a-date");
+  addDate.value = new Date().toISOString().slice(0, 10);
+  document.getElementById("addform").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var inst = document.getElementById("a-inst").value, status = document.getElementById("a-status").value;
+    var nim = document.getElementById("a-nim").value.trim();
+    var body = { institution: inst, nim: nim, name: document.getElementById("a-name").value, program: document.getElementById("a-prog").value, status: status };
+    if (status === "GRADUATED") {
+      body.graduationDate = addDate.value;
+      var c = document.getElementById("a-cert").value.trim();
+      body.certificateNumber = c || (inst.replace("MSP", "").toUpperCase() + "/" + addDate.value.slice(0, 4) + "/IJZ/" + nim);
+    }
+    call("POST", "/demo/students", body)
+      .then(function () { say(body.name + " (" + nim + ") ditambahkan. Nomor ijazah: " + (body.certificateNumber || "-") + ". Sekarang terbitkan ijazahnya di aplikasi.", "ok"); document.getElementById("q").value = nim; return load(true); })
+      .catch(function (e) { say("Gagal: " + e.message, "err"); });
+  });
   document.getElementById("q").addEventListener("input", function () { render(ALL); });
   document.getElementById("reload").addEventListener("click", function () { load(); });
   document.getElementById("reset").addEventListener("click", function () {

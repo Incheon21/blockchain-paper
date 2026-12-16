@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -75,6 +76,7 @@ func main() {
 		SeedPath:    getenv("SIAKAD_SEED_FILE", "data/students.json"),
 		Institution: os.Getenv("SIAKAD_INSTITUTION"),
 		DemoPanel:   demoPanelEnabled(os.Getenv("SIAKAD_DEMO_PANEL")),
+		DemoOrigins: splitList(os.Getenv("SIAKAD_DEMO_CORS_ORIGINS")),
 		Logger:      log,
 	})
 	if err != nil {
@@ -105,4 +107,15 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = hs.Shutdown(ctx)
+}
+
+// splitList splits a comma separated list and drops empty items.
+func splitList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

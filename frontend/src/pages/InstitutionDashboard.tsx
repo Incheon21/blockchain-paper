@@ -175,6 +175,7 @@ export function InstitutionDashboard() {
           <ClaimsForm
             idPrefix="issue"
             submitLabel={t('inst.issue.submit')}
+            siakadMsp={user?.msp}
             allowBackfill
             onSubmit={(claims: Claims, backfill) => {
               setIssueOpen(false);

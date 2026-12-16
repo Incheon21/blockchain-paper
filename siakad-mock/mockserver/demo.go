@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -115,4 +116,79 @@ func (s *Server) demoStudents(w http.ResponseWriter, _ *http.Request) {
 	s.mu.RUnlock()
 	sort.Slice(out, func(i, j int) bool { return out[i].NIM < out[j].NIM })
 	writeJSON(w, http.StatusOK, map[string]any{"students": out})
+}
+
+// demoCORS lets the configured demo origins (and only those) read the student list from a browser.
+func (s *Server) demoCORS(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		for _, o := range s.cfg.DemoOrigins {
+			if origin != "" && origin == o {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+				w.Header().Set("Access-Control-Allow-Headers", "X-API-Key, Content-Type")
+				w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+				w.Header().Set("Vary", "Origin")
+				break
+			}
+		}
+		next(w, r)
+	}
+}
+
+var institutionPattern = regexp.MustCompile(`^[A-Za-z0-9]{1,32}MSP$`)
+
+// addDemoStudent adds or replaces one student from the demo panel, so anyone can be put into SIAKAD and then
+// issued a diploma through the normal application flow. In memory only, like every other panel change.
+func (s *Server) addDemoStudent(w http.ResponseWriter, r *http.Request) {
+	var in Student
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10))
+	dec.DisallowUnknownFields()
+	bad := func(msg string) { writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg}) }
+	if err := dec.Decode(&in); err != nil {
+		bad("invalid JSON body")
+		return
+	}
+	in.Name, in.Program = strings.TrimSpace(in.Name), strings.TrimSpace(in.Program)
+	switch {
+	case !nimPattern.MatchString(in.NIM):
+		bad("nim must be 1-32 characters of letters, digits, '.', '_' or '-'")
+		return
+	case !institutionPattern.MatchString(in.Institution):
+		bad("institution must look like ITBMSP or UnivBMSP")
+		return
+	case in.Name == "" || len(in.Name) > 120 || in.Program == "" || len(in.Program) > 120:
+		bad("name and program are required (at most 120 characters)")
+		return
+	case !validStatus(in.Status):
+		bad("status must be GRADUATED, ACTIVE_STUDENT or WITHDRAWN")
+		return
+	}
+	if in.Status == StatusGraduated {
+		if in.GraduationDate == nil || in.CertificateNumber == nil || strings.TrimSpace(*in.CertificateNumber) == "" {
+			bad("GRADUATED needs graduationDate and certificateNumber")
+			return
+		}
+		if _, err := time.Parse("2006-01-02", *in.GraduationDate); err != nil {
+			bad("graduationDate must be YYYY-MM-DD")
+			return
+		}
+		c := strings.TrimSpace(*in.CertificateNumber)
+		in.CertificateNumber = &c
+	} else {
+		in.GraduationDate, in.CertificateNumber = nil, nil
+	}
+	in.Note = "Added from the demo panel."
+	s.mu.Lock()
+	if in.CertificateNumber != nil {
+		for nim, o := range s.students {
+			if nim != in.NIM && o.Institution == in.Institution && o.CertificateNumber != nil && *o.CertificateNumber == *in.CertificateNumber {
+				s.mu.Unlock()
+				writeJSON(w, http.StatusConflict, map[string]string{"error": "certificate number already used by " + o.Name + " (" + nim + ")"})
+				return
+			}
+		}
+	}
+	s.students[in.NIM] = in
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]string{"nim": in.NIM, "status": in.Status})
 }

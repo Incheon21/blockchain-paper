@@ -69,7 +69,10 @@ type Config struct {
 	// GET /demo/students. DEMO ONLY: the page embeds the API key, so this must
 	// never be enabled outside a throwaway demo stack (cmd gate: SIAKAD_DEMO_PANEL=1).
 	DemoPanel bool
-	Logger    *slog.Logger
+	// DemoOrigins are browser origins (for example http://localhost:5173) allowed to read GET /demo/students with
+	// the API key, so the demo frontend can offer "fill the form from SIAKAD". Demo panel only.
+	DemoOrigins []string
+	Logger      *slog.Logger
 }
 
 // Server holds the in-memory student table.
@@ -166,7 +169,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /admin/reload", s.auth(s.postReload))
 	if s.cfg.DemoPanel {
 		mux.HandleFunc("GET /demo", s.demoPage)
-		mux.HandleFunc("GET /demo/students", s.auth(s.demoStudents))
+		mux.HandleFunc("GET /demo/students", s.demoCORS(s.auth(s.demoStudents)))
+		mux.HandleFunc("OPTIONS /demo/students", s.demoCORS(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+		mux.HandleFunc("POST /demo/students", s.auth(s.addDemoStudent))
 		mux.HandleFunc("PUT /demo/refs", s.auth(s.putDemoRefs))
 	}
 	return s.logging(mux)

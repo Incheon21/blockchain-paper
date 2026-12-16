@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { Claims } from '../api/types';
 import { useI18n, type Key } from '../i18n';
 
@@ -25,9 +25,63 @@ interface Props {
   allowBackfill?: boolean;
   onSubmit: (claims: Claims, backfill: boolean) => void;
   extra?: ReactNode;
+  /** Demo only: offer a picker of this institution's graduated students taken from the SIAKAD demo panel. */
+  siakadMsp?: string;
 }
 
-export function ClaimsForm({ initial, idPrefix, submitLabel, busy, allowBackfill, onSubmit, extra }: Props) {
+interface SiakadStudent {
+  institution: string;
+  nim: string;
+  name: string;
+  program: string;
+  status: string;
+  graduationDate: string | null;
+  certificateNumber: string | null;
+}
+
+const SIAKAD_URL = import.meta.env.VITE_SIAKAD_DEMO_URL as string | undefined;
+const SIAKAD_KEY = (import.meta.env.VITE_SIAKAD_DEMO_KEY as string | undefined) ?? '';
+
+function SiakadPicker({ msp, onPick }: { msp: string; onPick: (s: SiakadStudent) => void }) {
+  const { t } = useI18n();
+  const [list, setList] = useState<SiakadStudent[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetch(`${SIAKAD_URL}/demo/students`, { headers: { 'X-API-Key': SIAKAD_KEY } })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((j: { students: SiakadStudent[] }) => live && setList(j.students.filter((s) => s.institution === msp && s.status === 'GRADUATED')))
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [msp]);
+  if (failed) return <p className="muted">{t('claims.pick.failed')}</p>;
+  if (!list) return null;
+  return (
+    <div className="field">
+      <label htmlFor="siakad-pick">{t('claims.pick')}</label>
+      <select
+        id="siakad-pick"
+        defaultValue=""
+        onChange={(e) => {
+          const s = list.find((x) => x.nim === e.target.value);
+          if (s) onPick(s);
+        }}
+      >
+        <option value="">{t('claims.pick.placeholder')}</option>
+        {list.map((s) => (
+          <option key={s.nim} value={s.nim}>
+            {s.name} · {s.nim} · {s.program}
+          </option>
+        ))}
+      </select>
+      <small>{t('claims.pick.help')}</small>
+    </div>
+  );
+}
+
+export function ClaimsForm({ initial, idPrefix, submitLabel, busy, allowBackfill, onSubmit, extra, siakadMsp }: Props) {
   const { t } = useI18n();
   const [c, setC] = useState<Claims>({
     name: initial?.name ?? '',
@@ -76,6 +130,15 @@ export function ClaimsForm({ initial, idPrefix, submitLabel, busy, allowBackfill
 
   return (
     <form onSubmit={submit} className="form" noValidate>
+      {SIAKAD_URL && siakadMsp && (
+        <SiakadPicker
+          msp={siakadMsp}
+          onPick={(s) => {
+            setErrors({});
+            setC({ name: s.name, nim: s.nim, program: s.program, graduationDate: s.graduationDate ?? '', certificateNumber: s.certificateNumber ?? '' });
+          }}
+        />
+      )}
       <div className="grid2">
         {field('name', 'claims.name')}
         {field('nim', 'claims.nim')}

@@ -67,7 +67,7 @@ cmd_start() {
   fi
   if ! fe_alive; then
     ( cd "$REPO_DIR/frontend"
-      VITE_DEV_AUTH=1 VITE_REAL_LEDGER=1 VITE_PORT="$port" VITE_API_URL="http://localhost:8080/api/v1" \
+      VITE_DEV_AUTH=1 VITE_REAL_LEDGER=1 VITE_SIAKAD_DEMO_URL=http://localhost:8091 VITE_SIAKAD_DEMO_KEY="$SIAKAD_KEY" VITE_PORT="$port" VITE_API_URL="http://localhost:8080/api/v1" \
         nohup node_modules/.bin/vite --bypass-lock >>"$LOG_DIR/frontend.log" 2>&1 </dev/null &
       echo $! >"$FE_PID" )
   fi

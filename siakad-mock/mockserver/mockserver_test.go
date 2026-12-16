@@ -336,3 +336,52 @@ func TestDemoRefsShownPerStudentAndSurviveReload(t *testing.T) {
 		t.Fatalf("diplomas not attached to the right student: %v", m)
 	}
 }
+
+func TestDemoAddStudentAndCORS(t *testing.T) {
+	s, err := New(Config{APIKey: testKey, SeedPath: "../data/students.json", DemoPanel: true, DemoOrigins: []string{"http://localhost:5173"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(s.Handler())
+	t.Cleanup(ts.Close)
+	good := `{"institution":"ITBMSP","nim":"99990001","name":"Kenneth Poenadi","program":"Teknik Informatika","status":"GRADUATED","graduationDate":"2026-08-20","certificateNumber":"ITB/2026/IJZ/009001"}`
+	if code, _ := do(t, "POST", ts.URL+"/demo/students", "wrong", good); code != 401 {
+		t.Fatalf("add without key: %d", code)
+	}
+	if code, _ := do(t, "POST", ts.URL+"/demo/students", testKey, good); code != 200 {
+		t.Fatalf("add: %d", code)
+	}
+	// the oracle's view of SIAKAD now knows the new graduate
+	code, m := do(t, "GET", ts.URL+"/students/99990001/graduation", testKey, "")
+	if code != 200 || m["status"] != "GRADUATED" || m["certificateNumber"] != "ITB/2026/IJZ/009001" {
+		t.Fatalf("new student not served: %d %v", code, m)
+	}
+	for name, body := range map[string]string{
+		"duplicate certificate":  `{"institution":"ITBMSP","nim":"99990002","name":"X","program":"Y","status":"GRADUATED","graduationDate":"2026-08-20","certificateNumber":"ITB/2026/IJZ/009001"}`,
+		"graduated without cert": `{"institution":"ITBMSP","nim":"99990003","name":"X","program":"Y","status":"GRADUATED"}`,
+		"bad institution":        `{"institution":"nope","nim":"99990004","name":"X","program":"Y","status":"ACTIVE_STUDENT"}`,
+		"bad status":             `{"institution":"ITBMSP","nim":"99990005","name":"X","program":"Y","status":"???"}`,
+		"unknown field":          `{"institution":"ITBMSP","nim":"99990006","name":"X","program":"Y","status":"ACTIVE_STUDENT","admin":true}`,
+	} {
+		if code, _ := do(t, "POST", ts.URL+"/demo/students", testKey, body); code != 400 && code != 409 {
+			t.Errorf("%s: expected 400/409, got %d", name, code)
+		}
+	}
+	req, _ := http.NewRequest("OPTIONS", ts.URL+"/demo/students", nil)
+	req.Header.Set("Origin", "http://localhost:5173")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.Header.Get("Access-Control-Allow-Origin") != "http://localhost:5173" {
+		t.Fatalf("allowed origin not echoed: %v", resp.Header)
+	}
+	req2, _ := http.NewRequest("OPTIONS", ts.URL+"/demo/students", nil)
+	req2.Header.Set("Origin", "http://evil.example")
+	resp2, _ := http.DefaultClient.Do(req2)
+	resp2.Body.Close()
+	if resp2.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Fatal("other origins must not be allowed")
+	}
+}

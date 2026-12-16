@@ -34,7 +34,7 @@ cmd_up() {
   build oracle oracle ./cmd/oracle
   build backend backend ./cmd/server
   build tokens native-fabric/tools/tokens .
-  start_proc siakad SIAKAD_API_KEY="$SIAKAD_KEY" SIAKAD_ADDR=127.0.0.1:8091 SIAKAD_DEMO_PANEL="${DEV_AUTH_DEMO:+1}" SIAKAD_SEED_FILE="$REPO_DIR/siakad-mock/data/students.json" GOMEMLIMIT=64MiB \
+  start_proc siakad SIAKAD_API_KEY="$SIAKAD_KEY" SIAKAD_ADDR=127.0.0.1:8091 SIAKAD_DEMO_PANEL="${DEV_AUTH_DEMO:+1}" SIAKAD_DEMO_CORS_ORIGINS="${DEV_AUTH_DEMO:+http://localhost:$FRONTEND_PORT,http://127.0.0.1:$FRONTEND_PORT}" SIAKAD_SEED_FILE="$REPO_DIR/siakad-mock/data/students.json" GOMEMLIMIT=64MiB \
     -- "$BIN_DIR/siakad-mock"
   start_proc oracle ORACLE_ADDR=127.0.0.1:8090 ORACLE_API_KEY=dev-oracle-api-key-change-me \
     ORACLE_HOLDER_KEY=dev-holder-hmac-key-change-me ORACLE_CLAIMS_KEY=dev-claims-hmac-key-change-me ORACLE_KEY_ID=oracle-key-1 \
