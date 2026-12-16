@@ -1,4 +1,4 @@
-.PHONY: doctor fmt check network-up network-down cc-deploy smoke app-up app-core-up app-down app-reset db-migrate db-seed
+.PHONY: doctor fmt check check-docker network-up network-down cc-deploy smoke app-up app-core-up app-down app-reset db-migrate db-seed demo demo-seed demo-down demo-reset demo-logs demo-status demo-config demo-oracle-stop demo-oracle-start
 
 MODULES := chaincode attestation oracle siakad-mock backend network/tools/attest
 
@@ -15,6 +15,20 @@ check:
 		echo "== $$m"; \
 		(cd $$m && go test ./... && go vet ./...) || exit 1; \
 	done
+	@$(MAKE) --no-print-directory check-docker
+
+# Static Dockerfile checks, no Docker needed: COPY/ADD sources exist in the build context and
+# survive .dockerignore (scripts/dockercheck). The demo realm is compared with its generator when jq exists.
+check-docker:
+	@files="$$(gofmt -l scripts/dockercheck)"; \
+	if [ -n "$$files" ]; then printf 'Run gofmt -w; unformatted: %s\n' "$$files"; exit 1; fi
+	@echo "== dockerfiles"
+	@go run scripts/dockercheck/main.go -dockerfile oracle/Dockerfile -context . || exit 1
+	@go run scripts/dockercheck/main.go -dockerfile backend/Dockerfile -context . || exit 1
+	@go run scripts/dockercheck/main.go -dockerfile chaincode/Dockerfile -context . || exit 1
+	@go run scripts/dockercheck/main.go -dockerfile siakad-mock/Dockerfile -context siakad-mock || exit 1
+	@go run scripts/dockercheck/main.go -dockerfile frontend/Dockerfile -context frontend || exit 1
+	@sh scripts/check-demo-realm.sh
 
 # Fabric network (needs Docker; not run by `make check`)
 network-up:
@@ -51,3 +65,55 @@ db-migrate:
 
 db-seed:
 	$(INFRA_COMPOSE) --profile seed run --rm db-seed
+
+# ---- Demo package (needs Docker; not run by `make check`). See DEMO.md. ----
+# Separate compose project "ijazah-demo": own volumes, own tmpfs PostgreSQL, FABRIC_MOCK=1 (simulated ledger).
+# The browser must run on the same machine as Docker (URLs are http://localhost:...).
+DEMO_DC := DEMO_UID=$$(id -u) DEMO_GID=$$(id -g) COMPOSE_PARALLEL_LIMIT=2 docker compose -f infra/docker-compose.demo.yml
+
+# build + start everything, wait until healthy, seed, print URLs and accounts.
+# Why not `up --wait`: migrate is a one-shot service that exits 0 and `--wait` handling of exited
+# one-shots differs between Compose versions. Instead the seed's depends_on waits for healthy
+# backend/keycloak/siakad, and scripts/demo-wait.sh then waits for the rest.
+demo:
+	@sh scripts/demo-preflight.sh
+	@mkdir -p demo/samples
+	$(DEMO_DC) up -d --build
+	$(DEMO_DC) --profile seed run --rm demo-seed
+	@sh scripts/demo-wait.sh frontend oracle siakad-mock backend keycloak postgres
+	@cat demo/BANNER.txt
+
+# re-run the seed only (idempotent: it reports "already seeded" or a stale state, and changes nothing)
+demo-seed:
+	@mkdir -p demo/samples
+	$(DEMO_DC) --profile seed run --rm demo-seed
+
+# stop and remove containers. PostgreSQL is on tmpfs, so its data and the in-memory ledger are gone.
+demo-down:
+	$(DEMO_DC) --profile seed down --remove-orphans
+
+# full reset: containers, volumes (oracle key and store) and the generated sample files
+demo-reset:
+	$(DEMO_DC) --profile seed down -v --remove-orphans
+	@mkdir -p demo/samples
+	@find demo/samples -mindepth 1 -maxdepth 1 ! -name .gitkeep -delete
+	@echo "demo reset: containers, volumes and demo/samples cleared"
+
+# follow logs; limit to one service with: make demo-logs SERVICE=backend
+demo-logs:
+	$(DEMO_DC) --profile seed logs -f --tail=100 $(SERVICE)
+
+demo-status:
+	$(DEMO_DC) --profile seed ps -a
+
+# validate the compose file without starting anything
+demo-config:
+	$(DEMO_DC) --profile seed config -q && echo "demo compose file is valid"
+
+# INCONCLUSIVE demo: with the oracle stopped a verification cannot be confirmed academically
+demo-oracle-stop:
+	$(DEMO_DC) stop oracle
+
+demo-oracle-start:
+	$(DEMO_DC) start oracle
+	@sh scripts/demo-wait.sh oracle

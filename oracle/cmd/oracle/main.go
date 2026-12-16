@@ -6,7 +6,10 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
+	"flag"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -26,7 +29,47 @@ func fatal(log *slog.Logger, msg string, err error) {
 	os.Exit(1)
 }
 
+// healthURL turns a listen address such as ":8090" into the local /healthz URL.
+func healthURL(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "http://127.0.0.1:8090/healthz"
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port) + "/healthz"
+}
+
+// healthcheck does one GET against /healthz. The distroless image has no shell,
+// wget or curl, so the container healthcheck runs `/oracle -healthcheck`.
+func healthcheck(url string) error {
+	c := &http.Client{Timeout: 3 * time.Second}
+	resp, err := c.Get(url)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("healthz returned %d", resp.StatusCode)
+	}
+	return nil
+}
+
 func main() {
+	hc := flag.Bool("healthcheck", false, "probe GET /healthz on ORACLE_ADDR and exit 0 (healthy) or 1")
+	flag.Parse()
+	if *hc {
+		addr := os.Getenv("ORACLE_ADDR")
+		if addr == "" {
+			addr = ":8090"
+		}
+		if err := healthcheck(healthURL(addr)); err != nil {
+			fmt.Fprintln(os.Stderr, "unhealthy:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	cfg, err := config.FromEnv(os.Environ())
 	if err != nil {

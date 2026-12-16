@@ -1,8 +1,18 @@
+# Used by every Dockerfile whose build context is the repository root (oracle, backend, chaincode).
+# Keep out: VCS data, local secrets, build output and everything those images do not copy.
 .git
+**/.env
+**/.env.*
+!**/.env.example
 **/node_modules
-frontend/dist
-network/organizations
-network/channel-artifacts
-network/data
+**/dist
 **/*.test
 .DS_Store
+# Not needed by the Go images (they copy attestation/, siakad-mock/, oracle/, backend/, chaincode/):
+frontend
+network
+infra
+demo
+contracts
+scripts
+*.md

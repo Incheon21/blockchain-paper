@@ -65,7 +65,11 @@ type Config struct {
 	// one institution (for example ITBMSP), so two instances can play two
 	// separate institutions. Empty serves every institution.
 	Institution string
-	Logger      *slog.Logger
+	// DemoPanel serves the control panel at GET /demo and the student list at
+	// GET /demo/students. DEMO ONLY: the page embeds the API key, so this must
+	// never be enabled outside a throwaway demo stack (cmd gate: SIAKAD_DEMO_PANEL=1).
+	DemoPanel bool
+	Logger    *slog.Logger
 }
 
 // Server holds the in-memory student table.
@@ -76,6 +80,7 @@ type Server struct {
 
 	mu       sync.RWMutex
 	students map[string]Student
+	seed     map[string]Student // as loaded; used by the demo panel to restore graduation data
 }
 
 // New builds a server from the seed file at cfg.SeedPath.
@@ -125,6 +130,7 @@ func validStatus(st string) bool {
 
 func (s *Server) load(list []Student) error {
 	m := make(map[string]Student, len(list))
+	seed := make(map[string]Student, len(list))
 	for _, st := range list {
 		if !nimPattern.MatchString(st.NIM) {
 			return errors.New("seed: invalid NIM format")
@@ -139,9 +145,11 @@ func (s *Server) load(list []Student) error {
 			continue
 		}
 		m[st.NIM] = st
+		seed[st.NIM] = st
 	}
 	s.mu.Lock()
 	s.students = m
+	s.seed = seed
 	s.mu.Unlock()
 	return nil
 }
@@ -155,6 +163,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /students/{nim}/graduation", s.auth(s.getGraduation))
 	mux.HandleFunc("PUT /admin/students/{nim}/status", s.auth(s.putStatus))
 	mux.HandleFunc("POST /admin/reload", s.auth(s.postReload))
+	if s.cfg.DemoPanel {
+		mux.HandleFunc("GET /demo", s.demoPage)
+		mux.HandleFunc("GET /demo/students", s.auth(s.demoStudents))
+	}
 	return s.logging(mux)
 }
 

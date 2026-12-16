@@ -67,6 +67,8 @@ docker build -f oracle/Dockerfile -t diploma-oracle .
 docker run --rm -p 8090:8090 -v oracle-data:/data --env-file oracle/.env diploma-oracle
 ```
 
+The image is distroless and runs as `nonroot` (uid 65532); `/data` ships owned by that user, so a fresh named volume is writable. `oracle -healthcheck` does one GET to `/healthz` on `ORACLE_ADDR` and exits 0 or 1; the Dockerfile and compose files use it as the container healthcheck.
+
 ## curl walkthrough
 
 ```sh

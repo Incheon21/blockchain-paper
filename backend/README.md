@@ -23,8 +23,13 @@ ORACLE_MOCK=1 FABRIC_MOCK=1 DATABASE_URL= go run ./cmd/server
 Docker (build context is the repository root):
 
 ```sh
-docker build -f backend/Dockerfile -t diploma-backend .
+docker build -f backend/Dockerfile -t diploma-backend .                      # distroless, nonroot, backend only
+docker build -f backend/Dockerfile --target backend-demo -t diploma-backend-demo .   # + /usr/local/bin/demoseed
 ```
+
+`backend -healthcheck` does one GET to `/healthz` (database ping) on `LISTEN_ADDR` and exits 0 or 1; the image has no shell or wget, so the Dockerfile and compose files use it as the healthcheck.
+
+`cmd/demoseed` is a one-shot tool for the demo stack (`make demo`, `../DEMO.md`): it logs in through the Keycloak token endpoint with the demo-only client `demo-seed` (exists only in `infra/keycloak/realm-ijazah.demo.json`), issues, revokes and replaces diplomas through this REST API and writes sample PDFs plus a README with the expected verdicts. Tests run it against the real handlers over the fake ledger.
 
 Tests and checks:
 
@@ -61,6 +66,7 @@ Names follow `contracts/identities.md`. Defaults in brackets.
 | `KNOWN_ISSUER_MSPS` [orgs with a peer endpoint minus Regulator] | MSPs the admin views ask the ledger about |
 | `AUDIT_SALT` | keys the actor pseudonyms; if empty a random one is used per process (pseudonyms then change on restart) |
 | `AUDIT_ANCHOR_INTERVAL` [`10m`], `RECONCILE_INTERVAL` [`30s`], `OUTBOX_STUCK_AFTER` [`2m`], `CHALLENGE_TTL` [`2m`] | background jobs |
+| `MOCK_REQUIRE_EMPTY_DB` | `1` (demo stack): with `FABRIC_MOCK=1` refuse to start if the database already holds diplomas or audit entries, because the fake ledger is empty after every restart |
 | `RATE_LIMIT_PER_MINUTE` [`60`], `MAX_BODY_BYTES` [`1048576`], `TRUST_PROXY` | limits |
 
 `.env.example` has a copy-paste starting point with dev values only.
