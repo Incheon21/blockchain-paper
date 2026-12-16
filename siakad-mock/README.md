@@ -19,6 +19,7 @@ go run ./cmd/siakad-mock            # listens on :8091
 | `SIAKAD_ADDR` | `:8091` | listen address |
 | `SIAKAD_SEED_FILE` | `data/students.json` | seed file (also reloaded by `POST /admin/reload`) |
 | `SIAKAD_INSTITUTION` | empty | serve only `ITBMSP` or `UnivBMSP` students; empty serves all |
+| `SIAKAD_DEMO_PANEL` | unset | `1` serves the demo control panel at `GET /demo` (see below). **Demo stacks only** |
 
 ## Seed data (`data/students.json`)
 
@@ -60,6 +61,16 @@ curl -X POST -H "$H" localhost:8091/admin/reload
 ```
 
 `GRADUATED` keeps the existing graduation date and certificate number unless you supply new ones; a student with neither gets `400`. Other statuses clear both fields. Changes live in memory only.
+
+## Demo control panel (`SIAKAD_DEMO_PANEL=1`, demo only)
+
+`GET /demo` serves one static page (inline CSS and JS, no external assets, works offline) that lists every seeded student with institution, program, status, graduation date and certificate number, and has buttons to flip a student between `GRADUATED`, `ACTIVE_STUDENT` and `WITHDRAWN` and to restore the seed. It calls the existing admin endpoints (`PUT /admin/students/{nim}/status`, `POST /admin/reload`) and one extra read endpoint, `GET /demo/students` (needs `X-API-Key`; adds institution and the values used when flipping back to `GRADUATED`).
+
+**The page contains the API key** (injected at request time) so a presenter does not have to type it. That is acceptable only on a throwaway local stack. The routes do not exist unless `SIAKAD_DEMO_PANEL=1`; the Dockerfile does not set it and only `infra/docker-compose.demo.yml` does. Never enable it in a real deployment.
+
+## Health check
+
+`siakad-mock -healthcheck` does one GET to `http://127.0.0.1:<port of SIAKAD_ADDR>/healthz` and exits 0 or 1. The container is distroless (no shell, wget or curl), so the Dockerfile and compose files use it as the healthcheck.
 
 ## Privacy
 

@@ -48,6 +48,10 @@ type Config struct {
 	ChallengeTTL       time.Duration
 	OracleTimeout      time.Duration
 	AllowMemoryStore   bool
+	// MockRequireEmptyDB makes the backend refuse to start when FABRIC_MOCK=1 and the
+	// database already holds diplomas or audit entries: the fake ledger is empty after a
+	// restart, so such a database would silently disagree with it. Set by the demo stack.
+	MockRequireEmptyDB bool
 	// KnownIssuers lists issuer MSPs the admin views ask the ledger about.
 	KnownIssuers []string
 	// TrustProxy makes the rate limiter trust X-Forwarded-For.
@@ -77,25 +81,26 @@ func Load(getenv func(string) string, environ func() []string) (*Config, error) 
 		return def
 	}
 	c := &Config{
-		ListenAddr:       str("LISTEN_ADDR", ":"+str("PORT", "8080")),
-		FrontendURL:      strings.TrimRight(str("FRONTEND_URL", "http://localhost:5173"), "/"),
-		DatabaseURL:      str("DATABASE_URL", ""),
-		OIDCIssuer:       str("OIDC_ISSUER", ""),
-		OIDCJWKSURL:      str("OIDC_JWKS_URL", ""),
-		OIDCAudience:     str("OIDC_AUDIENCE", "backend"),
-		OracleURL:        strings.TrimRight(str("ORACLE_URL", "http://localhost:8090"), "/"),
-		OracleAPIKey:     str("ORACLE_API_KEY", ""),
-		OracleMock:       str("ORACLE_MOCK", "") == "1",
-		FabricMock:       str("FABRIC_MOCK", "") == "1",
-		FabricCryptoDir:  str("FABRIC_CRYPTO_DIR", "network/organizations"),
-		FabricChannel:    str("FABRIC_CHANNEL", "diplomas"),
-		FabricChaincode:  str("FABRIC_CHAINCODE", "diploma-registry"),
-		ReaderMSP:        str("FABRIC_READER_MSP", "ITBMSP"),
-		AuditSalt:        str("AUDIT_SALT", ""),
-		FabricPeers:      map[string]string{},
-		FabricTLSNames:   map[string]string{},
-		FabricDomains:    map[string]string{},
-		AllowMemoryStore: str("ALLOW_MEMORY_STORE", "") == "1",
+		ListenAddr:         str("LISTEN_ADDR", ":"+str("PORT", "8080")),
+		FrontendURL:        strings.TrimRight(str("FRONTEND_URL", "http://localhost:5173"), "/"),
+		DatabaseURL:        str("DATABASE_URL", ""),
+		OIDCIssuer:         str("OIDC_ISSUER", ""),
+		OIDCJWKSURL:        str("OIDC_JWKS_URL", ""),
+		OIDCAudience:       str("OIDC_AUDIENCE", "backend"),
+		OracleURL:          strings.TrimRight(str("ORACLE_URL", "http://localhost:8090"), "/"),
+		OracleAPIKey:       str("ORACLE_API_KEY", ""),
+		OracleMock:         str("ORACLE_MOCK", "") == "1",
+		FabricMock:         str("FABRIC_MOCK", "") == "1",
+		FabricCryptoDir:    str("FABRIC_CRYPTO_DIR", "network/organizations"),
+		FabricChannel:      str("FABRIC_CHANNEL", "diplomas"),
+		FabricChaincode:    str("FABRIC_CHAINCODE", "diploma-registry"),
+		ReaderMSP:          str("FABRIC_READER_MSP", "ITBMSP"),
+		AuditSalt:          str("AUDIT_SALT", ""),
+		FabricPeers:        map[string]string{},
+		FabricTLSNames:     map[string]string{},
+		FabricDomains:      map[string]string{},
+		AllowMemoryStore:   str("ALLOW_MEMORY_STORE", "") == "1",
+		MockRequireEmptyDB: str("MOCK_REQUIRE_EMPTY_DB", "") == "1",
 	}
 	c.CORSOrigins = splitList(str("CORS_ORIGINS", "http://localhost:5173"))
 	var err error

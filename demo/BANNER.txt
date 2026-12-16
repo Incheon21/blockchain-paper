@@ -1,0 +1,29 @@
+
+==================================================================================
+  DEMO SIAP  (data fiktif; ledger = simulasi di memori, bukan jaringan Fabric)
+==================================================================================
+  Buka di browser pada KOMPUTER YANG SAMA dengan Docker (harus http://localhost):
+
+  Aplikasi (verifikasi publik, dasbor)   http://localhost:5173
+  Panel SIAKAD (ubah status mahasiswa)   http://localhost:8091/demo
+  Backend API (healthz)                  http://localhost:8080/healthz
+  Oracle (kunci publik)                  http://localhost:8090/keys
+  Keycloak (login, konsol admin)         http://localhost:8180   admin / demo-admin-password-not-a-secret
+
+  Akun demo (HANYA UNTUK DEMO; peran -> yang bisa dilakukan)
+  -----------------------------------------------------------------------------
+  itb-registrar1     DevOnly-itb-registrar1-2026    Registrar ITB : menerbitkan ijazah
+  itb-admin1         DevOnly-itb-admin1-2026        Admin ITB     : cabut, ganti, hapus data
+  univb-registrar1   DevOnly-univb-registrar1-2026  Registrar UnivB
+  univb-admin1       DevOnly-univb-admin1-2026      Admin UnivB
+  regulator1         DevOnly-regulator1-2026        Regulator     : penerbit, kunci oracle, audit
+  student-2001       DevOnly-student-2001-2026      Mahasiswa Budi Santoso (13520001)
+  student-2002       DevOnly-student-2002-2026      Mahasiswa Siti Rahmawati (13520002)
+  student-2003       DevOnly-student-2003-2026      Mahasiswa Rizky Pratama (13518005)
+  Verifikator tidak perlu akun.
+
+  Berkas contoh untuk diunggah : folder demo/samples/  (baca demo/samples/README.txt)
+  Panduan lengkap penguji      : DEMO.md
+  Lihat log    : make demo-logs      Status : make demo-status
+  Berhenti     : make demo-down      Ulang dari nol : make demo-reset && make demo
+==================================================================================

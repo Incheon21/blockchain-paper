@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIAKAD mock - panel demo</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #1b1f24; }
+  header { background: #1f3a5f; color: #fff; padding: 14px 24px; }
+  header h1 { margin: 0; font-size: 1.2rem; }
+  header p { margin: 4px 0 0; font-size: .85rem; opacity: .85; }
+  .warn { background: #fff3cd; border-bottom: 1px solid #e6cf7a; padding: 8px 24px; font-size: .85rem; }
+  main { padding: 16px 24px; }
+  table { border-collapse: collapse; width: 100%; background: #fff; border: 1px solid #d5d9de; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid #e4e7eb; text-align: left; font-size: .9rem; vertical-align: middle; }
+  th { background: #eceff3; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: .78rem; font-weight: 600; }
+  .GRADUATED { background: #d4edda; color: #14532d; }
+  .ACTIVE_STUDENT { background: #dbeafe; color: #1e3a8a; }
+  .WITHDRAWN { background: #fde2e2; color: #7f1d1d; }
+  button { font: inherit; font-size: .8rem; padding: 4px 8px; margin-right: 4px; border: 1px solid #9aa4b0; background: #fff; border-radius: 4px; cursor: pointer; }
+  button:hover:not(:disabled) { background: #e8eef6; }
+  button:disabled { opacity: .45; cursor: default; }
+  #msg { margin: 10px 0; min-height: 1.4em; font-size: .9rem; }
+  #msg.err { color: #b00020; }
+  #msg.ok { color: #14532d; }
+  .top { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  code { background: #eceff3; padding: 1px 4px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SIAKAD mock - panel kontrol demo</h1>
+  <p>Mengubah status mahasiswa di sini langsung mengubah jawaban SIAKAD untuk oracle. Hasil verifikasi ijazah berubah pada pemeriksaan berikutnya.</p>
+</header>
+<div class="warn"><strong>Khusus demo.</strong> Halaman ini berisi kunci API dan hanya aktif jika <code>SIAKAD_DEMO_PANEL=1</code>. Jangan pernah mengaktifkannya di lingkungan sungguhan.</div>
+<main>
+  <div class="top">
+    <button id="reload">Muat ulang daftar</button>
+    <button id="reset">Kembalikan semua ke data awal</button>
+    <span>Data hanya ada di memori; restart siakad-mock juga mengembalikan data awal.</span>
+  </div>
+  <div id="msg" role="status"></div>
+  <table>
+    <thead><tr><th>NIM</th><th>Nama</th><th>Institusi</th><th>Program</th><th>Status</th><th>Tgl lulus</th><th>No. sertifikat</th><th>Ubah status menjadi</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</main>
+<script>
+(function () {
+  "use strict";
+  var KEY = "__SIAKAD_API_KEY_JSON__";
+  var rows = document.getElementById("rows");
+  var msg = document.getElementById("msg");
+
+  function say(text, cls) { msg.textContent = text; msg.className = cls || ""; }
+
+  function call(method, path, body) {
+    var opt = { method: method, headers: { "X-API-Key": KEY } };
+    if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers["Content-Type"] = "application/json"; }
+    return fetch(path, opt).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) { throw new Error((j && j.error) || ("HTTP " + r.status)); }
+        return j;
+      });
+    });
+  }
+
+  function cell(tr, text) { var td = document.createElement("td"); td.textContent = text; tr.appendChild(td); return td; }
+
+  var LABEL = { GRADUATED: "Lulus", ACTIVE_STUDENT: "Aktif", WITHDRAWN: "Mengundurkan diri" };
+
+  function flip(st, status) {
+    var body = { status: status };
+    if (status === "GRADUATED") {
+      body.graduationDate = st.restoreGraduationDate;
+      body.certificateNumber = st.restoreCertificateNumber;
+    }
+    say("Mengubah " + st.nim + " menjadi " + status + " ...");
+    call("PUT", "/admin/students/" + encodeURIComponent(st.nim) + "/status", body)
+      .then(function () { say(st.name + " (" + st.nim + ") sekarang " + status + ".", "ok"); return load(true); })
+      .catch(function (e) { say("Gagal: " + e.message, "err"); });
+  }
+
+  function render(list) {
+    rows.textContent = "";
+    list.forEach(function (st) {
+      var tr = document.createElement("tr");
+      cell(tr, st.nim); cell(tr, st.name); cell(tr, st.institution); cell(tr, st.program);
+      var b = document.createElement("span"); b.className = "badge " + st.status; b.textContent = st.status;
+      cell(tr, "").appendChild(b);
+      cell(tr, st.graduationDate || "-"); cell(tr, st.certificateNumber || "-");
+      var act = cell(tr, "");
+      ["GRADUATED", "ACTIVE_STUDENT", "WITHDRAWN"].forEach(function (s) {
+        var btn = document.createElement("button");
+        btn.textContent = LABEL[s]; btn.disabled = (s === st.status);
+        btn.setAttribute("data-nim", st.nim); btn.setAttribute("data-status", s);
+        btn.addEventListener("click", function () { flip(st, s); });
+        act.appendChild(btn);
+      });
+      rows.appendChild(tr);
+    });
+  }
+
+  function load(keepMsg) {
+    return call("GET", "/demo/students").then(function (j) { render(j.students || []); if (!keepMsg) { say(""); } })
+      .catch(function (e) { say("Gagal memuat daftar: " + e.message, "err"); });
+  }
+
+  document.getElementById("reload").addEventListener("click", function () { load(); });
+  document.getElementById("reset").addEventListener("click", function () {
+    call("POST", "/admin/reload").then(function () { say("Data dikembalikan ke data awal.", "ok"); return load(true); })
+      .catch(function (e) { say("Gagal: " + e.message, "err"); });
+  });
+  load();
+})();
+</script>
+</body>
+</html>

@@ -172,3 +172,135 @@ func TestSeedValidation(t *testing.T) {
 		}
 	}
 }
+
+func newDemo(t *testing.T, panel bool) *httptest.Server {
+	t.Helper()
+	s, err := New(Config{APIKey: testKey, SeedPath: "../data/students.json", DemoPanel: panel})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(s.Handler())
+	t.Cleanup(ts.Close)
+	return ts
+}
+
+func TestDemoPanelOffByDefault(t *testing.T) {
+	ts := newDemo(t, false)
+	for _, p := range []string{"/demo", "/demo/students"} {
+		if code, _ := do(t, "GET", ts.URL+p, testKey, ""); code != 404 {
+			t.Fatalf("%s must not exist when the panel is disabled, got %d", p, code)
+		}
+	}
+}
+
+func TestDemoPanelPage(t *testing.T) {
+	ts := newDemo(t, true)
+	resp, err := http.Get(ts.URL + "/demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+		t.Fatalf("status %d type %q", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	var b strings.Builder
+	buf := make([]byte, 4096)
+	for {
+		n, err := resp.Body.Read(buf)
+		b.Write(buf[:n])
+		if err != nil {
+			break
+		}
+	}
+	page := b.String()
+	if !strings.Contains(page, `var KEY = "`+testKey+`";`) {
+		t.Fatal("API key not injected")
+	}
+	if strings.Contains(page, "__SIAKAD_API_KEY_JSON__") {
+		t.Fatal("placeholder left in page")
+	}
+	for _, bad := range []string{"http://", "https://", "<script src", "<link ", "@import"} {
+		if strings.Contains(page, bad) {
+			t.Fatalf("page must be self-contained, found %q", bad)
+		}
+	}
+	for _, want := range []string{"/demo/students", "/admin/students/", "/admin/reload"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("page does not use %s", want)
+		}
+	}
+}
+
+func TestDemoPanelKeyIsEscaped(t *testing.T) {
+	s, err := New(Config{APIKey: `k"</script><x>`, SeedPath: "../data/students.json", DemoPanel: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	resp, err := http.Get(ts.URL + "/demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var b strings.Builder
+	buf := make([]byte, 4096)
+	for {
+		n, err := resp.Body.Read(buf)
+		b.Write(buf[:n])
+		if err != nil {
+			break
+		}
+	}
+	if strings.Contains(b.String(), `k"</script>`) {
+		t.Fatal("API key was not escaped for the script context")
+	}
+}
+
+func TestDemoStudentsNeedsKeyAndFlipsRoundTrip(t *testing.T) {
+	ts := newDemo(t, true)
+	if code, _ := do(t, "GET", ts.URL+"/demo/students", "wrong", ""); code != 401 {
+		t.Fatalf("list without key: %d", code)
+	}
+	list := func() map[string]map[string]any {
+		_, m := do(t, "GET", ts.URL+"/demo/students", testKey, "")
+		out := map[string]map[string]any{}
+		for _, v := range m["students"].([]any) {
+			r := v.(map[string]any)
+			out[r["nim"].(string)] = r
+		}
+		return out
+	}
+	l := list()
+	if len(l) != 7 || l["13520001"]["institution"] != "ITBMSP" || l["13520001"]["name"] != "Budi Santoso" {
+		t.Fatalf("unexpected list: %v", l)
+	}
+	budi := l["13520001"]
+	if budi["restoreCertificateNumber"] != "ITB/2024/IJZ/000101" || budi["restoreGraduationDate"] != "2024-07-20" {
+		t.Fatalf("restore values must come from the seed: %v", budi)
+	}
+	// What the panel does: withdraw Budi, then restore him with the restore values.
+	if code, _ := do(t, "PUT", ts.URL+"/admin/students/13520001/status", testKey, `{"status":"WITHDRAWN"}`); code != 200 {
+		t.Fatalf("withdraw: %d", code)
+	}
+	if list()["13520001"]["status"] != "WITHDRAWN" {
+		t.Fatal("panel list must show the new status")
+	}
+	body := `{"status":"GRADUATED","graduationDate":"` + budi["restoreGraduationDate"].(string) + `","certificateNumber":"` + budi["restoreCertificateNumber"].(string) + `"}`
+	if code, m := do(t, "PUT", ts.URL+"/admin/students/13520001/status", testKey, body); code != 200 || m["status"] != "GRADUATED" {
+		t.Fatalf("restore: %d %v", code, m)
+	}
+	// A student who never graduated gets made-up but valid restore values.
+	andi := list()["13521003"]
+	body = `{"status":"GRADUATED","graduationDate":"` + andi["restoreGraduationDate"].(string) + `","certificateNumber":"` + andi["restoreCertificateNumber"].(string) + `"}`
+	if code, m := do(t, "PUT", ts.URL+"/admin/students/13521003/status", testKey, body); code != 200 || m["status"] != "GRADUATED" {
+		t.Fatalf("late graduation with generated values: %d %v", code, m)
+	}
+	// Reset restores the seed.
+	if code, _ := do(t, "POST", ts.URL+"/admin/reload", testKey, ""); code != 200 {
+		t.Fatalf("reload: %d", code)
+	}
+	if list()["13521003"]["status"] != StatusActive {
+		t.Fatal("reload must restore the seed")
+	}
+}

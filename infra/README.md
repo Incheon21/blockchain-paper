@@ -8,6 +8,8 @@ infra/
   .env.example               copy to infra/.env (git-ignored)
   keycloak/realm-ijazah.json realm export imported on first start
   keycloak/make-e2e-realm.sh test-only variant (password grant on, MFA off)
+  keycloak/realm-ijazah.demo.json + make-demo-realm.sh   demo-stack variant (MFA off, relaxed lockout, demo-seed client)
+  docker-compose.demo.yml    the one-command demo stack (project "ijazah-demo")
   postgres/init-keycloak-db.sh creates the separate `keycloak` role/database on first volume init
 ```
 
@@ -90,8 +92,9 @@ The Fabric Gateway client only talks to the gateway peer of the identity's org; 
 ## Notes for service authors
 
 - Build contexts: `oracle` and `backend` build with context = repo root and `dockerfile: <service>/Dockerfile` (they use `replace => ../attestation`); `siakad-mock` and `frontend` build with their own directory as context. Frontend build args: `VITE_OIDC_AUTHORITY`, `VITE_OIDC_CLIENT_ID`, `VITE_API_URL`; nginx on port 80 is mapped to 5173.
-- Healthchecks: postgres (`pg_isready`), keycloak (management port 9000), backend (`wget` to `/healthz`, alpine image), frontend (`wget` to `/healthz`). `oracle` and `siakad-mock` images are distroless (no shell, no wget), so they have no compose healthcheck; `GET /healthz` works from the host and the backend waits for the oracle with `service_started`. Adding a `-healthcheck` flag to those binaries would let the compose file use `healthcheck: test: ["CMD", "/oracle", "-healthcheck"]`.
-- The oracle's `/data` volume is root-owned when freshly created while the image runs as `nonroot`, so the compose file runs the oracle as `0:0` (dev only). Fixing it in the image (`COPY --chown=nonroot` of an empty `/data`) lets that line be dropped.
+- Healthchecks: postgres (`pg_isready`), keycloak (management port 9000), frontend (`wget` to `/healthz`). `oracle`, `siakad-mock` and `backend` images are distroless (no shell, no wget), so their binaries have a `-healthcheck` flag (one GET to the local `/healthz`, exit 0 or 1) and the compose healthchecks run `/oracle -healthcheck`, `/siakad-mock -healthcheck`, `/usr/local/bin/backend -healthcheck`. `depends_on: condition: service_healthy` therefore works for them.
+- The oracle's `/data` is owned by `nonroot` inside the image (`COPY --chown`), so a fresh named volume is writable and the compose file no longer runs the oracle as root.
+- A separate, self-contained stack for demos and testers is `docker-compose.demo.yml` (`make demo`, see `../DEMO.md`): demo realm, simulated ledger, tmpfs PostgreSQL, seeded sample data. It is a different compose project (`ijazah-demo`) and does not use `infra/.env`.
 - The backend validates tokens against `OIDC_ISSUER=http://localhost:8180/realms/ijazah` (what Keycloak puts in `iss`) but cannot reach `localhost:8180` from its container, so it gets `OIDC_JWKS_URL=http://keycloak:8180/realms/ijazah/protocol/openid-connect/certs`. Keycloak listens on 8180 inside the container as well, and `KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true` lets in-network requests work.
 - Env names follow `backend/.env.example` and the oracle/siakad-mock config packages (`ORACLE_HOLDER_KEY`, `ORACLE_CLAIMS_KEY`, `ORACLE_ED25519_SEED`, `SIAKAD_URL`, `AUDIT_SALT`, ...). If those change, edit the matching `environment:` block.
 

@@ -105,7 +105,13 @@ services:
       SIAKAD_ADDR: ":8091"
     ports:
       - "127.0.0.1:8091:8091"
-    # No healthcheck: the image is distroless (no shell, wget or curl). GET /healthz works from the host.
+    healthcheck:
+      # Distroless image: no shell, wget or curl, so the binary probes its own /healthz.
+      test: ["CMD", "/siakad-mock", "-healthcheck"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+      start_period: 3s
 
   oracle:
     profiles: ["app"]
@@ -114,7 +120,8 @@ services:
       dockerfile: oracle/Dockerfile
     restart: unless-stopped
     depends_on:
-      - siakad-mock
+      siakad-mock:
+        condition: service_healthy
     environment:
       ORACLE_ADDR: ":8090"
       ORACLE_API_KEY: ${ORACLE_API_KEY:?copy infra/.env.example to infra/.env}
@@ -126,14 +133,18 @@ services:
       ORACLE_DATA_DIR: /data
       SIAKAD_URL: http://siakad-mock:8091
       SIAKAD_API_KEY: ${SIAKAD_API_KEY}
-    # The image is distroless/nonroot and a fresh named volume is root-owned, so the oracle could not
-    # write its key/store file. Run as root in this dev stack (production would chown /data in the image).
-    user: "0:0"
+    # /data is owned by nonroot inside the image (COPY --chown), so a fresh named volume is writable
+    # without running the oracle as root.
     volumes:
       - oracle_data:/data
     ports:
       - "127.0.0.1:8090:8090"
-    # No healthcheck: distroless image (no wget/curl). The backend waits with service_started.
+    healthcheck:
+      test: ["CMD", "/oracle", "-healthcheck"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+      start_period: 3s
 
   backend:
     profiles: ["app"]
@@ -147,7 +158,7 @@ services:
       keycloak:
         condition: service_healthy
       oracle:
-        condition: service_started
+        condition: service_healthy
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ijazah}?sslmode=disable
       # Issuer is what Keycloak puts in tokens (public URL). Inside the compose network localhost is not
@@ -181,8 +192,9 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
+      # Distroless image (no shell, no wget): the binary probes its own /healthz (database ping).
       <<: *wget-health
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "/usr/local/bin/backend", "-healthcheck"]
 
   frontend:
     profiles: ["app"]

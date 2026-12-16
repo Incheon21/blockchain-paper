@@ -5,7 +5,10 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"flag"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -23,7 +26,76 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/store"
 )
 
+// healthURL turns a listen address such as ":8080" into the local /healthz URL.
+func healthURL(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "http://127.0.0.1:8080/healthz"
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port) + "/healthz"
+}
+
+// healthcheck does one GET against /healthz (which pings the database). The
+// runtime image is distroless, so the container healthcheck runs
+// `/usr/local/bin/backend -healthcheck`.
+func healthcheck(url string) error {
+	c := &http.Client{Timeout: 4 * time.Second}
+	resp, err := c.Get(url)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("healthz returned %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func listenAddrFromEnv() string {
+	if v := os.Getenv("LISTEN_ADDR"); v != "" {
+		return v
+	}
+	if v := os.Getenv("PORT"); v != "" {
+		return ":" + v
+	}
+	return ":8080"
+}
+
+// checkEmptyDBForMock refuses a database that already holds data when the ledger
+// is the in-memory fake (empty after every restart). Without this a restart would
+// leave PostgreSQL listing diplomas that the ledger has never heard of.
+func checkEmptyDBForMock(ctx context.Context, st store.Store, issuers []string) error {
+	var diplomas int
+	for _, msp := range issuers {
+		recs, err := st.ListByIssuer(ctx, msp, 1, 0)
+		if err != nil {
+			return fmt.Errorf("check database: %w", err)
+		}
+		diplomas += len(recs)
+	}
+	_, audits, err := st.AuditHead(ctx)
+	if err != nil {
+		return fmt.Errorf("check database: %w", err)
+	}
+	if diplomas > 0 || audits > 0 {
+		return fmt.Errorf("refusing to start: FABRIC_MOCK=1 keeps the ledger in memory (empty after a restart) but the database already holds data from an earlier run (diplomas found: %v, audit entries: %d); reset both together, for the demo stack: make demo-reset && make demo", diplomas > 0, audits)
+	}
+	return nil
+}
+
 func main() {
+	hc := flag.Bool("healthcheck", false, "probe GET /healthz on LISTEN_ADDR and exit 0 (healthy) or 1")
+	flag.Parse()
+	if *hc {
+		if err := healthcheck(healthURL(listenAddrFromEnv())); err != nil {
+			fmt.Fprintln(os.Stderr, "unhealthy:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	slog.SetDefault(log)
 	if err := run(log); err != nil {
@@ -64,6 +136,11 @@ func run(log *slog.Logger) error {
 		st = store.NewMemory()
 	}
 	defer st.Close()
+	if cfg.FabricMock && cfg.MockRequireEmptyDB {
+		if err := checkEmptyDBForMock(ctx, st, cfg.KnownIssuers); err != nil {
+			return err
+		}
+	}
 
 	// Oracle.
 	var orc oracle.Client

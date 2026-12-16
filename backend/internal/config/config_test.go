@@ -66,3 +66,15 @@ func TestValidateRejectsUnsafe(t *testing.T) {
 		t.Fatal("bad duration accepted")
 	}
 }
+
+func TestMockRequireEmptyDB(t *testing.T) {
+	g, e := env(map[string]string{"OIDC_ISSUER": "http://x", "FABRIC_MOCK": "1", "ORACLE_API_KEY": "k", "MOCK_REQUIRE_EMPTY_DB": "1"})
+	c, err := Load(g, e)
+	if err != nil || !c.MockRequireEmptyDB || !c.FabricMock {
+		t.Fatalf("%v %+v", err, c)
+	}
+	g, e = env(map[string]string{"OIDC_ISSUER": "http://x", "FABRIC_MOCK": "1", "ORACLE_API_KEY": "k"})
+	if c, _ = Load(g, e); c.MockRequireEmptyDB {
+		t.Fatal("must default to off")
+	}
+}

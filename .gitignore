@@ -41,3 +41,7 @@ storage/
 
 # Generated e2e Keycloak realm variant (password grants enabled)
 infra/keycloak/realm-ijazah.e2e.json
+
+# Demo package: sample PDFs written by `make demo` (demo-seed); only the folder placeholder is tracked
+demo/samples/*
+!demo/samples/.gitkeep
