@@ -17,7 +17,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['mock/**/*.mjs', 'vite.config.ts', 'eslint.config.js'],
+    files: ['mock/**/*.mjs', 'scripts/**/*.mjs', 'vite.config.ts', 'eslint.config.js'],
     languageOptions: { globals: globals.node },
   },
 );

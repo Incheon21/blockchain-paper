@@ -12,6 +12,7 @@ export function fakeAuth(roles: Role[] | null, extra: Partial<AuthContextValue> 
     status: roles ? 'authenticated' : 'anonymous',
     user: roles ? { sub: 'u1', name: 'Test User', roles, nim: '13520001', msp: 'ITBMSP', accessToken: 't' } : null,
     mock: true,
+    devAuth: false,
     login: async () => {},
     logout: async () => {},
     getToken: () => 't',

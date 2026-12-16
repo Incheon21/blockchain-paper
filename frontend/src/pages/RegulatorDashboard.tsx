@@ -328,6 +328,42 @@ function Audit() {
           {explainError(error, t).message}
         </ErrorNote>
       )}
+      {!loading && !error && applied && data && data.history === undefined && <Empty>{t('reg.audit.noHistory')}</Empty>}
+      {data?.history && (
+        <div className="card" data-testid="ledger-history">
+          <h3>{t('reg.audit.history')}</h3>
+          <p className="note">{t('reg.audit.historyNote')}</p>
+          {data.history.length === 0 ? (
+            <Empty>{t('reg.audit.historyEmpty')}</Empty>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <caption className="sr-only">{t('reg.audit.history')}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">{t('reg.audit.tx')}</th>
+                    <th scope="col">{t('reg.audit.time')}</th>
+                    <th scope="col">{t('col.status')}</th>
+                    <th scope="col">{t('reg.audit.version')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.history.map((h, i) => (
+                    <tr key={`${h.txId ?? ''}-${i}`}>
+                      <td>{i + 1}</td>
+                      <td><code title={h.txId}>{shortHash(h.txId, 16)}</code></td>
+                      <td>{formatDateTime(h.timestamp, lang)}</td>
+                      <td>{h.status ?? '-'}{h.isDelete ? ` (${t('reg.audit.deleted')})` : ''}</td>
+                      <td>{h.version ?? '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
       {!loading && !error && data?.entries.length === 0 && <Empty>{t('reg.audit.empty')}</Empty>}
       {data && data.entries.length > 0 && (
         <div className="table-wrap">
@@ -368,7 +404,8 @@ function Audit() {
           <ul className="plain">
             {data.anchors.map((a, i) => (
               <li key={a.seq ?? i}>
-                #{a.seq ?? i + 1} <code title={a.hash}>{shortHash(a.hash, 8)}</code> {a.at ? formatDateTime(a.at, lang) : ''}
+                #{a.seq ?? i + 1} <code title={a.headHash ?? a.hash}>{shortHash(a.headHash ?? a.hash, 8)}</code>
+                {a.count !== undefined && ` (${t('reg.audit.anchorCount')}: ${a.count})`} {a.at ? formatDateTime(a.at, lang) : ''}
               </li>
             ))}
           </ul>

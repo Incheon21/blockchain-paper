@@ -3,6 +3,7 @@ export const id = {
   'app.name': 'Verifikasi Ijazah',
   'footer.note': 'Pemeriksaan ini hanya berlaku pada saat dilakukan. Berkas PDF Anda tidak pernah diunggah.',
   'dev.banner': 'MODE PENGEMBANGAN: data contoh dan login palsu. Jangan dipakai untuk data nyata.',
+  'dev.bannerNative': 'MODE DEMO NATIF: ledger simulasi di memori dan login tanpa kata sandi (DEV_AUTH). Tidak ada Keycloak. Jangan dipakai untuk data nyata.',
   'nav.skip': 'Lewati ke isi utama',
   'nav.main': 'Navigasi utama',
   'nav.language': 'Bahasa',
@@ -28,6 +29,8 @@ export const id = {
   'login.error': 'Tidak dapat masuk. Silakan coba lagi.',
   'login.retry': 'Coba masuk lagi',
   'login.mock': 'Login palsu untuk pengembangan: pilih peran yang ingin dicoba. Ini bukan Keycloak.',
+  'login.dev': 'Login demo tanpa kata sandi: pilih peran yang ingin dicoba. Token asli ditandatangani backend lokal (DEV_AUTH), tetapi ini BUKAN Keycloak dan tidak menguji login sungguhan.',
+  'login.devError': 'Tidak dapat meminta token ke backend. Pastikan make demo-native sudah berjalan (backend di port 8080).',
   'login.persona': 'Masuk sebagai',
   'login.submit': 'Masuk',
 
@@ -253,7 +256,7 @@ export const id = {
   'reg.audit.verifying': 'Memeriksa...',
   'reg.audit.chainOk': 'Rantai audit utuh dan cocok dengan jangkar di ledger.',
   'reg.audit.chainBad': 'Rantai audit TIDAK cocok. Entri pertama yang bermasalah:',
-  'reg.audit.filter': 'Saring menurut nomor referensi',
+  'reg.audit.filter': 'Saring menurut nomor referensi (juga menampilkan riwayat ledger)',
   'reg.audit.apply': 'Terapkan',
   'reg.audit.empty': 'Belum ada entri audit.',
   'reg.audit.kind': 'Jenis',
@@ -263,6 +266,14 @@ export const id = {
   'reg.audit.prev': 'Tautan sebelumnya',
   'reg.audit.hash': 'Sidik entri',
   'reg.audit.anchors': 'Jangkar di ledger',
+  'reg.audit.history': 'Riwayat transaksi di ledger',
+  'reg.audit.historyNote': 'Ini hasil GetDiplomaHistory untuk nomor referensi yang disaring. Pada mode demo, ledger adalah simulasi di memori: ID transaksi hanya simulasi dan tidak ada blok.',
+  'reg.audit.historyEmpty': 'Ledger tidak mencatat transaksi untuk nomor referensi ini.',
+  'reg.audit.noHistory': 'Riwayat ledger tidak tersedia untuk nomor referensi ini (belum dikenal oleh sistem). Hanya entri audit yang ditampilkan.',
+  'reg.audit.tx': 'ID transaksi',
+  'reg.audit.version': 'Versi',
+  'reg.audit.deleted': 'dihapus',
+  'reg.audit.anchorCount': 'jumlah entri',
 } as const;
 
 export type Key = keyof typeof id;

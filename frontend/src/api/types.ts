@@ -105,9 +105,30 @@ export interface AuditEntry {
   hash?: string;
 }
 
+/** One on-chain history element (chaincode GetDiplomaHistory). With the simulated ledger the txId is simulated. */
+export interface LedgerHistoryEntry {
+  txId?: string;
+  timestamp?: string;
+  status?: string;
+  version?: number;
+  isDelete?: boolean;
+}
+
+/** `headHash` and `count` are what the backend sends; `hash`, `txId` and `at` are older optional shapes. */
+export interface AuditAnchor {
+  seq?: number;
+  headHash?: string;
+  count?: number;
+  hash?: string;
+  txId?: string;
+  at?: string;
+}
+
 export interface AuditView {
   entries: AuditEntry[];
-  anchors?: { seq?: number; hash?: string; txId?: string; at?: string }[];
+  anchors?: AuditAnchor[];
+  /** Present when the request named a diploma: its transactions on the ledger, oldest first. */
+  history?: LedgerHistoryEntry[];
 }
 
 export interface ChainVerifyResult {
