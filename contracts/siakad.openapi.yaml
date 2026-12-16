@@ -1,0 +1,30 @@
+openapi: 3.0.3
+info:
+  title: SIAKAD graduation lookup (the REST contract an institution must expose, FR-11 / NFR-09)
+  version: "1.0"
+servers: [{url: "http://localhost:8091"}]
+security: [{apiKey: []}]
+paths:
+  /healthz:
+    get: {security: [], responses: {"200": {description: ok}}}
+  /students/{nim}/graduation:
+    get:
+      parameters: [{name: nim, in: path, required: true, schema: {type: string}}]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nim, name, program, status]
+                properties:
+                  nim: {type: string}
+                  name: {type: string}
+                  program: {type: string}
+                  status: {type: string, enum: [GRADUATED, ACTIVE_STUDENT, WITHDRAWN]}
+                  graduationDate: {type: string, format: date, nullable: true}
+                  certificateNumber: {type: string, nullable: true}
+        "404": {description: no such student}
+components:
+  securitySchemes:
+    apiKey: {type: apiKey, in: header, name: X-API-Key}

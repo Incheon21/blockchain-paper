@@ -1,0 +1,254 @@
+// Command server runs the diploma verification backend.
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/Incheon21/blockchain-paper/attestation"
+	"github.com/Incheon21/blockchain-paper/backend/internal/api"
+	"github.com/Incheon21/blockchain-paper/backend/internal/auth"
+	"github.com/Incheon21/blockchain-paper/backend/internal/config"
+	"github.com/Incheon21/blockchain-paper/backend/internal/fabric"
+	"github.com/Incheon21/blockchain-paper/backend/internal/model"
+	"github.com/Incheon21/blockchain-paper/backend/internal/oracle"
+	"github.com/Incheon21/blockchain-paper/backend/internal/service"
+	"github.com/Incheon21/blockchain-paper/backend/internal/store"
+)
+
+func main() {
+	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	slog.SetDefault(log)
+	if err := run(log); err != nil {
+		log.Error("fatal", "err", err)
+		os.Exit(1)
+	}
+}
+
+var issuerLabels = map[string]string{
+	"ITBMSP":   "Institut Teknologi Bandung (prototipe / prototype)",
+	"UnivBMSP": "Universitas B (prototipe / prototype)",
+}
+
+func run(log *slog.Logger) error {
+	cfg, err := config.Load(nil, nil)
+	if err != nil {
+		return err
+	}
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	// Storage.
+	var st store.Store
+	if cfg.DatabaseURL != "" {
+		pg, err := store.NewPostgres(ctx, cfg.DatabaseURL)
+		if err != nil {
+			return err
+		}
+		if err := waitFor(ctx, "database", pg.Ping); err != nil {
+			return err
+		}
+		st = pg
+	} else {
+		log.Warn("DATABASE_URL empty: using the in-memory store (data is lost on restart); development only")
+		st = store.NewMemory()
+	}
+	defer st.Close()
+
+	// Oracle.
+	var orc oracle.Client
+	var sim *oracle.Sim
+	if cfg.OracleMock {
+		sim = oracle.NewSim("sim-key-1")
+		seedSim(sim)
+		orc = sim
+		log.Warn("ORACLE_MOCK=1: using the in-process simulated oracle with synthetic students")
+	} else {
+		orc = oracle.NewHTTPClient(cfg.OracleURL, cfg.OracleAPIKey, cfg.OracleTimeout)
+	}
+
+	// Ledger.
+	var ledger fabric.Client
+	if cfg.FabricMock {
+		mock := fabric.NewMock()
+		ledger = mock
+		log.Warn("FABRIC_MOCK=1: using the in-memory fake ledger; nothing is written to Fabric")
+		go bootstrapMock(ctx, log, mock, orc, cfg.KnownIssuers)
+	} else {
+		ledger = fabric.NewGateway(fabric.GatewayConfig{
+			CryptoDir: cfg.FabricCryptoDir, Channel: cfg.FabricChannel, Chaincode: cfg.FabricChaincode,
+			Peers: cfg.FabricPeers, TLSNames: cfg.FabricTLSNames, Domains: cfg.FabricDomains, ReaderMSP: cfg.ReaderMSP,
+		})
+	}
+	defer ledger.Close()
+
+	salt := []byte(cfg.AuditSalt)
+	if len(salt) == 0 {
+		salt = make([]byte, 32)
+		_, _ = rand.Read(salt)
+		log.Warn("AUDIT_SALT not set: audit actor pseudonyms change on every restart")
+	}
+	label := func(msp string) string {
+		if l, ok := issuerLabels[msp]; ok {
+			return l
+		}
+		return msp
+	}
+	ver := &service.Verification{
+		Ledger: ledger, Oracle: orc, Store: st, Challenges: attestation.NewChallengeBook(cfg.ChallengeTTL),
+		Policy: attestation.DefaultPolicy, OracleTimeout: cfg.OracleTimeout, Salt: salt, Log: log,
+	}
+	iss := &service.Issuance{Ledger: ledger, Oracle: orc, Store: st, FrontendURL: cfg.FrontendURL, IssuerLabel: label, OracleTimeout: cfg.OracleTimeout, Log: log}
+	srv := &api.Server{
+		Cfg: cfg, Log: log, Tokens: auth.NewValidator(cfg.OIDCIssuer, cfg.OIDCAudience, cfg.OIDCJWKSURL), Store: st,
+		Verification: ver, Issuance: iss, Shares: &service.Shares{Store: st, Verifier: ver},
+		Erasure: &service.Erasure{Ledger: ledger, Oracle: orc, Store: st, OracleTimeout: cfg.OracleTimeout}, Admin: service.NewAdmin(ledger, orc, st, cfg.KnownIssuers),
+		TrustProxy: cfg.TrustProxy,
+	}
+
+	go reconcileLoop(ctx, log, iss, cfg)
+	go anchorLoop(ctx, log, &service.Anchoring{Ledger: ledger, Store: st}, cfg.AnchorInterval)
+
+	hs := &http.Server{
+		Addr: cfg.ListenAddr, Handler: srv.Handler(),
+		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
+		WriteTimeout: 4 * time.Minute, // issuance waits for the ledger commit
+		IdleTimeout:  60 * time.Second, MaxHeaderBytes: 32 << 10,
+	}
+	errc := make(chan error, 1)
+	go func() { errc <- hs.ListenAndServe() }()
+	log.Info("listening", "addr", cfg.ListenAddr, "fabricMock", cfg.FabricMock, "oracleMock", cfg.OracleMock, "memoryStore", cfg.DatabaseURL == "")
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	sctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := hs.Shutdown(sctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+func waitFor(ctx context.Context, what string, ping func(context.Context) error) error {
+	var err error
+	for i := 0; i < 30; i++ {
+		if err = ping(ctx); err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+	return errors.New(what + " not reachable: " + err.Error())
+}
+
+// reconcileLoop finishes or fails outbox rows left behind by a crash. The
+// first pass runs shortly after startup, before the normal stuck threshold.
+func reconcileLoop(ctx context.Context, log *slog.Logger, iss *service.Issuance, cfg *config.Config) {
+	pass := func(after time.Duration) {
+		rctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		f, x, p, err := iss.Reconcile(rctx, after)
+		if err != nil {
+			log.Error("reconcile", "err", err)
+		} else if f+x+p > 0 {
+			log.Info("reconcile", "finished", f, "failed", x, "pending", p)
+		}
+	}
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(5 * time.Second):
+	}
+	pass(5 * time.Second)
+	t := time.NewTicker(cfg.ReconcileInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			pass(cfg.StuckAfter)
+		}
+	}
+}
+
+func anchorLoop(ctx context.Context, log *slog.Logger, a *service.Anchoring, every time.Duration) {
+	if every <= 0 {
+		return
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			actx, cancel := context.WithTimeout(ctx, time.Minute)
+			done, err := a.Once(actx)
+			cancel()
+			switch {
+			case err != nil:
+				log.Warn("audit anchor failed", "err", err)
+			case done:
+				log.Info("audit log anchored")
+			}
+		}
+	}
+}
+
+// bootstrapMock prepares the fake ledger the way the Regulator would on a real
+// network: register issuers and the oracle's public key.
+func bootstrapMock(ctx context.Context, log *slog.Logger, m *fabric.Mock, orc oracle.Client, issuers []string) {
+	for _, msp := range issuers {
+		if _, err := m.RegisterIssuer(ctx, msp); err != nil {
+			log.Warn("mock bootstrap: register issuer", "msp", msp, "err", err)
+		}
+	}
+	for i := 0; i < 30; i++ {
+		keys, err := orc.Keys(ctx)
+		if err == nil && len(keys) > 0 {
+			for _, msp := range issuers {
+				for _, k := range keys {
+					if err := m.RegisterOracleKey(ctx, msp, k.KeyID, k.PublicKey); err != nil {
+						log.Warn("mock bootstrap: register key", "msp", msp, "err", err)
+					}
+				}
+			}
+			log.Info("mock bootstrap done", "issuers", issuers, "oracleKeys", len(keys))
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(3 * time.Second):
+		}
+	}
+	log.Warn("mock bootstrap: oracle keys unavailable; register them via POST /admin/oracle-keys")
+}
+
+func seedSim(s *oracle.Sim) {
+	for _, c := range []model.Claims{
+		{Name: "Mahasiswa Uji Satu", NIM: "13521001", Program: "Teknik Informatika", GraduationDate: "2025-07-15", CertificateNumber: "ITB/IJZ/2025/000001"},
+		{Name: "Mahasiswa Uji Dua", NIM: "13521002", Program: "Teknik Informatika", GraduationDate: "2025-07-15", CertificateNumber: "ITB/IJZ/2025/000002"},
+		{Name: "Mahasiswa Uji Tiga", NIM: "13521003", Program: "Sistem dan Teknologi Informasi", GraduationDate: "2025-07-15", CertificateNumber: "ITB/IJZ/2025/000003"},
+		{Name: "Alumni Uji Sepuluh", NIM: "13520010", Program: "Teknik Elektro", GraduationDate: "2021-10-02", CertificateNumber: "ITB/IJZ/2021/000010"},
+		{Name: "Mahasiswa Uji B-Satu", NIM: "18221001", Program: "Manajemen", GraduationDate: "2025-08-20", CertificateNumber: "UNIVB/IJZ/2025/000001"},
+	} {
+		s.AddStudent(c)
+	}
+}

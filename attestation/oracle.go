@@ -1,6 +1,8 @@
 package attestation
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"sync"
 	"time"
@@ -37,12 +39,13 @@ type SimulatedOracle struct {
 
 	mu        sync.Mutex
 	records   map[string]AcademicStatus
+	bindings  map[string]Binding
 	available bool
 }
 
 // NewSimulatedOracle returns an available oracle that signs with signer.
 func NewSimulatedOracle(signer *Signer, validity time.Duration) *SimulatedOracle {
-	return &SimulatedOracle{signer: signer, Validity: validity, records: make(map[string]AcademicStatus), available: true}
+	return &SimulatedOracle{signer: signer, Validity: validity, records: make(map[string]AcademicStatus), bindings: make(map[string]Binding), available: true}
 }
 
 // SetStatus records the academic status the oracle will report for a diploma.
@@ -50,6 +53,23 @@ func (o *SimulatedOracle) SetStatus(diplomaID string, status AcademicStatus) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.records[diplomaID] = status
+}
+
+// SetBinding sets the holderRef and claimsDigest the oracle will put in ISSUE
+// attestations for a diploma. Without it the oracle derives a deterministic
+// synthetic binding from the diploma ID, which is fine for tests that do not
+// care about holder identity.
+func (o *SimulatedOracle) SetBinding(diplomaID string, b Binding) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.bindings[diplomaID] = b
+}
+
+// SyntheticBinding is the binding SimulatedOracle uses when none was set.
+func SyntheticBinding(diplomaID string) Binding {
+	h := sha256.Sum256([]byte("simulated-holder|" + diplomaID))
+	c := sha256.Sum256([]byte("simulated-claims|" + diplomaID))
+	return Binding{HolderRef: hex.EncodeToString(h[:]), ClaimsDigest: hex.EncodeToString(c[:])}
 }
 
 // SetAvailable simulates an outage when false.
@@ -64,6 +84,7 @@ func (o *SimulatedOracle) Attest(req Request) ([]byte, error) {
 	o.mu.Lock()
 	up := o.available
 	status, ok := o.records[req.DiplomaID]
+	binding, hasBinding := o.bindings[req.DiplomaID]
 	o.mu.Unlock()
 	if !up {
 		return nil, ErrOracleUnavailable
@@ -75,5 +96,12 @@ func (o *SimulatedOracle) Attest(req Request) ([]byte, error) {
 	if o.Now != nil {
 		now = o.Now()
 	}
-	return o.signer.Sign(req, status, now, now.Add(o.Validity))
+	var b Binding
+	if req.Purpose == PurposeIssue {
+		b = SyntheticBinding(req.DiplomaID)
+		if hasBinding {
+			b = binding
+		}
+	}
+	return o.signer.Sign(req, status, now, now.Add(o.Validity), b)
 }

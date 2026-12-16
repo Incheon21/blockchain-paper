@@ -1,0 +1,207 @@
+# Application stack: PostgreSQL, Keycloak, and (profile "app") oracle, siakad-mock, backend, frontend.
+# DEV ONLY. All secrets come from infra/.env (copy infra/.env.example); none are stored here.
+#
+#   core only (postgres + migrations + keycloak):  docker compose -f infra/docker-compose.app.yml --env-file infra/.env up -d
+#   everything:                                    ... --profile app up -d --build
+#   dev seed data (optional):                      ... --profile seed run --rm db-seed
+# The Fabric network (network/) is a separate compose project; see infra/README.md.
+name: ijazah-app
+
+x-healthcheck-wget: &wget-health
+  interval: 10s
+  timeout: 3s
+  retries: 12
+  start_period: 10s
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?copy infra/.env.example to infra/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy infra/.env.example to infra/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-ijazah}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?copy infra/.env.example to infra/.env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init-keycloak-db.sh:/docker-entrypoint-initdb.d/10-keycloak-db.sh:ro
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # One-shot: applies backend/migrations (golang-migrate) and exits. Re-run any time: it is idempotent.
+  migrate:
+    image: ${MIGRATE_IMAGE:-migrate/migrate:v4.18.1}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ../backend/migrations:/migrations:ro
+    command:
+      - "-path=/migrations"
+      - "-database=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ijazah}?sslmode=disable"
+      - "up"
+
+  # Optional dev data (synthetic graduates). Not part of the numbered migrations.
+  db-seed:
+    image: ${POSTGRES_IMAGE:-postgres:16}
+    profiles: ["seed"]
+    restart: "no"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ../backend/migrations/seed:/seed:ro
+    entrypoint: ["psql", "-v", "ON_ERROR_STOP=1", "-h", "postgres", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB:-ijazah}", "-f", "/seed/dev_seed.sql"]
+
+  keycloak:
+    image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.4}
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm"]   # DEV mode: http, relaxed hostname checks. Never use start-dev in production.
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:?copy infra/.env.example to infra/.env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?copy infra/.env.example to infra/.env}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      # Keycloak listens on 8180 inside the container too, so the issuer
+      # http://localhost:8180/realms/ijazah is identical for browsers (host port) and
+      # for containers (via the `keycloak` service name, see the backend service).
+      KC_HTTP_PORT: "8180"
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ${KEYCLOAK_REALM_FILE:-./keycloak/realm-ijazah.json}:/opt/keycloak/data/import/realm-ijazah.json:ro
+    ports:
+      - "127.0.0.1:8180:8180"
+    healthcheck:
+      # The keycloak image has no curl; probe the management port (9000) with bash /dev/tcp.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  # ---- application services: only with `--profile app` (their Dockerfiles live in their own dirs) ----
+  siakad-mock:
+    profiles: ["app"]
+    build:
+      context: ../siakad-mock   # its Dockerfile expects the module directory as context
+    restart: unless-stopped
+    environment:
+      SIAKAD_API_KEY: ${SIAKAD_API_KEY:?copy infra/.env.example to infra/.env}
+      SIAKAD_ADDR: ":8091"
+    ports:
+      - "127.0.0.1:8091:8091"
+    # No healthcheck: the image is distroless (no shell, wget or curl). GET /healthz works from the host.
+
+  oracle:
+    profiles: ["app"]
+    build:
+      context: ..          # repo root: the oracle imports ../attestation via a go.mod replace
+      dockerfile: oracle/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - siakad-mock
+    environment:
+      ORACLE_ADDR: ":8090"
+      ORACLE_API_KEY: ${ORACLE_API_KEY:?copy infra/.env.example to infra/.env}
+      ORACLE_HOLDER_KEY: ${ORACLE_HOLDER_KEY:?copy infra/.env.example to infra/.env}
+      ORACLE_CLAIMS_KEY: ${ORACLE_CLAIMS_KEY:?copy infra/.env.example to infra/.env}
+      ORACLE_KEY_ID: ${ORACLE_KEY_ID:-oracle-key-1}
+      ORACLE_ED25519_SEED: ${ORACLE_ED25519_SEED:-}
+      ORACLE_ISSUERS: ITBMSP,UnivBMSP
+      ORACLE_DATA_DIR: /data
+      SIAKAD_URL: http://siakad-mock:8091
+      SIAKAD_API_KEY: ${SIAKAD_API_KEY}
+    # The image is distroless/nonroot and a fresh named volume is root-owned, so the oracle could not
+    # write its key/store file. Run as root in this dev stack (production would chown /data in the image).
+    user: "0:0"
+    volumes:
+      - oracle_data:/data
+    ports:
+      - "127.0.0.1:8090:8090"
+    # No healthcheck: distroless image (no wget/curl). The backend waits with service_started.
+
+  backend:
+    profiles: ["app"]
+    build:
+      context: ..          # repo root: the backend imports ../attestation via a go.mod replace
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+      oracle:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ijazah}?sslmode=disable
+      # Issuer is what Keycloak puts in tokens (public URL). Inside the compose network localhost is not
+      # Keycloak, so the signing keys are fetched through the `keycloak` service name instead.
+      OIDC_ISSUER: http://localhost:8180/realms/ijazah
+      OIDC_AUDIENCE: backend
+      OIDC_JWKS_URL: http://keycloak:8180/realms/ijazah/protocol/openid-connect/certs
+      ORACLE_URL: http://oracle:8090
+      ORACLE_API_KEY: ${ORACLE_API_KEY}
+      FABRIC_MOCK: ${FABRIC_MOCK:-1}
+      FABRIC_CHANNEL: ${FABRIC_CHANNEL:-diplomas}
+      FABRIC_CHAINCODE: ${FABRIC_CHAINCODE:-diploma-registry}
+      FABRIC_CRYPTO_DIR: /fabric/organizations
+      FABRIC_PEER_ENDPOINT_ITBMSP: ${FABRIC_PEER_ENDPOINT_ITBMSP:-peer0.itb.local:7051}
+      FABRIC_PEER_ENDPOINT_REGULATORMSP: ${FABRIC_PEER_ENDPOINT_REGULATORMSP:-peer0.regulator.local:8051}
+      FABRIC_PEER_ENDPOINT_UNIVBMSP: ${FABRIC_PEER_ENDPOINT_UNIVBMSP:-peer0.univb.local:9051}
+      LISTEN_ADDR: ":8080"
+      FRONTEND_URL: http://localhost:5173
+      CORS_ORIGINS: http://localhost:5173
+      AUDIT_SALT: ${AUDIT_SALT:?copy infra/.env.example to infra/.env}
+      FABRIC_READER_MSP: ITBMSP
+    # Fabric runs in its own compose project on the host. The peers' hostnames resolve to the host
+    # (Docker Desktop and Colima both support host-gateway), where the peer ports are published.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "peer0.itb.local:host-gateway"
+      - "peer0.regulator.local:host-gateway"
+      - "peer0.univb.local:host-gateway"
+    volumes:
+      - ${FABRIC_CRYPTO_HOST_DIR:-../network/organizations}:/fabric/organizations:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      <<: *wget-health
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz"]
+
+  frontend:
+    profiles: ["app"]
+    build:
+      context: ../frontend
+      args:
+        VITE_OIDC_AUTHORITY: http://localhost:8180/realms/ijazah
+        VITE_OIDC_CLIENT_ID: frontend
+        VITE_API_URL: http://localhost:8080/api/v1
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5173:80"      # static server in the image listens on 80; host port 5173 matches the Keycloak redirect URI
+    healthcheck:
+      <<: *wget-health
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:80/healthz"]
+
+volumes:
+  postgres_data:
+  oracle_data:

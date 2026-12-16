@@ -10,6 +10,8 @@ type RegistryResult struct {
 	IssuerRegistered bool   `json:"issuerRegistered"`
 	IssuerEnabled    bool   `json:"issuerEnabled"`
 	ReplacedBy       string `json:"replacedBy,omitempty"`
+	// Version is the record's version (1, 2, ...); zero when not found.
+	Version int `json:"version,omitempty"`
 }
 
 // Report presents the registry and academic findings side by side. There is no
@@ -45,7 +47,7 @@ type Report struct {
 // sure registry was fetched for the same issuer and diploma ID as req.
 func Combine(req Request, registry RegistryResult, evidence Result) Report {
 	if evidence.Status == Valid && (evidence.Payload == nil ||
-		evidence.Payload.IssuerMSP != req.IssuerMSP || evidence.Payload.DiplomaID != req.DiplomaID ||
+		evidence.Payload.Purpose != req.Purpose || evidence.Payload.IssuerMSP != req.IssuerMSP || evidence.Payload.DiplomaID != req.DiplomaID ||
 		evidence.Payload.DocumentDigest != req.DocumentDigest || evidence.Payload.Challenge != req.Challenge) {
 		evidence = Result{Status: BindingMismatch}
 	}

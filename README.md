@@ -1,49 +1,85 @@
 # Blockchain diploma certification
 
-Research and prototype implementation of a university diploma registry using Hyperledger Fabric. The proposed consortium consists of a university and an independent education authority.
-
-The registry will record diploma hashes and lifecycle status. PDFs and student information stay off-chain. Verification checks whether a presented file matches an issuer's registry record; it does not independently prove graduation or the presenter's identity.
+Research and prototype implementation of a university diploma registry on Hyperledger Fabric. A consortium of issuing universities and an independent regulator share one ledger of diploma hashes and lifecycle status. The registry answers two questions at verification time: does the presented file match what the issuer recorded, and does the issuer's academic system still say the holder graduated. Student data and PDFs stay off-chain.
 
 ## Current status
 
-Two Go modules are implemented and unit-tested; nothing is deployed.
+Prototype. Every component is implemented and unit-tested in isolation; the full stack has not been run end to end.
 
-- `chaincode/`: issuer registry and governance, issuance, revocation, replacement (one transaction), reads, and a registry verification result that reports file match, record status and issuer state as separate facts.
-- `attestation/`: signed academic-status attestations (Ed25519), a verifier with a freshness policy, a simulated oracle, and a report that keeps registry and academic findings separate.
+| Component | Directory | State |
+|---|---|---|
+| Interface specs (frozen) | `contracts/` | Chaincode API, attestation v2, oracle, SIAKAD and backend OpenAPI, identities and ports |
+| Chaincode (Go) | `chaincode/` | Issuer and oracle-key registries, on-chain attestation verification, issue/revoke/replace, private-data holder uniqueness, events, history, audit anchors, erasure. Unit-tested on an in-memory stub |
+| Attestation module (Go) | `attestation/` | Signed academic-status attestations v2 (Ed25519ctx), verifier with freshness policy, simulated oracle |
+| Oracle (Go) | `oracle/` | Compares printed claims with SIAKAD, then signs ISSUE and VERIFY attestations |
+| Mock SIAKAD (Go) | `siakad-mock/` | REST graduation lookup over synthetic data |
+| Backend (Go) | `backend/` | REST API, Keycloak JWT, Fabric Gateway client, issuance outbox, verdicts, share tokens, audit hash chain, erasure |
+| Frontend (React + TypeScript) | `frontend/` | Public verification, institution, student and regulator dashboards. Runs against a mock API |
+| Fabric network | `network/` | Three orgs (ITB, Regulator, UnivB), three Raft orderers, CouchDB, Fabric CA, chaincode-as-a-service |
+| Identity and data | `infra/`, `backend/migrations/` | Keycloak realm, PostgreSQL schema, app compose |
 
-Not implemented: a Fabric network, the TypeScript backend, the verification UI, any real institutional integration, endorsement and concurrency tests, and the baseline and performance experiments. The unit tests use an in-memory stub, so they do not show that Fabric enforces endorsement policies, validates commits, or resolves concurrent transactions. The attestation protocol follows the paper draft's specification and has no formal security analysis.
+Not yet verified or not built:
 
-Read [the smart contract plan](SMART_CONTRACT_PLAN.md) for the proposed architecture, authorization rules, transaction interface, and evaluation criteria.
+- The network came up once (CAs, enrollment, channel, orderer and peer join). Chaincode deployment, `scripts/smoke.sh` and the failure drill have never run.
+- The unit tests use an in-memory stub. They do not show that Fabric enforces endorsement policies, validates commits, disseminates private data or resolves concurrent transactions.
+- The backend's Fabric Gateway client is compiled but has never talked to a peer. No Docker image has been built.
+- No end-to-end scenarios, no Caliper benchmark, no baseline comparison.
+- The attestation protocol follows the paper draft and has no formal security analysis. The oracle talks to a mock SIAKAD only.
+
+## How it works
+
+1. **Issue.** The registrar enters the graduate's data. The backend builds the final PDF with a QR code and hashes it. The oracle compares the printed claims with SIAKAD and signs an `ISSUE` attestation. The chaincode verifies that attestation (key from the ledger, binding to caller, document and diploma ID, freshness against the transaction timestamp, single-use challenge) and rejects a second active diploma for the same holder before recording the hash.
+2. **Verify.** The verifier's browser hashes the PDF and sends only the digest. The backend queries the ledger, obtains a fresh `VERIFY` attestation, and returns one verdict: `VALID`, `INVALID`, `REVOKED`, `SUPERSEDED`, `NOT_FOUND` or `INCONCLUSIVE`, with each check shown separately. An unreachable or stale oracle gives `INCONCLUSIVE`, never `INVALID`.
+3. **Revoke and correct.** Revocation and replacement are new transactions; the old record is kept and marked.
+4. **Privacy.** The ledger holds hashes, opaque IDs and status. Holder pseudonyms live only in per-issuer private data collections. Erasure purges them, deletes the oracle's stored binding and removes the off-chain rows. The diploma record on the ledger stays by design.
+
+Read [the smart contract plan](SMART_CONTRACT_PLAN.md) for the architecture, authorization rules and evaluation criteria, and [contracts/](contracts/) for the exact interfaces.
 
 ## Repository layout
 
 ```text
-chaincode/                 Go module: registry contract and domain models
-attestation/               Go module: signed academic attestations (stdlib only)
-backend/                   Gateway API implementation notes
-network/                   Fabric development network setup notes
-scripts/                   Local development checks
-SMART_CONTRACT_PLAN.md     Contract design and implementation milestones
+contracts/                 Frozen interface specs between components
+chaincode/                 Go module: registry contract, models, CCaaS packaging
+attestation/               Go module: signed academic attestations v2
+oracle/                    Go module: attestation service backed by SIAKAD
+siakad-mock/               Go module: mock institution academic system
+backend/                   Go module: REST API and Fabric Gateway client; migrations/ holds the SQL schema
+frontend/                  React + TypeScript (Vite) web app
+network/                   Fabric network (Docker Compose), scripts, attestation signing helper
+infra/                     Keycloak realm and app compose (PostgreSQL, Keycloak, services)
+scripts/                   Local checks and the network smoke test
+SMART_CONTRACT_PLAN.md     Design, authorization rules and evaluation plan
 ```
 
 ## Local setup
 
-Install Go matching `chaincode/go.mod`, Node.js for the planned TypeScript backend, Docker with Compose for the future Fabric network, and Git.
+Install Go matching `chaincode/go.mod`, Node.js 20.19 or newer for the frontend, and Git. Docker with Compose is needed only for the Fabric network and the app compose.
 
 ```sh
 make doctor
 make check
 ```
 
-`doctor` checks tool availability and Docker daemon access. `check` checks Go formatting, runs the unit tests, and runs `go vet` in both Go modules. Its first run may download Go dependencies. Neither command starts a Fabric network.
+`doctor` checks tool availability and Docker daemon access. `check` checks formatting, runs the unit tests and runs `go vet` in every Go module. It starts no containers and its first run may download Go dependencies.
 
 ## Development
 
 ```sh
-make fmt       # Format Go source
-make check     # Check both Go modules
+make fmt                       # Format Go source
+make check                     # Check every Go module
+
+cd frontend && npm install && npm run dev:mock    # UI against a mock API, no backend needed
 ```
 
-Next: deploy and exercise the contract on a local Fabric network, test endorsement and concurrency there, and build the backend that connects the contract and the attestation module. See [chaincode](chaincode/README.md) for the contract and invocation examples, and [backend](backend/README.md) and [network](network/README.md) for setup tasks.
+Targets that need Docker and a capable machine (the full network runs about twenty containers):
 
-Use synthetic student data during development. Keep private keys, enrollment credentials, wallets, real diploma files, and student records out of Git. Local storage and common generated credential paths are ignored, but review staged files before committing.
+```sh
+make network-up                # CAs, orderers, peers, channel
+make cc-deploy                 # package and commit the chaincode
+make smoke                     # register, issue, verify, revoke, failure drill
+make app-up                    # PostgreSQL, Keycloak and the app services
+```
+
+See each directory's README for details: [chaincode](chaincode/README.md), [attestation](attestation/README.md), [oracle](oracle/README.md), [siakad-mock](siakad-mock/README.md), [backend](backend/README.md), [frontend](frontend/README.md), [network](network/README.md), [infra](infra/README.md).
+
+Use synthetic student data during development. Keep private keys, enrollment credentials, wallets, real diploma files and student records out of Git. Local storage and common generated credential paths are ignored, but review staged files before committing.

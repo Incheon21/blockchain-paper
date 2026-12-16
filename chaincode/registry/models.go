@@ -1,8 +1,9 @@
 // Package registry implements the diploma registry's ledger records and contract.
 package registry
 
-// SchemaVersion identifies the initial diploma record format.
-const SchemaVersion = 1
+// SchemaVersion identifies the diploma record format. Version 2 adds the
+// record version and the attestation digest.
+const SchemaVersion = 2
 
 // DiplomaStatus represents the current lifecycle state of an issued diploma.
 type DiplomaStatus string
@@ -36,18 +37,24 @@ type Issuer struct {
 // details or document storage locations. Replacement IDs refer to records
 // belonging to the same issuer.
 type Diploma struct {
-	SchemaVersion int           `json:"schemaVersion"`
-	DiplomaID     string        `json:"diplomaId"`
-	IssuerMSP     string        `json:"issuerMSP"`
-	DocumentHash  string        `json:"documentHash"`
-	Status        DiplomaStatus `json:"status"`
-	IssuedAt      string        `json:"issuedAt"`
-	UpdatedAt     string        `json:"updatedAt"`
-	IssuedTxID    string        `json:"issuedTxId"`
-	LastTxID      string        `json:"lastTxId"`
-	Replaces      string        `json:"replaces,omitempty" metadata:",optional"`
-	ReplacedBy    string        `json:"replacedBy,omitempty" metadata:",optional"`
-	ReasonCode    ReasonCode    `json:"reasonCode,omitempty" metadata:",optional"`
+	SchemaVersion int    `json:"schemaVersion"`
+	DiplomaID     string `json:"diplomaId"`
+	IssuerMSP     string `json:"issuerMSP"`
+	DocumentHash  string `json:"documentHash"`
+	// Version is 1 for a new diploma and old.Version+1 for a replacement.
+	Version int `json:"version"`
+	// AttestationDigest is the hex SHA-256 of the exact attestation payload
+	// bytes verified at issuance. It lets an auditor match a record to the
+	// oracle's evidence without putting any of that evidence on the ledger.
+	AttestationDigest string        `json:"attestationDigest"`
+	Status            DiplomaStatus `json:"status"`
+	IssuedAt          string        `json:"issuedAt"`
+	UpdatedAt         string        `json:"updatedAt"`
+	IssuedTxID        string        `json:"issuedTxId"`
+	LastTxID          string        `json:"lastTxId"`
+	Replaces          string        `json:"replaces,omitempty" metadata:",optional"`
+	ReplacedBy        string        `json:"replacedBy,omitempty" metadata:",optional"`
+	ReasonCode        ReasonCode    `json:"reasonCode,omitempty" metadata:",optional"`
 }
 
 // RegistryVerification reports what the ledger knows about a presented file.
@@ -69,4 +76,38 @@ type RegistryVerification struct {
 	IssuerEnabled    bool `json:"issuerEnabled"`
 	// ReplacedBy names the successor record when Status is SUPERSEDED.
 	ReplacedBy string `json:"replacedBy,omitempty" metadata:",optional"`
+	// Version is the record's version, zero when Found is false.
+	Version int `json:"version,omitempty" metadata:",optional"`
+}
+
+// OracleKey is a public key the issuer's academic oracle signs attestations
+// with. Keys live on the ledger so every endorser verifies against the same
+// set. A key with RevokedAt set never verifies, including for attestations it
+// signed before revocation.
+type OracleKey struct {
+	IssuerMSP    string `json:"issuerMSP"`
+	KeyID        string `json:"keyId"`
+	PublicKey    string `json:"publicKey"` // base64 of the 32-byte Ed25519 key
+	RegisteredAt string `json:"registeredAt"`
+	RevokedAt    string `json:"revokedAt,omitempty" metadata:",optional"`
+}
+
+// HistoryEntry is one committed modification of a diploma record. It carries no
+// personal data because none is on the ledger.
+type HistoryEntry struct {
+	TxID      string `json:"txId"`
+	Timestamp string `json:"timestamp"`
+	Status    string `json:"status,omitempty" metadata:",optional"`
+	Version   int    `json:"version,omitempty" metadata:",optional"`
+	IsDelete  bool   `json:"isDelete"`
+}
+
+// AuditAnchor is an append-only commitment to the off-chain audit log: the
+// head of its hash chain and the number of entries it covers.
+type AuditAnchor struct {
+	Seq        int    `json:"seq"`
+	HeadHash   string `json:"headHash"`
+	Count      int    `json:"count"`
+	AnchoredAt string `json:"anchoredAt"`
+	TxID       string `json:"txId"`
 }

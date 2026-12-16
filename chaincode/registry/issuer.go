@@ -2,12 +2,12 @@ package registry
 
 import (
 	"encoding/json"
-	"fmt"
+	"errors"
 
 	"github.com/hyperledger/fabric-contract-api-go/v2/contractapi"
 )
 
-// RegisterIssuer adds an issuer organization. Only AuthorityMSP identities with
+// RegisterIssuer adds an issuer organization. Only RegulatorMSP identities with
 // role=governanceAdmin may call it. Registration is create-only; a new issuer
 // starts enabled, and later changes go through SetIssuerEnabled.
 func (s *SmartContract) RegisterIssuer(ctx contractapi.TransactionContextInterface, mspID string) (*Issuer, error) {
@@ -20,10 +20,10 @@ func (s *SmartContract) RegisterIssuer(ctx contractapi.TransactionContextInterfa
 	}
 	existing, err := ctx.GetStub().GetState(key)
 	if err != nil {
-		return nil, fmt.Errorf("read issuer: %w", err)
+		return nil, internal("read issuer: %w", err)
 	}
 	if existing != nil {
-		return nil, fmt.Errorf("issuer already registered")
+		return nil, coded(CodeExists, "issuer already registered")
 	}
 	now, _, err := txMetadata(ctx)
 	if err != nil {
@@ -31,6 +31,9 @@ func (s *SmartContract) RegisterIssuer(ctx contractapi.TransactionContextInterfa
 	}
 	issuer := &Issuer{MSPID: mspID, Enabled: true, RegisteredAt: now, UpdatedAt: now}
 	if err := putIssuer(ctx, key, issuer); err != nil {
+		return nil, err
+	}
+	if err := emit(ctx, "IssuerChanged", issuerChangedEvent{MSPID: mspID, Enabled: true}); err != nil {
 		return nil, err
 	}
 	return issuer, nil
@@ -56,6 +59,9 @@ func (s *SmartContract) SetIssuerEnabled(ctx contractapi.TransactionContextInter
 	if err := putIssuer(ctx, key, issuer); err != nil {
 		return nil, err
 	}
+	if err := emit(ctx, "IssuerChanged", issuerChangedEvent{MSPID: mspID, Enabled: enabled}); err != nil {
+		return nil, err
+	}
 	return issuer, nil
 }
 
@@ -70,8 +76,8 @@ func requireGovernance(ctx contractapi.TransactionContextInterface) error {
 	if err != nil {
 		return err
 	}
-	if mspID != AuthorityMSP {
-		return fmt.Errorf("issuer governance requires %s membership", AuthorityMSP)
+	if mspID != RegulatorMSP {
+		return coded(CodeUnauthorized, "governance requires %s membership", RegulatorMSP)
 	}
 	return nil
 }
@@ -87,21 +93,24 @@ func requireEnabledIssuer(ctx contractapi.TransactionContextInterface, role stri
 	}
 	_, issuer, err := getIssuer(ctx, mspID)
 	if err != nil {
-		return "", fmt.Errorf("caller organization is not a registered issuer: %w", err)
+		if errors.Is(err, errIssuerNotFound) {
+			return "", coded(CodeIssuerUnknown, "caller organization %s is not a registered issuer", mspID)
+		}
+		return "", err
 	}
 	if !issuer.Enabled {
-		return "", fmt.Errorf("issuer %s is disabled", mspID)
+		return "", coded(CodeIssuerDisabled, "issuer %s is disabled", mspID)
 	}
 	return mspID, nil
 }
 
 func issuerKey(ctx contractapi.TransactionContextInterface, mspID string) (string, error) {
 	if !idPattern.MatchString(mspID) {
-		return "", fmt.Errorf("mspId must contain 1–128 ASCII letters, digits, underscores, or hyphens")
+		return "", coded(CodeBadArgument, "mspId must contain 1-128 ASCII letters, digits, underscores, or hyphens")
 	}
 	key, err := ctx.GetStub().CreateCompositeKey("issuer", []string{mspID})
 	if err != nil {
-		return "", fmt.Errorf("create issuer key: %w", err)
+		return "", internal("create issuer key: %w", err)
 	}
 	return key, nil
 }
@@ -113,14 +122,14 @@ func getIssuer(ctx contractapi.TransactionContextInterface, mspID string) (strin
 	}
 	data, err := ctx.GetStub().GetState(key)
 	if err != nil {
-		return "", nil, fmt.Errorf("read issuer: %w", err)
+		return "", nil, internal("read issuer: %w", err)
 	}
 	if data == nil {
 		return "", nil, errIssuerNotFound
 	}
 	var issuer Issuer
 	if err := json.Unmarshal(data, &issuer); err != nil {
-		return "", nil, fmt.Errorf("decode issuer: %w", err)
+		return "", nil, internal("decode issuer: %w", err)
 	}
 	return key, &issuer, nil
 }
@@ -128,10 +137,32 @@ func getIssuer(ctx contractapi.TransactionContextInterface, mspID string) (strin
 func putIssuer(ctx contractapi.TransactionContextInterface, key string, issuer *Issuer) error {
 	data, err := json.Marshal(issuer)
 	if err != nil {
-		return fmt.Errorf("encode issuer: %w", err)
+		return internal("encode issuer: %w", err)
 	}
 	if err := ctx.GetStub().PutState(key, data); err != nil {
-		return fmt.Errorf("write issuer: %w", err)
+		return internal("write issuer: %w", err)
 	}
 	return nil
+}
+
+// listIssuerIDs returns the registered issuer MSP IDs in key order.
+func listIssuerIDs(ctx contractapi.TransactionContextInterface) ([]string, error) {
+	iter, err := ctx.GetStub().GetStateByPartialCompositeKey("issuer", nil)
+	if err != nil {
+		return nil, internal("list issuers: %w", err)
+	}
+	defer iter.Close()
+	var ids []string
+	for iter.HasNext() {
+		kv, err := iter.Next()
+		if err != nil {
+			return nil, internal("list issuers: %w", err)
+		}
+		var issuer Issuer
+		if err := json.Unmarshal(kv.Value, &issuer); err != nil {
+			return nil, internal("decode issuer: %w", err)
+		}
+		ids = append(ids, issuer.MSPID)
+	}
+	return ids, nil
 }

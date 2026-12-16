@@ -19,12 +19,12 @@ import (
 )
 
 // Version is the payload format version.
-const Version = 1
+const Version = 2
 
 // signatureContext domain-separates these signatures from any other use of the
 // same key (RFC 8032, Ed25519ctx). The signed message is still the exact
 // payload bytes.
-const signatureContext = "diploma-attestation-v1"
+const signatureContext = "diploma-attestation-v2"
 
 var signOptions = &ed25519.Options{Context: signatureContext}
 
@@ -49,13 +49,45 @@ var (
 	digestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
+// Purpose says what an attestation may be used for. An attestation signed for
+// one purpose is rejected for the other, so evidence gathered while verifying a
+// document cannot be replayed to issue one.
+type Purpose string
+
+const (
+	// PurposeIssue attestations authorize creating or replacing a registry
+	// record. They carry the holder pseudonym and the claims digest.
+	PurposeIssue Purpose = "ISSUE"
+	// PurposeVerify attestations answer a public verification request. They
+	// carry no holder-related field.
+	PurposeVerify Purpose = "VERIFY"
+)
+
+func (p Purpose) valid() bool { return p == PurposeIssue || p == PurposeVerify }
+
+// Binding is the oracle-computed, pseudonymous data an ISSUE attestation
+// carries. Both fields are lowercase hex SHA-256-sized HMAC outputs. The
+// registrar can neither compute nor choose them: the HMAC keys stay with the
+// oracle. For VERIFY attestations the binding must be empty.
+type Binding struct {
+	// HolderRef is hex(HMAC-SHA256(oracleHolderKey, NIM)).
+	HolderRef string
+	// ClaimsDigest is hex(HMAC-SHA256(oracleClaimsKey, canonicalClaims)).
+	ClaimsDigest string
+}
+
 // Payload is the signed content. Every field a verifier relies on is inside it.
+// It holds no name, NIM, program or graduation date; HolderRef and ClaimsDigest
+// are keyed pseudonyms that cannot be reversed without the oracle's keys.
 type Payload struct {
 	Version        int            `json:"version"`
-	IssuerMSP      string         `json:"issuerMsp"`
+	Purpose        Purpose        `json:"purpose"`
+	IssuerMSP      string         `json:"issuerMSP"`
 	DiplomaID      string         `json:"diplomaId"`
 	DocumentDigest string         `json:"documentDigest"`
 	AcademicStatus AcademicStatus `json:"academicStatus"`
+	HolderRef      string         `json:"holderRef"`
+	ClaimsDigest   string         `json:"claimsDigest"`
 	Challenge      string         `json:"challenge"`
 	ObservedAt     string         `json:"observedAt"`
 	ExpiresAt      string         `json:"expiresAt"`
@@ -73,6 +105,7 @@ type Envelope struct {
 // Request identifies what a verifier asks the oracle about. Challenge must be
 // fresh for each request.
 type Request struct {
+	Purpose        Purpose
 	IssuerMSP      string
 	DiplomaID      string
 	DocumentDigest string
@@ -82,6 +115,8 @@ type Request struct {
 // Validate checks request syntax.
 func (r Request) Validate() error {
 	switch {
+	case !r.Purpose.valid():
+		return errors.New("purpose must be ISSUE or VERIFY")
 	case !idPattern.MatchString(r.IssuerMSP):
 		return errors.New("invalid issuer MSP")
 	case !idPattern.MatchString(r.DiplomaID):
@@ -128,14 +163,36 @@ func (s *Signer) PublicKey() ed25519.PublicKey {
 	return s.key.Public().(ed25519.PublicKey)
 }
 
+// validate checks that the binding fits the purpose: required and well formed
+// for ISSUE, empty for VERIFY.
+func (b Binding) validate(p Purpose) error {
+	if p == PurposeVerify {
+		if b.HolderRef != "" || b.ClaimsDigest != "" {
+			return errors.New("VERIFY attestations must not carry holderRef or claimsDigest")
+		}
+		return nil
+	}
+	if !digestPattern.MatchString(b.HolderRef) {
+		return errors.New("ISSUE attestation requires holderRef as 64 lowercase hex characters")
+	}
+	if !digestPattern.MatchString(b.ClaimsDigest) {
+		return errors.New("ISSUE attestation requires claimsDigest as 64 lowercase hex characters")
+	}
+	return nil
+}
+
 // Sign signs an attestation answering req. The signer fills in version, issuer
-// and key ID itself, so a payload cannot claim another issuer's identity.
-func (s *Signer) Sign(req Request, status AcademicStatus, observedAt, expiresAt time.Time) ([]byte, error) {
+// and key ID itself, so a payload cannot claim another issuer's identity. b
+// must be set for ISSUE and empty for VERIFY.
+func (s *Signer) Sign(req Request, status AcademicStatus, observedAt, expiresAt time.Time, b Binding) ([]byte, error) {
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
 	if req.IssuerMSP != s.IssuerMSP {
 		return nil, errors.New("request is for another issuer")
+	}
+	if err := b.validate(req.Purpose); err != nil {
+		return nil, err
 	}
 	if !status.signable() {
 		return nil, fmt.Errorf("cannot sign academic status %q", status)
@@ -144,8 +201,9 @@ func (s *Signer) Sign(req Request, status AcademicStatus, observedAt, expiresAt 
 		return nil, errors.New("expiry must be after observation time")
 	}
 	payload, err := json.Marshal(Payload{
-		Version: Version, IssuerMSP: s.IssuerMSP, DiplomaID: req.DiplomaID,
-		DocumentDigest: req.DocumentDigest, AcademicStatus: status, Challenge: req.Challenge,
+		Version: Version, Purpose: req.Purpose, IssuerMSP: s.IssuerMSP, DiplomaID: req.DiplomaID,
+		DocumentDigest: req.DocumentDigest, AcademicStatus: status,
+		HolderRef: b.HolderRef, ClaimsDigest: b.ClaimsDigest, Challenge: req.Challenge,
 		ObservedAt: observedAt.UTC().Format(time.RFC3339), ExpiresAt: expiresAt.UTC().Format(time.RFC3339),
 		KeyID: s.KeyID,
 	})

@@ -1,0 +1,75 @@
+{
+  "_comment": "Synthetic data only. Not real people. 'note' fields are documentation for demos and are never returned by the API.",
+  "students": [
+    {
+      "institution": "ITBMSP",
+      "nim": "13520001",
+      "name": "Budi Santoso",
+      "program": "Teknik Informatika",
+      "status": "GRADUATED",
+      "graduationDate": "2024-07-20",
+      "certificateNumber": "ITB/2024/IJZ/000101",
+      "note": "Happy path: graduated student."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520002",
+      "name": "Siti Rahmawati",
+      "program": "Teknik Elektro",
+      "status": "GRADUATED",
+      "graduationDate": "2024-07-20",
+      "certificateNumber": "ITB/2024/IJZ/000102",
+      "note": "Second graduate; also used for the 'duplicate holder' demo."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13521003",
+      "name": "Andi Wijaya",
+      "program": "Teknik Informatika",
+      "status": "ACTIVE_STUDENT",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Not yet graduated. Flip with PUT /admin/students/13521003/status to demo a late graduation."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13519004",
+      "name": "Dewi Lestari",
+      "program": "Teknik Kimia",
+      "status": "WITHDRAWN",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Withdrew before graduating."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13518005",
+      "name": "Rizky Pratama",
+      "program": "Teknik Sipil",
+      "status": "GRADUATED",
+      "graduationDate": "2023-03-18",
+      "certificateNumber": "ITB/2023/IJZ/000055",
+      "note": "Altered-name scenario ('Unnes-style'): the printed diploma says 'Rizki Pratama' (and a higher-honours program) but SIAKAD records 'Rizky Pratama'. Issuing with the printed name must yield NOT_GRADUATED / CLAIMS_MISMATCH."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22010001",
+      "name": "Maya Anggraini",
+      "program": "Ilmu Komputer",
+      "status": "GRADUATED",
+      "graduationDate": "2024-08-10",
+      "certificateNumber": "UNIVB/2024/0001",
+      "note": "UnivB graduate."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22010002",
+      "name": "Fajar Nugroho",
+      "program": "Manajemen",
+      "status": "ACTIVE_STUDENT",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "UnivB active student."
+    }
+  ]
+}

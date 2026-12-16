@@ -1,0 +1,360 @@
+{
+  "realm": "ijazah",
+  "displayName": "Ijazah verification (DEV)",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "registrationEmailAsUsername": false,
+  "loginWithEmailAllowed": false,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "rememberMe": false,
+  "verifyEmail": false,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "accessTokenLifespan": 300,
+  "accessTokenLifespanForImplicitFlow": 300,
+  "accessCodeLifespan": 60,
+  "accessCodeLifespanUserAction": 300,
+  "accessCodeLifespanLogin": 1800,
+  "actionTokenGeneratedByUserLifespan": 900,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 28800,
+  "offlineSessionIdleTimeout": 2592000,
+  "clientSessionIdleTimeout": 0,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "maxFailureWaitSeconds": 900,
+  "minimumQuickLoginWaitSeconds": 60,
+  "waitIncrementSeconds": 60,
+  "quickLoginCheckMilliSeconds": 1000,
+  "maxDeltaTimeSeconds": 43200,
+  "failureFactor": 5,
+  "passwordPolicy": "length(12) and notUsername",
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "browserSecurityHeaders": {
+    "contentSecurityPolicyReportOnly": "",
+    "xContentTypeOptions": "nosniff",
+    "referrerPolicy": "no-referrer",
+    "xRobotsTag": "none",
+    "xFrameOptions": "SAMEORIGIN",
+    "contentSecurityPolicy": "frame-src 'self'; frame-ancestors 'self'; object-src 'none';",
+    "strictTransportSecurity": "max-age=31536000; includeSubDomains"
+  },
+  "roles": {
+    "realm": [
+      {
+        "name": "regulator-admin",
+        "description": "Regulator governance admin (registers issuers and oracle keys, reads audit, erasure)"
+      },
+      {
+        "name": "institution-registrar",
+        "description": "Institution registrar (issues diplomas)"
+      },
+      {
+        "name": "institution-admin",
+        "description": "Institution admin (revoke, replace, erasure)"
+      },
+      {
+        "name": "student",
+        "description": "Diploma holder (views own diplomas, creates share links)"
+      }
+    ]
+  },
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\": [{\"name\": \"username\", \"displayName\": \"${username}\", \"validations\": {\"length\": {\"min\": 3, \"max\": 255}, \"username-prohibited-characters\": {}, \"up-username-not-idn-homograph\": {}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"email\", \"displayName\": \"${email}\", \"validations\": {\"email\": {}, \"length\": {\"max\": 255}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"firstName\", \"displayName\": \"${firstName}\", \"validations\": {\"length\": {\"max\": 255}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"lastName\", \"displayName\": \"${lastName}\", \"validations\": {\"length\": {\"max\": 255}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"msp\", \"displayName\": \"Fabric MSP ID\", \"validations\": {\"pattern\": {\"pattern\": \"^[A-Za-z0-9]+MSP$\", \"error-message\": \"must look like ITBMSP\"}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}, \"multivalued\": false}, {\"name\": \"nim\", \"displayName\": \"NIM\", \"validations\": {\"pattern\": {\"pattern\": \"^[0-9A-Za-z._-]{3,32}$\", \"error-message\": \"invalid NIM\"}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}, \"multivalued\": false}]}"
+          ]
+        }
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "frontend",
+      "name": "Ijazah web frontend (public, PKCE)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "bearerOnly": false,
+      "fullScopeAllowed": true,
+      "rootUrl": "http://localhost:5173",
+      "baseUrl": "/",
+      "redirectUris": [
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*",
+        "access.token.lifespan": "300"
+      },
+      "protocolMappers": [
+        {
+          "name": "msp",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "msp",
+            "claim.name": "msp",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true",
+            "multivalued": "false",
+            "aggregate.attrs": "false"
+          }
+        },
+        {
+          "name": "nim",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "nim",
+            "claim.name": "nim",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true",
+            "multivalued": "false",
+            "aggregate.attrs": "false"
+          }
+        },
+        {
+          "name": "backend-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "backend",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "backend",
+      "name": "Ijazah backend API (bearer-only resource server)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false
+    }
+  ],
+  "users": [
+    {
+      "id": "0b5a0001-0000-4000-8000-000000000001",
+      "username": "regulator1",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "regulator1@ijazah.example.invalid",
+      "firstName": "Regulator",
+      "lastName": "Admin Uji",
+      "attributes": {
+        "msp": [
+          "RegulatorMSP"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DevOnly-regulator1-2026",
+          "temporary": false,
+          "userLabel": "DEV ONLY synthetic password"
+        }
+      ],
+      "realmRoles": [
+        "regulator-admin"
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ]
+    },
+    {
+      "id": "0b5a0001-0000-4000-8000-000000000002",
+      "username": "itb-registrar1",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "itb-registrar1@ijazah.example.invalid",
+      "firstName": "ITB",
+      "lastName": "Registrar Uji",
+      "attributes": {
+        "msp": [
+          "ITBMSP"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DevOnly-itb-registrar1-2026",
+          "temporary": false,
+          "userLabel": "DEV ONLY synthetic password"
+        }
+      ],
+      "realmRoles": [
+        "institution-registrar"
+      ],
+      "requiredActions": []
+    },
+    {
+      "id": "0b5a0001-0000-4000-8000-000000000003",
+      "username": "itb-admin1",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "itb-admin1@ijazah.example.invalid",
+      "firstName": "ITB",
+      "lastName": "Admin Uji",
+      "attributes": {
+        "msp": [
+          "ITBMSP"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DevOnly-itb-admin1-2026",
+          "temporary": false,
+          "userLabel": "DEV ONLY synthetic password"
+        }
+      ],
+      "realmRoles": [
+        "institution-admin"
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ]
+    },
+    {
+      "id": "0b5a0001-0000-4000-8000-000000000004",
+      "username": "univb-registrar1",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "univb-registrar1@ijazah.example.invalid",
+      "firstName": "UnivB",
+      "lastName": "Registrar Uji",
+      "attributes": {
+        "msp": [
+          "UnivBMSP"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DevOnly-univb-registrar1-2026",
+          "temporary": false,
+          "userLabel": "DEV ONLY synthetic password"
+        }
+      ],
+      "realmRoles": [
+        "institution-registrar"
+      ],
+      "requiredActions": []
+    },
+    {
+      "id": "0b5a0001-0000-4000-8000-000000000005",
+      "username": "univb-admin1",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "univb-admin1@ijazah.example.invalid",
+      "firstName": "UnivB",
+      "lastName": "Admin Uji",
+      "attributes": {
+        "msp": [
+          "UnivBMSP"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DevOnly-univb-admin1-2026",
+          "temporary": false,
+          "userLabel": "DEV ONLY synthetic password"
+        }
+      ],
+      "realmRoles": [
+        "institution-admin"
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ]
+    },
+    {
+      "id": "0b5a0001-0000-4000-8000-000000000011",
+      "username": "student-2001",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "student-2001@ijazah.example.invalid",
+      "firstName": "Mahasiswa",
+      "lastName": "Uji Satu",
+      "attributes": {
+        "nim": [
+          "13521001"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DevOnly-student-2001-2026",
+          "temporary": false,
+          "userLabel": "DEV ONLY synthetic password"
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ],
+      "requiredActions": []
+    },
+    {
+      "id": "0b5a0001-0000-4000-8000-000000000012",
+      "username": "student-2002",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "student-2002@ijazah.example.invalid",
+      "firstName": "Mahasiswa",
+      "lastName": "Uji Dua",
+      "attributes": {
+        "nim": [
+          "13521002"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DevOnly-student-2002-2026",
+          "temporary": false,
+          "userLabel": "DEV ONLY synthetic password"
+        }
+      ],
+      "realmRoles": [
+        "student"
+      ],
+      "requiredActions": []
+    }
+  ]
+}

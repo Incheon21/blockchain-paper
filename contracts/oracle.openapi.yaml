@@ -1,0 +1,69 @@
+openapi: 3.0.3
+info: {title: Diploma oracle, version: "1.0"}
+servers: [{url: "http://localhost:8090"}]
+security: [{bearer: []}]
+paths:
+  /healthz:
+    get:
+      security: []
+      responses: {"200": {description: ok}}
+  /keys:
+    get:
+      summary: Public keys the oracle signs with (registered on-chain by the Regulator out of band)
+      security: []
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {type: object, required: [keyId, publicKey], properties: {keyId: {type: string}, publicKey: {type: string, description: base64 Ed25519}}}
+  /attest:
+    post:
+      summary: Ask the oracle for a signed attestation. Oracle stores diplomaId -> NIM mapping after a successful ISSUE so that later VERIFY works.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [purpose, issuerMSP, diplomaId, documentDigest, challenge]
+              properties:
+                purpose: {type: string, enum: [ISSUE, VERIFY]}
+                issuerMSP: {type: string}
+                diplomaId: {type: string}
+                documentDigest: {type: string}
+                challenge: {type: string}
+                claims:
+                  description: Required for ISSUE, absent for VERIFY
+                  type: object
+                  required: [name, nim, program, graduationDate, certificateNumber]
+                  properties: {name: {type: string}, nim: {type: string}, program: {type: string}, graduationDate: {type: string, format: date}, certificateNumber: {type: string}}
+      responses:
+        "200":
+          description: Signed envelope (see contracts/attestation-v2.md). Unknown student / mismatch still returns 200 with a signed NO_RECORD or NOT_GRADUATED status; only transport or SIAKAD failures are errors.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [envelope, academicStatus]
+                properties:
+                  envelope: {type: object, description: "{keyId,payload,signature} base64 fields"}
+                  academicStatus: {type: string, enum: [GRADUATED, NOT_GRADUATED, NO_RECORD]}
+                  reason: {type: string, enum: [OK, CLAIMS_MISMATCH, UNKNOWN_STUDENT, NOT_YET_GRADUATED], description: "Unsigned hint for the registrar UI, never trusted"}
+        "401": {description: bad API key}
+        "503": {description: SIAKAD unreachable (backend maps this to INCONCLUSIVE)}
+  /holders/{issuerMSP}/{diplomaId}:
+    delete:
+      summary: Erase the oracle's stored diplomaId -> NIM binding (right to erasure). Idempotent.
+      parameters:
+        - {name: issuerMSP, in: path, required: true, schema: {type: string, pattern: "^[A-Za-z0-9_-]{1,128}$"}}
+        - {name: diplomaId, in: path, required: true, schema: {type: string, pattern: "^[A-Za-z0-9_-]{1,128}$"}}
+      responses:
+        "204": {description: erased, also returned when nothing was bound}
+        "400": {description: invalid identifier}
+        "401": {description: bad API key}
+        "500": {description: store failure}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}

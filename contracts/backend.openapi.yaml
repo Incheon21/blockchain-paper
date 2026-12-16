@@ -1,0 +1,99 @@
+openapi: 3.0.3
+info: {title: Diploma backend, version: "1.0"}
+servers: [{url: "http://localhost:8080/api/v1"}]
+# Auth: Keycloak JWT (Bearer). Roles in realm_access.roles: regulator-admin, institution-registrar, institution-admin, student.
+# "public" endpoints need no token but are rate limited. No endpoint enumerates diplomas without role scope.
+paths:
+  /verify:
+    post:
+      summary: public. Verify a diploma by its final-PDF digest (computed in the browser)
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [issuerMSP, diplomaId, documentDigest], properties: {issuerMSP: {type: string}, diplomaId: {type: string}, documentDigest: {type: string}}}}}
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VerifyResult"}
+  /share/{token}:
+    get:
+      summary: public, token-gated. Verification result plus the stored PDF reference for a holder-created share link until it expires or is revoked
+      parameters: [{name: token, in: path, required: true, schema: {type: string}}]
+      responses: {"200": {content: {application/json: {schema: {$ref: "#/components/schemas/ShareView"}}}}, "404": {description: unknown, expired, or revoked}}
+  /share/{token}/pdf:
+    get: {summary: "public, token-gated. The PDF bytes", parameters: [{name: token, in: path, required: true, schema: {type: string}}], responses: {"200": {content: {application/pdf: {}}}, "404": {description: unknown, expired or revoked}}}
+
+  /diplomas:
+    get: {summary: "institution-*. List own issuer's diplomas (off-chain view, includes status)", responses: {"200": {description: list}}}
+    post:
+      summary: "institution-registrar. Issue: validates input, builds PDF+QR, hashes, gets ISSUE attestation, submits IssueDiploma, waits for valid commit"
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/IssueRequest"}}}
+      responses:
+        "201": {description: committed, content: {application/json: {schema: {$ref: "#/components/schemas/DiplomaView"}}}}
+        "422": {description: rejected by oracle or chaincode, body has `code` from chaincode error codes plus `reason` from oracle}
+        "502": {description: ledger or oracle unavailable; issuance row stays recoverable in the outbox}
+  /diplomas/{id}/revoke:
+    post: {summary: "institution-admin", requestBody: {content: {application/json: {schema: {type: object, required: [reasonCode], properties: {reasonCode: {type: string, enum: [ADMIN_ERROR, FRAUD_CONFIRMED, DOCUMENT_REISSUED]}}}}}}, parameters: [{name: id, in: path, required: true, schema: {type: string}}], responses: {"200": {description: revoked}}}
+  /diplomas/{id}/replace:
+    post: {summary: "institution-admin. New PDF + corrected claims, new ISSUE attestation, ReplaceDiploma", requestBody: {content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/IssueRequest"}, {type: object, required: [reasonCode], properties: {reasonCode: {type: string}}}]}}}}, parameters: [{name: id, in: path, required: true, schema: {type: string}}], responses: {"200": {description: replaced}}}
+
+  /me/diplomas:
+    get: {summary: "student. Own diplomas (matched by nim claim)", responses: {"200": {description: list of DiplomaView}}}
+  /me/diplomas/{id}/share:
+    post: {summary: "student. Create a time-limited share token", requestBody: {content: {application/json: {schema: {type: object, required: [expiresInHours], properties: {expiresInHours: {type: integer, minimum: 1, maximum: 720}}}}}}, parameters: [{name: id, in: path, required: true, schema: {type: string}}], responses: {"201": {content: {application/json: {schema: {type: object, properties: {token: {type: string}, expiresAt: {type: string}}}}}}}}
+  /me/shares/{token}:
+    delete: {summary: "student. Revoke a share token", parameters: [{name: token, in: path, required: true, schema: {type: string}}], responses: {"204": {description: revoked}}}
+
+  /admin/issuers:
+    get: {summary: "regulator-admin", responses: {"200": {description: list}}}
+    post: {summary: "regulator-admin. RegisterIssuer", requestBody: {content: {application/json: {schema: {type: object, required: [mspId], properties: {mspId: {type: string}}}}}}, responses: {"201": {description: registered}}}
+  /admin/issuers/{msp}:
+    patch: {summary: "regulator-admin. SetIssuerEnabled", parameters: [{name: msp, in: path, required: true, schema: {type: string}}], requestBody: {content: {application/json: {schema: {type: object, required: [enabled], properties: {enabled: {type: boolean}}}}}}, responses: {"200": {description: updated}}}
+  /admin/oracle-keys:
+    get: {summary: regulator-admin, responses: {"200": {description: list}}}
+    post: {summary: "regulator-admin. RegisterOracleKey (backend fetches /keys from oracle when publicKey omitted)", requestBody: {content: {application/json: {schema: {type: object, required: [issuerMSP, keyId], properties: {issuerMSP: {type: string}, keyId: {type: string}, publicKey: {type: string}}}}}}, responses: {"201": {description: registered}}}
+  /admin/oracle-keys/{issuerMSP}/{keyId}:
+    delete: {summary: "regulator-admin. RevokeOracleKey", parameters: [{name: issuerMSP, in: path, required: true, schema: {type: string}}, {name: keyId, in: path, required: true, schema: {type: string}}], responses: {"204": {description: revoked}}}
+  /admin/audit:
+    get: {summary: "regulator-admin. Audit trail without personal data: on-chain history + verification log entries (pseudonymous actor, diplomaId, verdict, time, hash-chain link) + anchors", parameters: [{name: diplomaId, in: query, schema: {type: string}}], responses: {"200": {description: audit}}}
+  /admin/audit/verify-chain:
+    post: {summary: "regulator-admin. Recompute the hash chain and compare with on-chain anchors", responses: {"200": {description: "{ok:boolean, firstBadSeq?:int}"}}}
+  /admin/erasure/{diplomaId}:
+    post: {summary: "regulator-admin or institution-admin. Right to erasure: delete off-chain personal data rows for the holder, PurgeHolder on chain, keep diploma record", parameters: [{name: diplomaId, in: path, required: true, schema: {type: string}}], responses: {"200": {description: erased}}}
+
+components:
+  schemas:
+    IssueRequest:
+      type: object
+      required: [claims]
+      properties:
+        claims: {type: object, required: [name, nim, program, graduationDate, certificateNumber], properties: {name: {type: string}, nim: {type: string}, program: {type: string}, graduationDate: {type: string, format: date}, certificateNumber: {type: string}}}
+        backfill: {type: boolean, description: "D12: older graduate, otherwise identical flow"}
+    VerifyResult:
+      type: object
+      required: [verdict, checks, verifiedAt]
+      properties:
+        verdict: {type: string, enum: [VALID, INVALID, REVOKED, SUPERSEDED, NOT_FOUND, INCONCLUSIVE], description: "D5 mapping. NOT_FOUND if !found. REVOKED if status REVOKED. SUPERSEDED if status SUPERSEDED (replacedBy set). INVALID if hash mismatch or academic NOT_GRADUATED/NO_RECORD. INCONCLUSIVE if oracle unavailable/stale/bad evidence. VALID only if found, hash match, ACTIVE, academic GRADUATED-equivalent (oracle says holder still graduated)."}
+        checks:
+          type: object
+          properties:
+            found: {type: boolean}
+            documentMatch: {type: boolean}
+            registryStatus: {type: string, nullable: true}
+            issuerRegistered: {type: boolean}
+            issuerEnabled: {type: boolean}
+            academicEvidence: {type: string, description: attestation outcome e.g. VALID, UNAVAILABLE, EXPIRED}
+            academicStatus: {type: string, description: GRADUATED, NOT_GRADUATED, NO_RECORD or INCONCLUSIVE}
+            replacedBy: {type: string, nullable: true}
+            version: {type: integer, nullable: true}
+        message: {type: string, description: plain-language Indonesian and English text for non-technical verifiers}
+        verifiedAt: {type: string}
+        network: {type: string, description: channel and peer queried}
+    ShareView:
+      type: object
+      properties: {result: {$ref: "#/components/schemas/VerifyResult"}, expiresAt: {type: string}, pdfUrl: {type: string}}
+    DiplomaView:
+      type: object
+      properties: {diplomaId: {type: string}, issuerMSP: {type: string}, version: {type: integer}, status: {type: string}, documentHash: {type: string}, issuedAt: {type: string}, holderName: {type: string, description: "off-chain, only for authorized callers"}, certificateNumber: {type: string}}

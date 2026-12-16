@@ -55,7 +55,7 @@ func (f *fixture) request(t *testing.T, id, dig string) Request {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Request{IssuerMSP: issuer, DiplomaID: id, DocumentDigest: dig, Challenge: ch}
+	return Request{Purpose: PurposeVerify, IssuerMSP: issuer, DiplomaID: id, DocumentDigest: dig, Challenge: ch}
 }
 
 func mustAttest(t *testing.T, o Oracle, req Request) []byte {
@@ -76,6 +76,9 @@ func TestValidAttestation(t *testing.T) {
 		t.Fatalf("unexpected result: %+v", res)
 	}
 	p := res.Payload
+	if p.Purpose != PurposeVerify || res.HolderRef != "" || res.ClaimsDigest != "" || len(res.PayloadDigest) != 64 {
+		t.Fatalf("verify attestation carries issue data: %+v", res)
+	}
 	if p.IssuerMSP != issuer || p.DiplomaID != "d1" || p.DocumentDigest != digest("a") ||
 		p.Challenge != req.Challenge || p.KeyID != keyID || p.Version != Version {
 		t.Fatalf("payload bindings wrong: %+v", p)
@@ -126,7 +129,7 @@ func TestRevokedAndSupersededAreCarriedThrough(t *testing.T) {
 }
 
 func TestCombineNotFound(t *testing.T) {
-	r := Combine(Request{IssuerMSP: issuer, DiplomaID: "d1", DocumentDigest: digest("a")}, RegistryResult{}, Result{Status: Unavailable})
+	r := Combine(Request{Purpose: PurposeVerify, IssuerMSP: issuer, DiplomaID: "d1", DocumentDigest: digest("a")}, RegistryResult{}, Result{Status: Unavailable})
 	if r.Found || r.RegistryStatus != "NOT_FOUND" || r.AcademicStatus != Inconclusive || r.EvidenceStatus != Unavailable {
 		t.Fatalf("got %+v", r)
 	}
@@ -225,12 +228,12 @@ func TestKeyTrustedForOtherIssuerCannotAttestForThisOne(t *testing.T) {
 	if got := f.verifier.Verify(mustAttest(t, other, otherReq), req).Status; got != UnknownKey {
 		t.Errorf("attestation by other issuer: got %s", got)
 	}
-	if _, err := otherSigner.Sign(req, Graduated, f.now, f.now.Add(time.Minute)); err == nil {
+	if _, err := otherSigner.Sign(req, Graduated, f.now, f.now.Add(time.Minute), Binding{}); err == nil {
 		t.Error("signer signed for another issuer")
 	}
 	// 2. B's key signs a payload that claims issuer A. The verifier only trusts
 	// B's key for B, so a request about A cannot select it...
-	forged, _ := json.Marshal(Payload{Version: Version, IssuerMSP: issuer, DiplomaID: "d1",
+	forged, _ := json.Marshal(Payload{Version: Version, Purpose: PurposeVerify, IssuerMSP: issuer, DiplomaID: "d1",
 		DocumentDigest: digest("a"), AcademicStatus: Graduated, Challenge: req.Challenge,
 		ObservedAt: f.now.Format(time.RFC3339), ExpiresAt: f.now.Add(time.Minute).Format(time.RFC3339), KeyID: "other-key"})
 	sig, err := otherSigner.key.Sign(nil, forged, signOptions)
@@ -276,7 +279,7 @@ func TestOracleUnavailable(t *testing.T) {
 // the payload said.
 func TestOnlyValidEvidenceYieldsAcademicStatus(t *testing.T) {
 	for _, status := range []EvidenceStatus{Unavailable, Malformed, UnknownKey, BadSignature,
-		BindingMismatch, ChallengeMismatch, Expired, Stale, NotYetValid} {
+		BindingMismatch, PurposeMismatch, ChallengeMismatch, Expired, Stale, NotYetValid} {
 		got := Combine(Request{}, RegistryResult{Found: true}, Result{Status: status, AcademicStatus: Graduated})
 		if got.AcademicStatus != Inconclusive {
 			t.Errorf("%s leaked academic status %s", status, got.AcademicStatus)
@@ -293,7 +296,7 @@ func TestSigningKeyRejection(t *testing.T) {
 	// 1. A key the verifier never trusted.
 	_, rogue, _ := ed25519.GenerateKey(rand.Reader)
 	rogueSigner, _ := NewSigner(issuer, "rogue-key", rogue)
-	raw, err := rogueSigner.Sign(req, Graduated, f.now, f.now.Add(time.Minute))
+	raw, err := rogueSigner.Sign(req, Graduated, f.now, f.now.Add(time.Minute), Binding{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +305,7 @@ func TestSigningKeyRejection(t *testing.T) {
 	}
 	// 2. A rogue key claiming a trusted key ID.
 	impostor, _ := NewSigner(issuer, keyID, rogue)
-	raw, _ = impostor.Sign(req, Graduated, f.now, f.now.Add(time.Minute))
+	raw, _ = impostor.Sign(req, Graduated, f.now, f.now.Add(time.Minute), Binding{})
 	if got := f.verifier.Verify(raw, req).Status; got != BadSignature {
 		t.Errorf("impostor key ID: got %s", got)
 	}
@@ -398,6 +401,9 @@ func TestSignatureContextSeparation(t *testing.T) {
 	if err := json.Unmarshal(mustAttest(t, f.oracle, req), &env); err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(signatureContext, "v2") {
+		t.Fatal("context string is not v2")
+	}
 	if ed25519.Verify(f.signer.PublicKey(), env.Payload, env.Signature) {
 		t.Fatal("plain Ed25519 accepted an Ed25519ctx signature")
 	}
@@ -438,15 +444,15 @@ func TestEnvelopeKeyIDMustMatchSignedKeyID(t *testing.T) {
 func TestSignerRejectsBadInputs(t *testing.T) {
 	f := newFixture(t)
 	req := f.request(t, "d1", digest("a"))
-	if _, err := f.signer.Sign(req, Inconclusive, t0, t0.Add(time.Minute)); err == nil {
+	if _, err := f.signer.Sign(req, Inconclusive, t0, t0.Add(time.Minute), Binding{}); err == nil {
 		t.Error("signed INCONCLUSIVE")
 	}
-	if _, err := f.signer.Sign(req, Graduated, t0, t0); err == nil {
+	if _, err := f.signer.Sign(req, Graduated, t0, t0, Binding{}); err == nil {
 		t.Error("signed empty validity window")
 	}
 	bad := req
 	bad.Challenge = "short"
-	if _, err := f.signer.Sign(bad, Graduated, t0, t0.Add(time.Minute)); err == nil {
+	if _, err := f.signer.Sign(bad, Graduated, t0, t0.Add(time.Minute), Binding{}); err == nil {
 		t.Error("signed an invalid challenge")
 	}
 	if _, err := NewSigner(issuer, keyID, ed25519.PrivateKey("short")); err == nil {
@@ -551,7 +557,7 @@ func TestCombineRejectsEvidenceForAnotherRequest(t *testing.T) {
 
 // The report distinguishes an unregistered issuer from a disabled one.
 func TestReportKeepsIssuerRegistration(t *testing.T) {
-	req := Request{IssuerMSP: issuer, DiplomaID: "d1", DocumentDigest: digest("a")}
+	req := Request{Purpose: PurposeVerify, IssuerMSP: issuer, DiplomaID: "d1", DocumentDigest: digest("a")}
 	unregistered := Combine(req, RegistryResult{}, Result{Status: Unavailable})
 	disabled := Combine(req, RegistryResult{IssuerRegistered: true}, Result{Status: Unavailable})
 	if unregistered.IssuerRegistered || !disabled.IssuerRegistered || disabled.IssuerEnabled {
