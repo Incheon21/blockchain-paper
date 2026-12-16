@@ -272,7 +272,7 @@ func TestDemoStudentsNeedsKeyAndFlipsRoundTrip(t *testing.T) {
 		return out
 	}
 	l := list()
-	if len(l) != 9 || l["13520001"]["institution"] != "ITBMSP" || l["13520001"]["name"] != "Budi Santoso" {
+	if len(l) < 9 || l["13520001"]["institution"] != "ITBMSP" || l["13520001"]["name"] != "Budi Santoso" {
 		t.Fatalf("unexpected list: %v", l)
 	}
 	budi := l["13520001"]

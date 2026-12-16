@@ -90,6 +90,686 @@
       "graduationDate": "2026-08-15",
       "certificateNumber": "ITB/2026/IJZ/000151",
       "note": "Second graduate not yet issued: use for revoke/replace tries."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520010",
+      "name": "Reza Santoso",
+      "program": "Teknik Mesin",
+      "status": "GRADUATED",
+      "graduationDate": "2025-02-22",
+      "certificateNumber": "ITB/2025/IJZ/000200",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520011",
+      "name": "Galih Utomo",
+      "program": "Teknik Elektro",
+      "status": "GRADUATED",
+      "graduationDate": "2025-10-13",
+      "certificateNumber": "ITB/2025/IJZ/000201",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520012",
+      "name": "Ahmad Wijaya",
+      "program": "Teknik Informatika",
+      "status": "GRADUATED",
+      "graduationDate": "2025-10-16",
+      "certificateNumber": "ITB/2025/IJZ/000202",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520013",
+      "name": "Dian Wijaya",
+      "program": "Teknik Geodesi",
+      "status": "GRADUATED",
+      "graduationDate": "2025-07-12",
+      "certificateNumber": "ITB/2025/IJZ/000203",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520014",
+      "name": "Nanda Pratama",
+      "program": "Matematika",
+      "status": "GRADUATED",
+      "graduationDate": "2025-07-11",
+      "certificateNumber": "ITB/2025/IJZ/000204",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520015",
+      "name": "Aisyah Utomo",
+      "program": "Teknik Kimia",
+      "status": "GRADUATED",
+      "graduationDate": "2025-10-28",
+      "certificateNumber": "ITB/2025/IJZ/000205",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520016",
+      "name": "Dani Santoso",
+      "program": "Fisika",
+      "status": "GRADUATED",
+      "graduationDate": "2025-07-11",
+      "certificateNumber": "ITB/2025/IJZ/000206",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520017",
+      "name": "Hendra Lestari",
+      "program": "Matematika",
+      "status": "GRADUATED",
+      "graduationDate": "2025-02-19",
+      "certificateNumber": "ITB/2025/IJZ/000207",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520018",
+      "name": "Eka Purnama",
+      "program": "Matematika",
+      "status": "GRADUATED",
+      "graduationDate": "2025-02-28",
+      "certificateNumber": "ITB/2025/IJZ/000208",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520019",
+      "name": "Okta Utomo",
+      "program": "Arsitektur",
+      "status": "GRADUATED",
+      "graduationDate": "2025-02-13",
+      "certificateNumber": "ITB/2025/IJZ/000209",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520020",
+      "name": "Anggun Purnama",
+      "program": "Arsitektur",
+      "status": "GRADUATED",
+      "graduationDate": "2025-02-21",
+      "certificateNumber": "ITB/2025/IJZ/000210",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520021",
+      "name": "Aisyah Halim",
+      "program": "Desain Produk",
+      "status": "GRADUATED",
+      "graduationDate": "2025-02-28",
+      "certificateNumber": "ITB/2025/IJZ/000211",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520022",
+      "name": "Indah Gunawan",
+      "program": "Teknik Kimia",
+      "status": "GRADUATED",
+      "graduationDate": "2025-07-27",
+      "certificateNumber": "ITB/2025/IJZ/000212",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520023",
+      "name": "Jessica Permata",
+      "program": "Teknik Mesin",
+      "status": "GRADUATED",
+      "graduationDate": "2025-07-28",
+      "certificateNumber": "ITB/2025/IJZ/000213",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520024",
+      "name": "Tegar Gunawan",
+      "program": "Teknik Industri",
+      "status": "GRADUATED",
+      "graduationDate": "2025-02-15",
+      "certificateNumber": "ITB/2025/IJZ/000214",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520025",
+      "name": "Eka Anggraini",
+      "program": "Teknik Kimia",
+      "status": "GRADUATED",
+      "graduationDate": "2025-02-28",
+      "certificateNumber": "ITB/2025/IJZ/000215",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520026",
+      "name": "Dwi Halim",
+      "program": "Teknik Lingkungan",
+      "status": "GRADUATED",
+      "graduationDate": "2025-07-24",
+      "certificateNumber": "ITB/2025/IJZ/000216",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520027",
+      "name": "Hendra Nugroho",
+      "program": "Teknik Elektro",
+      "status": "GRADUATED",
+      "graduationDate": "2025-02-26",
+      "certificateNumber": "ITB/2025/IJZ/000217",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520028",
+      "name": "Hendra Santoso",
+      "program": "Teknik Mesin",
+      "status": "GRADUATED",
+      "graduationDate": "2025-02-25",
+      "certificateNumber": "ITB/2025/IJZ/000218",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520029",
+      "name": "Nanda Setiawan",
+      "program": "Arsitektur",
+      "status": "GRADUATED",
+      "graduationDate": "2025-02-27",
+      "certificateNumber": "ITB/2025/IJZ/000219",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520030",
+      "name": "Putri Susanto",
+      "program": "Teknik Mesin",
+      "status": "GRADUATED",
+      "graduationDate": "2025-10-21",
+      "certificateNumber": "ITB/2025/IJZ/000220",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520031",
+      "name": "Amanda Kusuma",
+      "program": "Fisika",
+      "status": "GRADUATED",
+      "graduationDate": "2025-07-12",
+      "certificateNumber": "ITB/2025/IJZ/000221",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520032",
+      "name": "Aisyah Handayani",
+      "program": "Teknik Lingkungan",
+      "status": "GRADUATED",
+      "graduationDate": "2025-10-12",
+      "certificateNumber": "ITB/2025/IJZ/000222",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520033",
+      "name": "Sari Maharani",
+      "program": "Desain Produk",
+      "status": "GRADUATED",
+      "graduationDate": "2025-07-28",
+      "certificateNumber": "ITB/2025/IJZ/000223",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520034",
+      "name": "Salsa Permata",
+      "program": "Teknik Industri",
+      "status": "GRADUATED",
+      "graduationDate": "2025-10-22",
+      "certificateNumber": "ITB/2025/IJZ/000224",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520035",
+      "name": "Bella Halim",
+      "program": "Teknik Informatika",
+      "status": "GRADUATED",
+      "graduationDate": "2025-07-21",
+      "certificateNumber": "ITB/2025/IJZ/000225",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520036",
+      "name": "Cindy Gunawan",
+      "program": "Teknik Elektro",
+      "status": "GRADUATED",
+      "graduationDate": "2025-07-11",
+      "certificateNumber": "ITB/2025/IJZ/000226",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520037",
+      "name": "Hana Hakim",
+      "program": "Teknik Industri",
+      "status": "GRADUATED",
+      "graduationDate": "2025-02-17",
+      "certificateNumber": "ITB/2025/IJZ/000227",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520038",
+      "name": "Irfan Hakim",
+      "program": "Teknik Lingkungan",
+      "status": "GRADUATED",
+      "graduationDate": "2025-02-15",
+      "certificateNumber": "ITB/2025/IJZ/000228",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520039",
+      "name": "Indah Purnama",
+      "program": "Matematika",
+      "status": "GRADUATED",
+      "graduationDate": "2025-07-14",
+      "certificateNumber": "ITB/2025/IJZ/000229",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520050",
+      "name": "Sari Hakim",
+      "program": "Teknik Industri",
+      "status": "GRADUATED",
+      "graduationDate": "2026-08-21",
+      "certificateNumber": "ITB/2026/IJZ/000160",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520051",
+      "name": "Bima Lestari",
+      "program": "Teknik Kimia",
+      "status": "GRADUATED",
+      "graduationDate": "2026-03-12",
+      "certificateNumber": "ITB/2026/IJZ/000161",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520052",
+      "name": "Kevin Utomo",
+      "program": "Teknik Kimia",
+      "status": "GRADUATED",
+      "graduationDate": "2026-03-10",
+      "certificateNumber": "ITB/2026/IJZ/000162",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520053",
+      "name": "Adi Lestari",
+      "program": "Teknik Sipil",
+      "status": "GRADUATED",
+      "graduationDate": "2026-08-19",
+      "certificateNumber": "ITB/2026/IJZ/000163",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520054",
+      "name": "Elsa Lestari",
+      "program": "Teknik Geodesi",
+      "status": "GRADUATED",
+      "graduationDate": "2026-08-28",
+      "certificateNumber": "ITB/2026/IJZ/000164",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520055",
+      "name": "Zahra Ramadhan",
+      "program": "Desain Produk",
+      "status": "GRADUATED",
+      "graduationDate": "2026-03-24",
+      "certificateNumber": "ITB/2026/IJZ/000165",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520056",
+      "name": "Anggun Susanto",
+      "program": "Matematika",
+      "status": "GRADUATED",
+      "graduationDate": "2026-08-22",
+      "certificateNumber": "ITB/2026/IJZ/000166",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520057",
+      "name": "Calvin Wijaya",
+      "program": "Arsitektur",
+      "status": "GRADUATED",
+      "graduationDate": "2026-08-11",
+      "certificateNumber": "ITB/2026/IJZ/000167",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520058",
+      "name": "Arief Setiawan",
+      "program": "Teknik Kimia",
+      "status": "GRADUATED",
+      "graduationDate": "2026-08-15",
+      "certificateNumber": "ITB/2026/IJZ/000168",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13520059",
+      "name": "Adi Utomo",
+      "program": "Fisika",
+      "status": "GRADUATED",
+      "graduationDate": "2026-03-13",
+      "certificateNumber": "ITB/2026/IJZ/000169",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13620010",
+      "name": "Maulana Pratama",
+      "program": "Teknik Sipil",
+      "status": "ACTIVE_STUDENT",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13620011",
+      "name": "Rangga Hidayat",
+      "program": "Teknik Mesin",
+      "status": "ACTIVE_STUDENT",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13620012",
+      "name": "Cindy Halim",
+      "program": "Teknik Elektro",
+      "status": "ACTIVE_STUDENT",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13620013",
+      "name": "Bayu Suryadi",
+      "program": "Teknik Geodesi",
+      "status": "ACTIVE_STUDENT",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13620014",
+      "name": "Fitri Halim",
+      "program": "Teknik Industri",
+      "status": "ACTIVE_STUDENT",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13620015",
+      "name": "Joko Pratama",
+      "program": "Teknik Mesin",
+      "status": "ACTIVE_STUDENT",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13420010",
+      "name": "Kevin Maharani",
+      "program": "Teknik Elektro",
+      "status": "WITHDRAWN",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13420011",
+      "name": "Joko Wibowo",
+      "program": "Teknik Lingkungan",
+      "status": "WITHDRAWN",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13420012",
+      "name": "Bayu Pratama",
+      "program": "Teknik Elektro",
+      "status": "WITHDRAWN",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "ITBMSP",
+      "nim": "13420013",
+      "name": "Farhan Handayani",
+      "program": "Desain Produk",
+      "status": "WITHDRAWN",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22011003",
+      "name": "Lina Hidayat",
+      "program": "Akuntansi",
+      "status": "GRADUATED",
+      "graduationDate": "2025-09-15",
+      "certificateNumber": "UNIVB/2025/0002",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22011004",
+      "name": "Tegar Purnama",
+      "program": "Manajemen",
+      "status": "GRADUATED",
+      "graduationDate": "2025-09-14",
+      "certificateNumber": "UNIVB/2025/0003",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22011005",
+      "name": "Tegar Kusuma",
+      "program": "Ilmu Komputer",
+      "status": "GRADUATED",
+      "graduationDate": "2025-09-12",
+      "certificateNumber": "UNIVB/2025/0004",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22011006",
+      "name": "Fitri Gunawan",
+      "program": "Hukum",
+      "status": "GRADUATED",
+      "graduationDate": "2025-09-15",
+      "certificateNumber": "UNIVB/2025/0005",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22011007",
+      "name": "Rangga Gunawan",
+      "program": "Manajemen",
+      "status": "GRADUATED",
+      "graduationDate": "2025-09-17",
+      "certificateNumber": "UNIVB/2025/0006",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22011008",
+      "name": "Hana Handayani",
+      "program": "Ekonomi Pembangunan",
+      "status": "GRADUATED",
+      "graduationDate": "2025-03-17",
+      "certificateNumber": "UNIVB/2025/0007",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22011009",
+      "name": "Lina Susanto",
+      "program": "Ekonomi Pembangunan",
+      "status": "GRADUATED",
+      "graduationDate": "2025-03-16",
+      "certificateNumber": "UNIVB/2025/0008",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22011010",
+      "name": "Dina Susanto",
+      "program": "Akuntansi",
+      "status": "GRADUATED",
+      "graduationDate": "2025-03-10",
+      "certificateNumber": "UNIVB/2025/0009",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22011011",
+      "name": "Irfan Handayani",
+      "program": "Akuntansi",
+      "status": "GRADUATED",
+      "graduationDate": "2025-03-21",
+      "certificateNumber": "UNIVB/2025/0010",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22011012",
+      "name": "Dani Pratama",
+      "program": "Akuntansi",
+      "status": "GRADUATED",
+      "graduationDate": "2025-09-12",
+      "certificateNumber": "UNIVB/2025/0011",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22011013",
+      "name": "Farhan Saputra",
+      "program": "Manajemen",
+      "status": "GRADUATED",
+      "graduationDate": "2025-09-16",
+      "certificateNumber": "UNIVB/2025/0012",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22011014",
+      "name": "Reza Permata",
+      "program": "Psikologi",
+      "status": "GRADUATED",
+      "graduationDate": "2025-03-25",
+      "certificateNumber": "UNIVB/2025/0013",
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22012000",
+      "name": "Reza Wijaya",
+      "program": "Ekonomi Pembangunan",
+      "status": "ACTIVE_STUDENT",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22012001",
+      "name": "Salsa Pratama",
+      "program": "Ekonomi Pembangunan",
+      "status": "ACTIVE_STUDENT",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22012002",
+      "name": "Tiara Gunawan",
+      "program": "Psikologi",
+      "status": "ACTIVE_STUDENT",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22012003",
+      "name": "Joko Nugroho",
+      "program": "Manajemen",
+      "status": "ACTIVE_STUDENT",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22013000",
+      "name": "Rani Setiawan",
+      "program": "Psikologi",
+      "status": "WITHDRAWN",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Generated demo student (fictional)."
+    },
+    {
+      "institution": "UnivBMSP",
+      "nim": "22013001",
+      "name": "Vina Hakim",
+      "program": "Ilmu Komputer",
+      "status": "WITHDRAWN",
+      "graduationDate": null,
+      "certificateNumber": null,
+      "note": "Generated demo student (fictional)."
     }
   ]
 }

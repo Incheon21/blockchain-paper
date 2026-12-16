@@ -40,6 +40,8 @@
   <div class="top">
     <button id="reload">Muat ulang daftar</button>
     <button id="reset">Kembalikan semua ke data awal</button>
+    <input id="q" type="search" placeholder="Cari nama, NIM, program, status, institusi ..." style="font:inherit;font-size:.85rem;padding:4px 8px;min-width:22rem">
+    <span id="count"></span>
     <span>Data hanya ada di memori; restart siakad-mock juga mengembalikan data awal.</span>
   </div>
   <div id="msg" role="status"></div>
@@ -100,9 +102,16 @@
     return box;
   }
 
+  var ALL = [];
   function render(list) {
+    ALL = list;
+    var q = (document.getElementById("q").value || "").toLowerCase();
+    var shown = list.filter(function (st) {
+      return !q || [st.nim, st.name, st.program, st.status, st.institution, st.certificateNumber || ""].join(" ").toLowerCase().indexOf(q) >= 0;
+    });
+    document.getElementById("count").textContent = shown.length + " dari " + list.length + " mahasiswa";
     rows.textContent = "";
-    list.forEach(function (st) {
+    shown.forEach(function (st) {
       var tr = document.createElement("tr");
       cell(tr, st.nim); cell(tr, st.name); cell(tr, st.institution); cell(tr, st.program);
       var b = document.createElement("span"); b.className = "badge " + st.status; b.textContent = st.status;
@@ -128,6 +137,7 @@
       .catch(function (e) { say("Gagal memuat daftar: " + e.message, "err"); });
   }
 
+  document.getElementById("q").addEventListener("input", function () { render(ALL); });
   document.getElementById("reload").addEventListener("click", function () { load(); });
   document.getElementById("reset").addEventListener("click", function () {
     call("POST", "/admin/reload").then(function () { say("Data dikembalikan ke data awal.", "ok"); return load(true); })
