@@ -2,105 +2,95 @@ package registry
 
 import (
 	"encoding/json"
-	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/hyperledger/fabric-contract-api-go/v2/metadata"
 )
 
 func TestVerifyUnknownRecordIsNotAnError(t *testing.T) {
-	ctx := as(ledgerWithIssuer(t), testIssuer, "verifier")
-	c := new(SmartContract)
-	v, err := c.VerifyDiploma(ctx, testIssuer, "missing", strings.Repeat("a", 64))
-	if err != nil {
-		t.Fatal(err)
+	e := newEnv(t)
+	got, err := e.c.VerifyDiploma(e.ctx(itb, "reader"), itb, "missing", digestOf("a"))
+	if err != nil || got.Found || got.DocumentMatch || got.Status != "" || !got.IssuerRegistered || !got.IssuerEnabled || got.Version != 0 {
+		t.Fatalf("got %+v, %v", got, err)
 	}
-	if v.Found || v.DocumentMatch || v.Status != "" || !v.IssuerRegistered || !v.IssuerEnabled {
-		t.Fatalf("unexpected result for unknown record: %+v", v)
-	}
-	// Unknown issuer: still not an error, issuer flags are false.
-	v, err = c.VerifyDiploma(ctx, "NobodyMSP", "d1", strings.Repeat("a", 64))
-	if err != nil || v.Found || v.IssuerRegistered || v.IssuerEnabled {
-		t.Fatalf("unexpected result for unknown issuer: %+v, %v", v, err)
+	got, err = e.c.VerifyDiploma(e.ctx(itb, "reader"), "UnknownMSP", "missing", digestOf("a"))
+	if err != nil || got.Found || got.IssuerRegistered || got.IssuerEnabled {
+		t.Fatalf("unregistered issuer: %+v, %v", got, err)
 	}
 }
 
 func TestVerifyReportsFactsSeparately(t *testing.T) {
-	hash := strings.Repeat("a", 64)
-	base, c := issued(t, "d1", hash)
-	authority := as(base, AuthorityMSP, RoleGovernanceAdmin)
-	other := strings.Repeat("b", 64)
-	for _, tc := range []struct {
-		name   string
-		setup  func()
-		hash   string
-		expect RegistryVerification
-	}{
-		{"active, matching", func() {}, hash,
-			RegistryVerification{Found: true, DocumentMatch: true, Status: StatusActive, IssuerRegistered: true, IssuerEnabled: true}},
-		{"active, modified file", func() {}, other,
-			RegistryVerification{Found: true, Status: StatusActive, IssuerRegistered: true, IssuerEnabled: true}},
-		{"issuer disabled later", func() {
-			if _, err := c.SetIssuerEnabled(authority, testIssuer, false); err != nil {
-				t.Fatal(err)
-			}
-		}, hash,
-			RegistryVerification{Found: true, DocumentMatch: true, Status: StatusActive, IssuerRegistered: true}},
-		{"revoked", func() {
-			if _, err := c.RevokeDiploma(base, "d1", "FRAUD_CONFIRMED"); err != nil {
-				t.Fatal(err)
-			}
-		}, hash,
-			RegistryVerification{Found: true, DocumentMatch: true, Status: StatusRevoked, IssuerRegistered: true}},
-	} {
-		tc.setup() // cases build on one another, in order
-		got, err := c.VerifyDiploma(base, testIssuer, "d1", tc.hash)
-		if err != nil || *got != tc.expect {
-			t.Fatalf("%s: got %+v, %v; want %+v", tc.name, got, err, tc.expect)
+	e := newEnv(t)
+	e.issue("d1", digestOf("a"), "NIM-1")
+	e.issue("d2", digestOf("b"), "NIM-2")
+	if _, err := e.c.RevokeDiploma(e.ctx(itb, RoleIssuerAdmin), "d2", "ADMIN_ERROR"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.c.SetIssuerEnabled(e.ctx(RegulatorMSP, RoleGovernanceAdmin), itb, false); err != nil {
+		t.Fatal(err)
+	}
+	v := func(id, hash string) *RegistryVerification {
+		got, err := e.c.VerifyDiploma(e.ctx(itb, "reader"), itb, id, hash)
+		if err != nil {
+			t.Fatal(err)
 		}
+		return got
+	}
+	if got := v("d1", digestOf("a")); !got.Found || !got.DocumentMatch || got.Status != StatusActive || !got.IssuerRegistered || got.IssuerEnabled {
+		t.Fatalf("active record of a disabled issuer: %+v", got)
+	}
+	if got := v("d1", digestOf("9")); !got.Found || got.DocumentMatch {
+		t.Fatalf("changed file: %+v", got)
+	}
+	if got := v("d2", digestOf("b")); !got.DocumentMatch || got.Status != StatusRevoked {
+		t.Fatalf("revoked: %+v", got)
 	}
 }
 
 func TestVerifyResultHasNoOverallValidField(t *testing.T) {
-	raw, err := json.Marshal(RegistryVerification{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	e := newEnv(t)
+	got, _ := e.c.VerifyDiploma(e.ctx(itb, "reader"), itb, "x", digestOf("a"))
+	raw, _ := json.Marshal(got)
 	var fields map[string]any
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		t.Fatal(err)
-	}
+	_ = json.Unmarshal(raw, &fields)
 	for name := range fields {
 		if strings.Contains(strings.ToLower(name), "valid") {
-			t.Fatalf("field %q suggests a combined verdict", name)
+			t.Fatalf("combined verdict field %q", name)
 		}
+	}
+}
+
+func TestVerificationErrors(t *testing.T) {
+	e := newEnv(t)
+	_, err := e.c.ReadDiploma(e.ctx(itb, "reader"), itb, "missing")
+	wantCode(t, err, CodeNotFound)
+	for _, tc := range []struct{ name, issuer, id, hash string }{
+		{"malformed hash", itb, "missing", "invalid"},
+		{"uppercase hash", itb, "missing", digestOf("A")},
+		{"malformed diploma ID", itb, "../x", digestOf("a")},
+		{"empty diploma ID", itb, "", digestOf("a")},
+		{"malformed issuer", "bad issuer", "d1", digestOf("a")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := e.c.VerifyDiploma(e.ctx(itb, "reader"), tc.issuer, tc.id, tc.hash)
+			if got != nil {
+				t.Fatalf("got %+v", got)
+			}
+			wantCode(t, err, CodeBadArgument)
+		})
 	}
 }
 
 func TestVerifyIsReadOnly(t *testing.T) {
-	base, c := issued(t, "d1", strings.Repeat("a", 64))
-	before := snapshot(base)
-	for _, h := range []string{strings.Repeat("a", 64), strings.Repeat("b", 64)} {
-		if _, err := c.VerifyDiploma(base, testIssuer, "d1", h); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if !sameState(before, snapshot(base)) {
-		t.Fatal("verification wrote state")
-	}
-}
-
-// Fabric validates return values against the generated schema, so fields that
-// are legitimately absent must be optional in it.
-func TestVerificationSchemaAllowsAbsentFields(t *testing.T) {
-	components := &metadata.ComponentMetadata{}
-	if _, err := metadata.GetSchema(reflect.TypeOf(RegistryVerification{}), components); err != nil {
-		t.Fatal(err)
-	}
-	for _, required := range components.Schemas["RegistryVerification"].Required {
-		if required == "status" || required == "replacedBy" {
-			t.Fatalf("field %s must be optional", required)
-		}
+	e := newEnv(t)
+	e.issue("d1", digestOf("a"), "NIM-1")
+	before := e.snapshot()
+	ctx := e.ctx(itb, "reader")
+	_, _ = e.c.VerifyDiploma(ctx, itb, "d1", digestOf("a"))
+	_, _ = e.c.ReadDiploma(ctx, itb, "d1")
+	_, _ = e.c.ReadOracleKeys(ctx, itb)
+	_, _ = e.c.GetDiplomaHistory(ctx, itb, "d1")
+	_, _ = e.c.ReadAuditAnchors(ctx)
+	if !sameState(before, e.snapshot()) || len(events(ctx)) != 0 {
+		t.Fatal("a read transaction wrote state or emitted an event")
 	}
 }

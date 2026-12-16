@@ -1,0 +1,20 @@
+[
+  {
+    "name": "holders_ITBMSP",
+    "policy": "OR('ITBMSP.member', 'RegulatorMSP.member')",
+    "requiredPeerCount": 0,
+    "maxPeerCount": 1,
+    "blockToLive": 0,
+    "memberOnlyRead": true,
+    "memberOnlyWrite": true
+  },
+  {
+    "name": "holders_UnivBMSP",
+    "policy": "OR('UnivBMSP.member', 'RegulatorMSP.member')",
+    "requiredPeerCount": 0,
+    "maxPeerCount": 1,
+    "blockToLive": 0,
+    "memberOnlyRead": true,
+    "memberOnlyWrite": true
+  }
+]
