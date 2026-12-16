@@ -38,5 +38,5 @@ sed -e "s|\${CC_ADDRESS}|$CC_ADDRESS|" \
     "$here/connection.json.tmpl" > "$work/connection.json"
 sed -e "s|\"label\": \"[^\"]*\"|\"label\": \"$label\"|" "$here/metadata.json" > "$work/metadata.json"
 # Fabric expects code.tar.gz (containing connection.json) inside the package.
-(cd "$work" && tar -czf code.tar.gz connection.json && rm connection.json && tar -czf "$out/$label.tar.gz" code.tar.gz metadata.json)
+(cd "$work" && COPYFILE_DISABLE=1 tar -czf code.tar.gz connection.json && rm connection.json && COPYFILE_DISABLE=1 tar -czf "$out/$label.tar.gz" code.tar.gz metadata.json)
 echo "wrote $out/$label.tar.gz"

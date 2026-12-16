@@ -19,14 +19,15 @@ set -eu
 : "${ORG:?}" "${DOMAIN:?}" "${MSPID:?}" "${CA_PORT:?}" "${CA_ADMIN_USER:?}" "${CA_ADMIN_PASS:?}"
 USERS="${USERS:-}"
 
-BASE=/organizations
+BASE="${ORG_BASE:-/organizations}"   # native runs (native-fabric/) point this at a host directory
 O="$BASE/peerOrganizations/$DOMAIN"
 CAHOME="$BASE/fabric-ca/$ORG"
 TLSCERT="$CAHOME/tls-cert.pem"     # the CA server's own TLS certificate
 CAROOT="$CAHOME/ca-cert.pem"       # the CA root (enrollment + TLS issuer)
-CA_ADDR="ca.$DOMAIN:$CA_PORT"
+CA_ADDR="${CA_HOST:-ca.$DOMAIN}:$CA_PORT"   # native runs use localhost (it is in the CA TLS cert SANs)
 CANAME="ca-$ORG"
 ADMINMSP="$CAHOME/client-admin/msp"
+ADMINLOG="${TMPDIR:-/tmp}/ca-admin-$ORG.$$.log"   # per org: native runs enroll the orgs in parallel in one /tmp
 
 log() { printf '  [%s] %s\n' "$ORG" "$*"; }
 
@@ -40,11 +41,11 @@ done
 
 i=0
 until fabric-ca-client enroll -u "https://$CA_ADMIN_USER:$CA_ADMIN_PASS@$CA_ADDR" \
-      --caname "$CANAME" --mspdir "$ADMINMSP" --tls.certfiles "$TLSCERT" >/tmp/ca-admin.log 2>&1; do
+      --caname "$CANAME" --mspdir "$ADMINMSP" --tls.certfiles "$TLSCERT" >"$ADMINLOG" 2>&1; do
   i=$((i + 1))
   if [ "$i" -ge 30 ]; then
     echo "ERROR: cannot enroll the bootstrap admin at $CA_ADDR:" >&2
-    cat /tmp/ca-admin.log >&2
+    cat "$ADMINLOG" >&2
     exit 1
   fi
   sleep 2

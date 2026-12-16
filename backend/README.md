@@ -2,7 +2,7 @@
 
 REST API between the browser, Keycloak, PostgreSQL, the academic oracle and Hyperledger Fabric. It is the only Fabric client. It implements `contracts/backend.openapi.yaml` (frozen). Module: `github.com/Incheon21/blockchain-paper/backend`; it imports `../attestation` through a `replace` directive.
 
-Status: a prototype with unit tests and a PostgreSQL integration test. The real Fabric Gateway client compiles and passes `go vet`, but it has never run against a live Fabric network (none was available while writing it). Everything marked "tested" below ran against the in-memory fake ledger, a simulated oracle, a local JWKS server and, for the SQL store, PostgreSQL 16.
+Status: a prototype with unit tests and a PostgreSQL integration test. The real Fabric Gateway client has been driven by curl against a live native Fabric 2.5.9 network (see `native-fabric/README.md`; no automated test covers it). Everything marked "tested" below ran against the in-memory fake ledger, a simulated oracle, a local JWKS server and, for the SQL store, PostgreSQL 16.
 
 ## Run
 

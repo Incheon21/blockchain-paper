@@ -48,3 +48,7 @@ demo/samples/*
 
 # Native demo (make demo-native): binaries, logs, pid files, oracle key and store
 .demo-native/
+
+# Native (no Docker) Fabric network: downloaded binaries and runtime state
+native-fabric/bin/
+native-fabric/run/

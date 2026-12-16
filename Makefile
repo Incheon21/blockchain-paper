@@ -155,3 +155,5 @@ demo-native-oracle-start:
 # simulated ledger history, audit anchors and chain check; ID is the diploma reference number (optional)
 demo-native-ledger:
 	@sh scripts/demo-native-ledger.sh $(ID)
+
+-include native-fabric/native.mk

@@ -2,11 +2,13 @@
 
 Research and prototype implementation of a university diploma registry on Hyperledger Fabric. A consortium of issuing universities and an independent regulator share one ledger of diploma hashes and lifecycle status. The registry answers two questions at verification time: does the presented file match what the issuer recorded, and does the issuer's academic system still say the holder graduated. Student data and PDFs stay off-chain.
 
+**Real ledger, no Docker:** `make demo-native-fabric` starts a real Fabric network (3 organizations, Raft orderer, chaincode), the application and sample data in about one minute; `make demo-native-fabric-follow` prints every block live. Details in `native-fabric/README.md`.
+
 **Demo for testers and presenters:** `make demo` starts the whole application in Docker with a simulated ledger (no Fabric network) and seeded sample diplomas; the tester guide (`DEMO.md`, Indonesian) is kept locally and is not part of the repository. Without Docker: `make demo-native` runs the real SIAKAD mock, oracle and backend (simulated ledger, passwordless dev login) plus the Vite dev server as plain processes; it needs only Go and Node (`make demo-native-stop` stops it).
 
 ## Current status
 
-Prototype. Every component is implemented and unit-tested in isolation; the full stack has not been run end to end.
+Prototype. Every component is unit-tested in isolation. The chaincode, the backend's Fabric Gateway client and the three-organization network have run end to end on a real Fabric 2.5.9 network started as plain native processes (no Docker): `make demo-native-fabric` (see `native-fabric/README.md`). The Docker network under `network/` has not completed a run, and the frontend has not been click-tested against the real ledger.
 
 | Component | Directory | State |
 |---|---|---|
@@ -22,9 +24,9 @@ Prototype. Every component is implemented and unit-tested in isolation; the full
 
 Not yet verified or not built:
 
-- The network came up once (CAs, enrollment, channel, orderer and peer join). Chaincode deployment, `scripts/smoke.sh` and the failure drill have never run.
-- The unit tests use an in-memory stub. They do not show that Fabric enforces endorsement policies, validates commits, disseminates private data or resolves concurrent transactions.
-- The backend's Fabric Gateway client is compiled but has never talked to a peer. No Docker image has been built.
+- On the native network (`native-fabric/`): chaincode deployment, the 26-check smoke test (issue, refusals, verify, replace, revoke, history, anchor, purge, and a failure drill with the Regulator peer stopped) and the privacy check passed. On the Docker network (`network/`) the network came up once up to channel join; deployment and smoke have not run there.
+- The unit tests use an in-memory stub. Endorsement-policy failure, MVCC conflict and private-data dissemination were observed on the native network but are not covered by an automated test suite.
+- The backend's Fabric Gateway client has been driven by curl against the native network (issue, verify, revoke, replace, error mappings). No Docker image has been built.
 - No end-to-end scenarios, no Caliper benchmark, no baseline comparison.
 - The attestation protocol follows the paper draft and has no formal security analysis. The oracle talks to a mock SIAKAD only.
 
