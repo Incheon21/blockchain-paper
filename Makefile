@@ -1,6 +1,6 @@
 .PHONY: doctor fmt check network-up network-down cc-deploy smoke app-up app-core-up app-down app-reset db-migrate db-seed
 
-MODULES := chaincode attestation oracle siakad-mock network/tools/attest
+MODULES := chaincode attestation oracle siakad-mock backend network/tools/attest
 
 doctor:
 	@sh scripts/doctor.sh
