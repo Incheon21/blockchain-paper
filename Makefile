@@ -1,6 +1,6 @@
-.PHONY: doctor fmt check
+.PHONY: doctor fmt check network-up network-down cc-deploy smoke app-up app-core-up app-down app-reset db-migrate db-seed
 
-MODULES := chaincode attestation
+MODULES := chaincode attestation oracle siakad-mock network/tools/attest
 
 doctor:
 	@sh scripts/doctor.sh
@@ -15,3 +15,16 @@ check:
 		echo "== $$m"; \
 		(cd $$m && go test ./... && go vet ./...) || exit 1; \
 	done
+
+# Fabric network (needs Docker; not run by `make check`)
+network-up:
+	@bash network/network.sh up
+
+network-down:
+	@bash network/network.sh down
+
+cc-deploy:
+	@bash network/network.sh deploy-cc
+
+smoke:
+	@bash scripts/smoke.sh

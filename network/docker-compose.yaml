@@ -1,0 +1,355 @@
+# Fabric development network: 3 orgs (ITBMSP, RegulatorMSP, UnivBMSP), each with
+# 1 peer + CouchDB + Fabric CA + 1 Raft orderer. TLS everywhere.
+# Drive it with network/network.sh, not with docker compose directly.
+# The `cc` profile (chaincode containers) needs CC_ID_* from
+# channel-artifacts/cc.env, written by `network.sh deploy-cc`.
+
+name: diplomas-fabric
+
+networks:
+  fabric:
+    name: fabric_diplomas
+
+volumes:
+  orderer0.itb.local:
+  orderer0.regulator.local:
+  orderer0.univb.local:
+  peer0.itb.local:
+  peer0.regulator.local:
+  peer0.univb.local:
+  couchdb0.itb.local:
+  couchdb0.regulator.local:
+  couchdb0.univb.local:
+
+x-ca-common: &ca-common
+  image: hyperledger/fabric-ca:${FABRIC_CA_VERSION}
+  # Run as the host user so files in organizations/fabric-ca stay removable.
+  user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+  command: fabric-ca-server start -b ${CA_ADMIN_USER}:${CA_ADMIN_PASS} -d
+  networks: [fabric]
+  restart: unless-stopped
+
+x-orderer-env: &orderer-env
+  FABRIC_LOGGING_SPEC: INFO
+  ORDERER_GENERAL_LISTENADDRESS: 0.0.0.0
+  ORDERER_GENERAL_LOCALMSPDIR: /var/hyperledger/orderer/msp
+  ORDERER_GENERAL_TLS_ENABLED: "true"
+  ORDERER_GENERAL_TLS_PRIVATEKEY: /var/hyperledger/orderer/tls/server.key
+  ORDERER_GENERAL_TLS_CERTIFICATE: /var/hyperledger/orderer/tls/server.crt
+  ORDERER_GENERAL_TLS_ROOTCAS: "[/var/hyperledger/orderer/tls-ca-bundle.pem]"
+  # Peers connect without client certificates; orderer-to-orderer (Raft
+  # cluster) traffic is mutually authenticated with the consenter TLS certs.
+  ORDERER_GENERAL_TLS_CLIENTAUTHREQUIRED: "false"
+  ORDERER_GENERAL_CLUSTER_CLIENTCERTIFICATE: /var/hyperledger/orderer/tls/server.crt
+  ORDERER_GENERAL_CLUSTER_CLIENTPRIVATEKEY: /var/hyperledger/orderer/tls/server.key
+  ORDERER_GENERAL_CLUSTER_ROOTCAS: "[/var/hyperledger/orderer/tls-ca-bundle.pem]"
+  # No system channel: channels are joined with the channel participation API.
+  ORDERER_GENERAL_BOOTSTRAPMETHOD: none
+  ORDERER_CHANNELPARTICIPATION_ENABLED: "true"
+  ORDERER_ADMIN_TLS_ENABLED: "true"
+  ORDERER_ADMIN_TLS_PRIVATEKEY: /var/hyperledger/orderer/tls/server.key
+  ORDERER_ADMIN_TLS_CERTIFICATE: /var/hyperledger/orderer/tls/server.crt
+  ORDERER_ADMIN_TLS_ROOTCAS: "[/var/hyperledger/orderer/tls-ca-bundle.pem]"
+  ORDERER_ADMIN_TLS_CLIENTROOTCAS: "[/var/hyperledger/orderer/tls-ca-bundle.pem]"
+  ORDERER_ADMIN_TLS_CLIENTAUTHREQUIRED: "true"
+
+x-peer-env: &peer-env
+  FABRIC_LOGGING_SPEC: INFO
+  CORE_PEER_TLS_ENABLED: "true"
+  CORE_PEER_TLS_CERT_FILE: /etc/hyperledger/fabric/tls/server.crt
+  CORE_PEER_TLS_KEY_FILE: /etc/hyperledger/fabric/tls/server.key
+  CORE_PEER_TLS_ROOTCERT_FILE: /etc/hyperledger/fabric/tls/ca.crt
+  CORE_PEER_MSPCONFIGPATH: /etc/hyperledger/fabric/msp
+  CORE_LEDGER_STATE_STATEDATABASE: CouchDB
+  CORE_LEDGER_STATE_COUCHDBCONFIG_USERNAME: ${COUCHDB_USER}
+  CORE_LEDGER_STATE_COUCHDBCONFIG_PASSWORD: ${COUCHDB_PASSWORD}
+
+x-couchdb-common: &couchdb-common
+  image: couchdb:${COUCHDB_VERSION}
+  networks: [fabric]
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://localhost:5984/_up"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+
+services:
+  # ---------------------------------------------------------------- CAs
+  ca.itb.local:
+    <<: *ca-common
+    container_name: ca.itb.local
+    hostname: ca.itb.local
+    environment:
+      FABRIC_CA_HOME: /etc/hyperledger/fabric-ca-server
+      FABRIC_CA_SERVER_CA_NAME: ca-itb
+      FABRIC_CA_SERVER_TLS_ENABLED: "true"
+      FABRIC_CA_SERVER_PORT: "7054"
+    ports: ["7054:7054"]
+    volumes:
+      - ./organizations/fabric-ca/itb:/etc/hyperledger/fabric-ca-server
+
+  ca.regulator.local:
+    <<: *ca-common
+    container_name: ca.regulator.local
+    hostname: ca.regulator.local
+    environment:
+      FABRIC_CA_HOME: /etc/hyperledger/fabric-ca-server
+      FABRIC_CA_SERVER_CA_NAME: ca-regulator
+      FABRIC_CA_SERVER_TLS_ENABLED: "true"
+      FABRIC_CA_SERVER_PORT: "8054"
+    ports: ["8054:8054"]
+    volumes:
+      - ./organizations/fabric-ca/regulator:/etc/hyperledger/fabric-ca-server
+
+  ca.univb.local:
+    <<: *ca-common
+    container_name: ca.univb.local
+    hostname: ca.univb.local
+    environment:
+      FABRIC_CA_HOME: /etc/hyperledger/fabric-ca-server
+      FABRIC_CA_SERVER_CA_NAME: ca-univb
+      FABRIC_CA_SERVER_TLS_ENABLED: "true"
+      FABRIC_CA_SERVER_PORT: "9054"
+    ports: ["9054:9054"]
+    volumes:
+      - ./organizations/fabric-ca/univb:/etc/hyperledger/fabric-ca-server
+
+  # ----------------------------------------------------------- orderers
+  orderer0.itb.local:
+    image: hyperledger/fabric-orderer:${FABRIC_VERSION}
+    container_name: orderer0.itb.local
+    hostname: orderer0.itb.local
+    command: orderer
+    environment:
+      <<: *orderer-env
+      ORDERER_GENERAL_LISTENPORT: "7050"
+      ORDERER_GENERAL_LOCALMSPID: ITBMSP
+      ORDERER_ADMIN_LISTENADDRESS: 0.0.0.0:7053
+    ports: ["7050:7050", "7053:7053"]
+    volumes:
+      - ./organizations/peerOrganizations/itb.local/orderers/orderer0.itb.local/msp:/var/hyperledger/orderer/msp:ro
+      - ./organizations/peerOrganizations/itb.local/orderers/orderer0.itb.local/tls:/var/hyperledger/orderer/tls:ro
+      - ./organizations/tls-ca-bundle.pem:/var/hyperledger/orderer/tls-ca-bundle.pem:ro
+      - orderer0.itb.local:/var/hyperledger/production/orderer
+    networks: [fabric]
+    restart: unless-stopped
+
+  orderer0.regulator.local:
+    image: hyperledger/fabric-orderer:${FABRIC_VERSION}
+    container_name: orderer0.regulator.local
+    hostname: orderer0.regulator.local
+    command: orderer
+    environment:
+      <<: *orderer-env
+      ORDERER_GENERAL_LISTENPORT: "8050"
+      ORDERER_GENERAL_LOCALMSPID: RegulatorMSP
+      ORDERER_ADMIN_LISTENADDRESS: 0.0.0.0:8053
+    ports: ["8050:8050", "8053:8053"]
+    volumes:
+      - ./organizations/peerOrganizations/regulator.local/orderers/orderer0.regulator.local/msp:/var/hyperledger/orderer/msp:ro
+      - ./organizations/peerOrganizations/regulator.local/orderers/orderer0.regulator.local/tls:/var/hyperledger/orderer/tls:ro
+      - ./organizations/tls-ca-bundle.pem:/var/hyperledger/orderer/tls-ca-bundle.pem:ro
+      - orderer0.regulator.local:/var/hyperledger/production/orderer
+    networks: [fabric]
+    restart: unless-stopped
+
+  orderer0.univb.local:
+    image: hyperledger/fabric-orderer:${FABRIC_VERSION}
+    container_name: orderer0.univb.local
+    hostname: orderer0.univb.local
+    command: orderer
+    environment:
+      <<: *orderer-env
+      ORDERER_GENERAL_LISTENPORT: "9050"
+      ORDERER_GENERAL_LOCALMSPID: UnivBMSP
+      ORDERER_ADMIN_LISTENADDRESS: 0.0.0.0:9053
+    ports: ["9050:9050", "9053:9053"]
+    volumes:
+      - ./organizations/peerOrganizations/univb.local/orderers/orderer0.univb.local/msp:/var/hyperledger/orderer/msp:ro
+      - ./organizations/peerOrganizations/univb.local/orderers/orderer0.univb.local/tls:/var/hyperledger/orderer/tls:ro
+      - ./organizations/tls-ca-bundle.pem:/var/hyperledger/orderer/tls-ca-bundle.pem:ro
+      - orderer0.univb.local:/var/hyperledger/production/orderer
+    networks: [fabric]
+    restart: unless-stopped
+
+  # ----------------------------------------------------------- CouchDB
+  couchdb0.itb.local:
+    <<: *couchdb-common
+    container_name: couchdb0.itb.local
+    hostname: couchdb0.itb.local
+    environment:
+      COUCHDB_USER: ${COUCHDB_USER}
+      COUCHDB_PASSWORD: ${COUCHDB_PASSWORD}
+    volumes:
+      - couchdb0.itb.local:/opt/couchdb/data
+
+  couchdb0.regulator.local:
+    <<: *couchdb-common
+    container_name: couchdb0.regulator.local
+    hostname: couchdb0.regulator.local
+    environment:
+      COUCHDB_USER: ${COUCHDB_USER}
+      COUCHDB_PASSWORD: ${COUCHDB_PASSWORD}
+    volumes:
+      - couchdb0.regulator.local:/opt/couchdb/data
+
+  couchdb0.univb.local:
+    <<: *couchdb-common
+    container_name: couchdb0.univb.local
+    hostname: couchdb0.univb.local
+    environment:
+      COUCHDB_USER: ${COUCHDB_USER}
+      COUCHDB_PASSWORD: ${COUCHDB_PASSWORD}
+    volumes:
+      - couchdb0.univb.local:/opt/couchdb/data
+
+  # ------------------------------------------------------------- peers
+  # The peer image's core.yaml already registers the ccaas_builder external
+  # builder (/opt/hyperledger/ccaas_builder); `network.sh status` checks it.
+  peer0.itb.local:
+    image: hyperledger/fabric-peer:${FABRIC_VERSION}
+    container_name: peer0.itb.local
+    hostname: peer0.itb.local
+    command: peer node start
+    depends_on:
+      couchdb0.itb.local:
+        condition: service_healthy
+    environment:
+      <<: *peer-env
+      CORE_PEER_LISTENADDRESS: 0.0.0.0:7051
+      CORE_PEER_ID: peer0.itb.local
+      CORE_PEER_ADDRESS: peer0.itb.local:7051
+      CORE_PEER_CHAINCODEADDRESS: peer0.itb.local:7052
+      CORE_PEER_CHAINCODELISTENADDRESS: 0.0.0.0:7052
+      CORE_PEER_GOSSIP_BOOTSTRAP: peer0.itb.local:7051
+      CORE_PEER_GOSSIP_EXTERNALENDPOINT: peer0.itb.local:7051
+      CORE_PEER_LOCALMSPID: ITBMSP
+      CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS: couchdb0.itb.local:5984
+    ports: ["7051:7051"]
+    volumes:
+      - ./organizations/peerOrganizations/itb.local/peers/peer0.itb.local/msp:/etc/hyperledger/fabric/msp:ro
+      - ./organizations/peerOrganizations/itb.local/peers/peer0.itb.local/tls:/etc/hyperledger/fabric/tls:ro
+      - peer0.itb.local:/var/hyperledger/production
+    networks: [fabric]
+    restart: unless-stopped
+
+  peer0.regulator.local:
+    image: hyperledger/fabric-peer:${FABRIC_VERSION}
+    container_name: peer0.regulator.local
+    hostname: peer0.regulator.local
+    command: peer node start
+    depends_on:
+      couchdb0.regulator.local:
+        condition: service_healthy
+    environment:
+      <<: *peer-env
+      CORE_PEER_LISTENADDRESS: 0.0.0.0:8051
+      CORE_PEER_ID: peer0.regulator.local
+      CORE_PEER_ADDRESS: peer0.regulator.local:8051
+      CORE_PEER_CHAINCODEADDRESS: peer0.regulator.local:8052
+      CORE_PEER_CHAINCODELISTENADDRESS: 0.0.0.0:8052
+      CORE_PEER_GOSSIP_BOOTSTRAP: peer0.regulator.local:8051
+      CORE_PEER_GOSSIP_EXTERNALENDPOINT: peer0.regulator.local:8051
+      CORE_PEER_LOCALMSPID: RegulatorMSP
+      CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS: couchdb0.regulator.local:5984
+    ports: ["8051:8051"]
+    volumes:
+      - ./organizations/peerOrganizations/regulator.local/peers/peer0.regulator.local/msp:/etc/hyperledger/fabric/msp:ro
+      - ./organizations/peerOrganizations/regulator.local/peers/peer0.regulator.local/tls:/etc/hyperledger/fabric/tls:ro
+      - peer0.regulator.local:/var/hyperledger/production
+    networks: [fabric]
+    restart: unless-stopped
+
+  peer0.univb.local:
+    image: hyperledger/fabric-peer:${FABRIC_VERSION}
+    container_name: peer0.univb.local
+    hostname: peer0.univb.local
+    command: peer node start
+    depends_on:
+      couchdb0.univb.local:
+        condition: service_healthy
+    environment:
+      <<: *peer-env
+      CORE_PEER_LISTENADDRESS: 0.0.0.0:9051
+      CORE_PEER_ID: peer0.univb.local
+      CORE_PEER_ADDRESS: peer0.univb.local:9051
+      CORE_PEER_CHAINCODEADDRESS: peer0.univb.local:9052
+      CORE_PEER_CHAINCODELISTENADDRESS: 0.0.0.0:9052
+      CORE_PEER_GOSSIP_BOOTSTRAP: peer0.univb.local:9051
+      CORE_PEER_GOSSIP_EXTERNALENDPOINT: peer0.univb.local:9051
+      CORE_PEER_LOCALMSPID: UnivBMSP
+      CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS: couchdb0.univb.local:5984
+    ports: ["9051:9051"]
+    volumes:
+      - ./organizations/peerOrganizations/univb.local/peers/peer0.univb.local/msp:/etc/hyperledger/fabric/msp:ro
+      - ./organizations/peerOrganizations/univb.local/peers/peer0.univb.local/tls:/etc/hyperledger/fabric/tls:ro
+      - peer0.univb.local:/var/hyperledger/production
+    networks: [fabric]
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- CLI
+  # Fabric tools (peer, osnadmin, configtxgen) for the scripts. Not part of the
+  # trust model; it just carries the CLI binaries and the mounted crypto.
+  cli:
+    image: hyperledger/fabric-tools:${FABRIC_VERSION}
+    container_name: cli
+    hostname: cli
+    command: tail -f /dev/null
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    working_dir: /tmp
+    environment:
+      HOME: /tmp
+      FABRIC_CFG_PATH: /etc/hyperledger/fabric
+      FABRIC_LOGGING_SPEC: WARNING
+    volumes:
+      - ./organizations:/organizations:ro
+      - ./channel-artifacts:/channel-artifacts
+      - ../chaincode:/chaincode:ro
+    networks: [fabric]
+
+  # ----------------------------------------- chaincode-as-a-service (cc)
+  # One container per org: each org runs its own chaincode instance, so an org
+  # does not execute code on another org's behalf. The image is built once (by
+  # cc-itb) from the repo root (chaincode/Dockerfile) because chaincode/go.mod
+  # uses replace directives that point at sibling modules.
+  cc-itb:
+    profiles: [cc]
+    image: ${CC_IMAGE:-diploma-registry-cc}:${CC_VERSION:-1.0}
+    build:
+      context: ..
+      dockerfile: chaincode/Dockerfile
+    container_name: cc-diploma-registry-itb.local
+    hostname: cc-diploma-registry-itb.local
+    environment:
+      CHAINCODE_ID: ${CC_ID_ITB:-}
+      CHAINCODE_SERVER_ADDRESS: 0.0.0.0:${CC_PORT:-9999}
+      CHAINCODE_TLS_DISABLED: "true"
+    networks: [fabric]
+    restart: unless-stopped
+
+  cc-regulator:
+    profiles: [cc]
+    image: ${CC_IMAGE:-diploma-registry-cc}:${CC_VERSION:-1.0}
+    pull_policy: never   # built once by cc-itb
+    container_name: cc-diploma-registry-regulator.local
+    hostname: cc-diploma-registry-regulator.local
+    environment:
+      CHAINCODE_ID: ${CC_ID_REGULATOR:-}
+      CHAINCODE_SERVER_ADDRESS: 0.0.0.0:${CC_PORT:-9999}
+      CHAINCODE_TLS_DISABLED: "true"
+    networks: [fabric]
+    restart: unless-stopped
+
+  cc-univb:
+    profiles: [cc]
+    image: ${CC_IMAGE:-diploma-registry-cc}:${CC_VERSION:-1.0}
+    pull_policy: never   # built once by cc-itb
+    container_name: cc-diploma-registry-univb.local
+    hostname: cc-diploma-registry-univb.local
+    environment:
+      CHAINCODE_ID: ${CC_ID_UNIVB:-}
+      CHAINCODE_SERVER_ADDRESS: 0.0.0.0:${CC_PORT:-9999}
+      CHAINCODE_TLS_DISABLED: "true"
+    networks: [fabric]
+    restart: unless-stopped

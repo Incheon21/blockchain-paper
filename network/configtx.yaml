@@ -1,0 +1,172 @@
+# Channel configuration for `diplomas`.
+# configtxgen runs in a container (see scripts/lib.sh); /organizations and
+# /config are bind mounts. Each org is both an application org and an orderer
+# org (one Raft orderer per org), so no org holds an ordering majority.
+---
+Organizations:
+  - &ITB
+    Name: ITBMSP
+    ID: ITBMSP
+    MSPDir: /organizations/peerOrganizations/itb.local/msp
+    Policies:
+      Readers:
+        Type: Signature
+        Rule: "OR('ITBMSP.member')"
+      Writers:
+        Type: Signature
+        Rule: "OR('ITBMSP.member')"
+      Admins:
+        Type: Signature
+        Rule: "OR('ITBMSP.admin')"
+      Endorsement:
+        Type: Signature
+        Rule: "OR('ITBMSP.peer')"
+    OrdererEndpoints:
+      - orderer0.itb.local:7050
+    AnchorPeers:
+      - Host: peer0.itb.local
+        Port: 7051
+
+  - &Regulator
+    Name: RegulatorMSP
+    ID: RegulatorMSP
+    MSPDir: /organizations/peerOrganizations/regulator.local/msp
+    Policies:
+      Readers:
+        Type: Signature
+        Rule: "OR('RegulatorMSP.member')"
+      Writers:
+        Type: Signature
+        Rule: "OR('RegulatorMSP.member')"
+      Admins:
+        Type: Signature
+        Rule: "OR('RegulatorMSP.admin')"
+      Endorsement:
+        Type: Signature
+        Rule: "OR('RegulatorMSP.peer')"
+    OrdererEndpoints:
+      - orderer0.regulator.local:8050
+    AnchorPeers:
+      - Host: peer0.regulator.local
+        Port: 8051
+
+  - &UnivB
+    Name: UnivBMSP
+    ID: UnivBMSP
+    MSPDir: /organizations/peerOrganizations/univb.local/msp
+    Policies:
+      Readers:
+        Type: Signature
+        Rule: "OR('UnivBMSP.member')"
+      Writers:
+        Type: Signature
+        Rule: "OR('UnivBMSP.member')"
+      Admins:
+        Type: Signature
+        Rule: "OR('UnivBMSP.admin')"
+      Endorsement:
+        Type: Signature
+        Rule: "OR('UnivBMSP.peer')"
+    OrdererEndpoints:
+      - orderer0.univb.local:9050
+    AnchorPeers:
+      - Host: peer0.univb.local
+        Port: 9051
+
+Capabilities:
+  Channel: &ChannelCapabilities
+    V2_0: true
+  Orderer: &OrdererCapabilities
+    V2_0: true
+  # V2_5 enables PurgePrivateData (used for right-to-erasure).
+  Application: &ApplicationCapabilities
+    V2_5: true
+
+Application: &ApplicationDefaults
+  Organizations:
+  Policies:
+    Readers:
+      Type: ImplicitMeta
+      Rule: "ANY Readers"
+    Writers:
+      Type: ImplicitMeta
+      Rule: "ANY Writers"
+    Admins:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Admins"
+    LifecycleEndorsement:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Endorsement"
+    Endorsement:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Endorsement"
+  Capabilities:
+    <<: *ApplicationCapabilities
+
+Orderer: &OrdererDefaults
+  OrdererType: etcdraft
+  EtcdRaft:
+    Consenters:
+      - Host: orderer0.itb.local
+        Port: 7050
+        ClientTLSCert: /organizations/peerOrganizations/itb.local/orderers/orderer0.itb.local/tls/server.crt
+        ServerTLSCert: /organizations/peerOrganizations/itb.local/orderers/orderer0.itb.local/tls/server.crt
+      - Host: orderer0.regulator.local
+        Port: 8050
+        ClientTLSCert: /organizations/peerOrganizations/regulator.local/orderers/orderer0.regulator.local/tls/server.crt
+        ServerTLSCert: /organizations/peerOrganizations/regulator.local/orderers/orderer0.regulator.local/tls/server.crt
+      - Host: orderer0.univb.local
+        Port: 9050
+        ClientTLSCert: /organizations/peerOrganizations/univb.local/orderers/orderer0.univb.local/tls/server.crt
+        ServerTLSCert: /organizations/peerOrganizations/univb.local/orderers/orderer0.univb.local/tls/server.crt
+  BatchTimeout: 2s
+  BatchSize:
+    MaxMessageCount: 10
+    AbsoluteMaxBytes: 99 MB
+    PreferredMaxBytes: 512 KB
+  Organizations:
+  Policies:
+    Readers:
+      Type: ImplicitMeta
+      Rule: "ANY Readers"
+    Writers:
+      Type: ImplicitMeta
+      Rule: "ANY Writers"
+    Admins:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Admins"
+    BlockValidation:
+      Type: ImplicitMeta
+      Rule: "ANY Writers"
+  Capabilities:
+    <<: *OrdererCapabilities
+
+Channel: &ChannelDefaults
+  Policies:
+    Readers:
+      Type: ImplicitMeta
+      Rule: "ANY Readers"
+    Writers:
+      Type: ImplicitMeta
+      Rule: "ANY Writers"
+    Admins:
+      Type: ImplicitMeta
+      Rule: "MAJORITY Admins"
+  Capabilities:
+    <<: *ChannelCapabilities
+
+Profiles:
+  DiplomasChannel:
+    <<: *ChannelDefaults
+    Orderer:
+      <<: *OrdererDefaults
+      Organizations:
+        - *ITB
+        - *Regulator
+        - *UnivB
+    Application:
+      <<: *ApplicationDefaults
+      Organizations:
+        - *ITB
+        - *Regulator
+        - *UnivB
