@@ -40,3 +40,17 @@ native-app-up:
 
 native-app-down:
 	@bash native-fabric/app.sh down
+
+# One-command demo on the REAL ledger (no Docker): Fabric + app + frontend + sample data. See native-fabric/demo.sh.
+.PHONY: demo-native-fabric demo-native-fabric-stop demo-native-fabric-reset demo-native-fabric-follow
+demo-native-fabric:
+	@bash native-fabric/demo.sh start
+
+demo-native-fabric-stop:
+	@bash native-fabric/demo.sh stop
+
+demo-native-fabric-reset:
+	@bash native-fabric/demo.sh reset
+
+demo-native-fabric-follow:
+	@bash native-fabric/demo.sh follow

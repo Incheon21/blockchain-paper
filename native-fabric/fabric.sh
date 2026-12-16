@@ -276,6 +276,8 @@ start_peers() {
 join_peers() {
   local o
   for o in $ORGS; do
+    # /healthz answers before the gRPC endpoint accepts connections (seen on restart): wait for gRPC itself
+    wait_for "peer $o gRPC" 30 cli_as "$o" "$(admin_of "$o")" peer channel list || die "peer0.$(domain_of "$o") gRPC endpoint not reachable; see $LOG_DIR/peer-$o.log"
     if cli_as "$o" "$(admin_of "$o")" peer channel list 2>&1 | grep -qx "$CHANNEL"; then info "peer0.$(domain_of "$o") already joined"; continue; fi
     log "joining peer0.$(domain_of "$o") to $CHANNEL"
     cli_as "$o" "$(admin_of "$o")" peer channel join -b "$ART_DIR/$CHANNEL.block" 2>&1 | sed 's/^/    /' >&2 || die "peer join failed for $o"
