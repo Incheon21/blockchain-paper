@@ -118,3 +118,60 @@ func TestDevAuthDefaultsAndOff(t *testing.T) {
 		}
 	}
 }
+
+func TestDevAuthRealLedgerNeedsExplicitAckAndLoopback(t *testing.T) {
+	base := map[string]string{"DEV_AUTH": "1", "ORACLE_API_KEY": "k", "ALLOW_MEMORY_STORE": "1", "FABRIC_PEER_ENDPOINT_ITB": "a:1"}
+	with := func(extra map[string]string) error {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for k, v := range extra {
+			m[k] = v
+		}
+		g, e := env(m)
+		c, err := Load(g, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Validate()
+	}
+	ack := DevAuthRealLedgerAck
+	if err := with(map[string]string{"DEV_AUTH_REAL_LEDGER": ack, "LISTEN_ADDR": "127.0.0.1:8080"}); err != nil {
+		t.Fatalf("acknowledged loopback run must be allowed: %v", err)
+	}
+	if err := with(map[string]string{"DEV_AUTH_REAL_LEDGER": ack, "LISTEN_ADDR": "localhost:8080"}); err != nil {
+		t.Fatalf("localhost must count as loopback: %v", err)
+	}
+	for name, extra := range map[string]map[string]string{
+		"no ack":              {"LISTEN_ADDR": "127.0.0.1:8080"},
+		"wrong ack":           {"DEV_AUTH_REAL_LEDGER": "1", "LISTEN_ADDR": "127.0.0.1:8080"},
+		"all interfaces":      {"DEV_AUTH_REAL_LEDGER": ack, "LISTEN_ADDR": ":8080"},
+		"wildcard v4":         {"DEV_AUTH_REAL_LEDGER": ack, "LISTEN_ADDR": "0.0.0.0:8080"},
+		"lan address":         {"DEV_AUTH_REAL_LEDGER": ack, "LISTEN_ADDR": "192.168.1.10:8080"},
+		"ack without DEVAUTH": {"DEV_AUTH": "", "DEV_AUTH_REAL_LEDGER": ack, "LISTEN_ADDR": "127.0.0.1:8080"},
+	} {
+		err := with(extra)
+		if name == "ack without DEVAUTH" {
+			// Without DEV_AUTH the override does nothing, and an OIDC issuer is required as before.
+			if err == nil {
+				t.Fatalf("%s: OIDC_ISSUER is still required without DEV_AUTH", name)
+			}
+			continue
+		}
+		if err == nil {
+			t.Fatalf("%s must be refused", name)
+		}
+	}
+}
+
+func TestIsLoopbackListen(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"127.0.0.1:8080": true, "[::1]:8080": true, "localhost:1": true,
+		":8080": false, "0.0.0.0:8080": false, "[::]:8080": false, "10.0.0.5:8080": false, "8080": false, "": false,
+	} {
+		if got := IsLoopbackListen(addr); got != want {
+			t.Errorf("IsLoopbackListen(%q) = %v, want %v", addr, got, want)
+		}
+	}
+}

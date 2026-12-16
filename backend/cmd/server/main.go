@@ -199,7 +199,7 @@ func run(log *slog.Logger) error {
 			return err
 		}
 		srv.Dev = dev
-		fmt.Fprintln(os.Stderr, devauth.Warning(cfg.ListenAddr, cfg.OIDCIssuer))
+		fmt.Fprintln(os.Stderr, devauth.Warning(cfg.ListenAddr, cfg.OIDCIssuer, !cfg.FabricMock))
 	}
 
 	go reconcileLoop(ctx, log, iss, cfg)

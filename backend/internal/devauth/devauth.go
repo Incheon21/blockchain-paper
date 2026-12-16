@@ -162,15 +162,19 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 // Warning is the multi-line text printed at startup when DEV_AUTH=1.
-func Warning(listenAddr, issuer string) string {
+func Warning(listenAddr, issuer string, realLedger bool) string {
 	line := strings.Repeat("!", 78)
+	reason := "!! This is only allowed because FABRIC_MOCK=1 (simulated in-memory ledger)."
+	if realLedger {
+		reason = "!! REAL LEDGER: allowed only by DEV_AUTH_REAL_LEDGER and a loopback LISTEN_ADDR. Anyone on THIS\n!! machine can act as any persona on a real Fabric network. Local demo use only."
+	}
 	return fmt.Sprintf(`%[1]s
 !! DEV_AUTH=1  -  DEVELOPMENT LOGIN WITHOUT PASSWORDS. DEMO ONLY.
 !!
 !! POST /dev/token on %[2]s hands a signed token for ANY demo persona
 !! (regulator, registrar, admin, student) to ANYONE who can reach this port.
 !! Real authentication (Keycloak / OIDC) is NOT in use. Issuer: %[3]s
-!! This is only allowed because FABRIC_MOCK=1 (simulated in-memory ledger).
+%[4]s
 !! Never expose this process to a network and never run it in front of real data.
-%[1]s`, line, listenAddr, issuer)
+%[1]s`, line, listenAddr, issuer, reason)
 }

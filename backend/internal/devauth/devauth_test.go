@@ -232,7 +232,7 @@ func TestPersonasMatchDemoRealm(t *testing.T) {
 }
 
 func TestWarningNamesTheRisk(t *testing.T) {
-	w := devauth.Warning("127.0.0.1:8080", issuer)
+	w := devauth.Warning("127.0.0.1:8080", issuer, false)
 	if strings.Count(w, "\n") < 6 || !strings.Contains(w, "DEV_AUTH=1") || !strings.Contains(w, "FABRIC_MOCK=1") {
 		t.Fatal(w)
 	}
