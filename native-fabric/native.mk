@@ -54,3 +54,8 @@ demo-native-fabric-reset:
 
 demo-native-fabric-follow:
 	@bash native-fabric/demo.sh follow
+
+# Issue many diplomas at once on the running real-ledger demo: make demo-native-fabric-issue ORG=itb COUNT=20 [NAME=Teknik]
+.PHONY: demo-native-fabric-issue
+demo-native-fabric-issue:
+	@python3 native-fabric/issue-bulk.py --org $(or $(ORG),itb) --count $(or $(COUNT),10) $(if $(NAME),--name "$(NAME)")
