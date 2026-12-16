@@ -37,3 +37,6 @@ network/fabric-samples/
 
 # Local document storage; never commit real student records
 storage/
+
+# Generated e2e Keycloak realm variant (password grants enabled)
+infra/keycloak/realm-ijazah.e2e.json
