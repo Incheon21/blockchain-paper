@@ -45,3 +45,6 @@ infra/keycloak/realm-ijazah.e2e.json
 # Demo package: sample PDFs written by `make demo` (demo-seed); only the folder placeholder is tracked
 demo/samples/*
 !demo/samples/.gitkeep
+
+# Native demo (make demo-native): binaries, logs, pid files, oracle key and store
+.demo-native/

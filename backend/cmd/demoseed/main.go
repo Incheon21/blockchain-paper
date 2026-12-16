@@ -34,6 +34,7 @@ func main() {
 	flag.StringVar(&c.SiakadKey, "siakad-key", os.Getenv("SIAKAD_API_KEY"), "SIAKAD API key")
 	flag.StringVar(&c.OutDir, "out", getenv("DEMO_SAMPLES_DIR", "/samples"), "folder the sample PDFs and README.txt are written to")
 	flag.StringVar(&c.FrontendURL, "frontend", getenv("FRONTEND_URL", "http://localhost:5173"), "public frontend URL printed in README.txt")
+	flag.BoolVar(&c.DevAuth, "dev-auth", false, "native demo: get tokens from the backend's POST /dev/token (DEV_AUTH=1) instead of Keycloak")
 	flag.DurationVar(&c.Wait, "wait", 4*time.Minute, "how long to wait for the backend and Keycloak")
 	flag.Parse()
 

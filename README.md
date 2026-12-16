@@ -2,7 +2,7 @@
 
 Research and prototype implementation of a university diploma registry on Hyperledger Fabric. A consortium of issuing universities and an independent regulator share one ledger of diploma hashes and lifecycle status. The registry answers two questions at verification time: does the presented file match what the issuer recorded, and does the issuer's academic system still say the holder graduated. Student data and PDFs stay off-chain.
 
-**Demo for testers and presenters:** `make demo` starts the whole application in Docker with a simulated ledger (no Fabric network) and seeded sample diplomas; the tester guide (`DEMO.md`, Indonesian) is kept locally and is not part of the repository.
+**Demo for testers and presenters:** `make demo` starts the whole application in Docker with a simulated ledger (no Fabric network) and seeded sample diplomas; the tester guide (`DEMO.md`, Indonesian) is kept locally and is not part of the repository. Without Docker: `make demo-native` runs the real SIAKAD mock, oracle and backend (simulated ledger, passwordless dev login) plus the Vite dev server as plain processes; it needs only Go and Node (`make demo-native-stop` stops it).
 
 ## Current status
 

@@ -11,6 +11,7 @@ Requires Node 20.19+ (developed on Node 26) and npm.
 npm install
 npm run dev:mock   # no backend needed: mock API on :8081 + Vite on :5173, fake role-picker login
 npm run dev        # real backend (VITE_API_URL, default http://localhost:8080/api/v1) + real Keycloak
+npm run dev:native # Vite only, persona picker + REAL tokens from the backend's POST /dev/token (backend with DEV_AUTH=1, FABRIC_MOCK=1)
 ```
 
 | Script | What it does |
@@ -18,10 +19,12 @@ npm run dev        # real backend (VITE_API_URL, default http://localhost:8080/a
 | `npm run dev:mock` | Starts `mock/server.mjs` (port `MOCK_PORT`, default 8081) and Vite with `VITE_MOCK_AUTH=1` |
 | `npm run mock:api` | Only the mock API |
 | `npm run dev` | Vite against the real backend and Keycloak |
+| `npm run dev:native` | Vite with `VITE_DEV_AUTH=1` (native demo, started by `make demo-native`). The login page shows a persona picker (the eight users of the Docker demo realm), gets a real signed token from `POST <backend>/dev/token` and every API call carries it. Dev banner is shown; no passwords, nothing about real sign-in is exercised |
+| `npm run check:bundle` | builds twice and fails if a normal build (no `VITE_DEV_AUTH`) contains the dev-auth code (`/dev/token`, the dev session key); also checks the `VITE_DEV_AUTH=1` build does contain it |
 | `npm run typecheck` / `lint` / `test` / `build` | tsc, eslint, vitest, production build into `dist/` |
 
 Configuration (Vite env, see `.env.example`): `VITE_API_URL`, `VITE_OIDC_AUTHORITY`
-(default `http://localhost:8180/realms/ijazah`), `VITE_OIDC_CLIENT_ID` (default `frontend`), `VITE_MOCK_AUTH`.
+(default `http://localhost:8180/realms/ijazah`), `VITE_OIDC_CLIENT_ID` (default `frontend`), `VITE_MOCK_AUTH`, `VITE_DEV_AUTH`.
 Real mode needs the Keycloak client `frontend` (public, PKCE) with redirect URI `http://localhost:5173/*`
 (see `contracts/identities.md`). The OIDC callback route is `/auth/callback`.
 
@@ -34,7 +37,7 @@ Real mode needs the Keycloak client `frontend` (public, PKCE) with redirect URI 
 | `/s/:token` | anyone with the link | Share view: verdict, expiry, PDF link |
 | `/institution` | `institution-registrar`, `institution-admin` | Issue (registrar), list with status, download PDF, revoke with reason code and confirmation, replace with corrected claims, erase holder data (admin). Each action is tracked as in progress / recorded / failed with the oracle and chaincode rejection reasons; a 502 stays "in progress" because the backend keeps the request in its outbox |
 | `/student` | `student` | Own diplomas, create share link with expiry, copy, revoke |
-| `/regulator` | `regulator-admin` | Issuers (register, enable/disable), oracle keys (register, revoke), audit trail with hash-chain verify. No personal data is shown |
+| `/regulator` | `regulator-admin` | Issuers (register, enable/disable), oracle keys (register, revoke), audit trail with hash-chain verify and, when filtered by reference number, the diploma's on-chain history (tx id, time, status, version) from `GET /admin/audit?diplomaId=`. No personal data is shown |
 | `/login`, `/auth/callback` | | OIDC sign-in |
 
 Route guards (`src/auth/guards.tsx`) are a convenience only; the backend enforces authorization.

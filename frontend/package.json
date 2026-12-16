@@ -7,11 +7,13 @@
     "dev": "vite",
     "dev:mock": "node mock/dev.mjs",
     "mock:api": "node mock/server.mjs",
+    "dev:native": "node mock/native.mjs",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:bundle": "node scripts/check-bundle.mjs"
   },
   "dependencies": {
     "oidc-client-ts": "^3.5.0",

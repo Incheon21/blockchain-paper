@@ -4,6 +4,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"sort"
 	"strconv"
@@ -20,6 +21,14 @@ type Config struct {
 	OIDCIssuer   string
 	OIDCJWKSURL  string
 	OIDCAudience string
+	// DevAuth (DEV_AUTH=1) mounts /dev/jwks, /dev/users and /dev/token and signs tokens locally
+	// instead of using Keycloak. Native demo only; Validate requires FABRIC_MOCK=1.
+	DevAuth bool
+	// DevAuthRealLedger lets DEV_AUTH run in front of a REAL Fabric ledger on one machine (video demo,
+	// local development). It needs the exact acknowledgement string in DEV_AUTH_REAL_LEDGER and a
+	// loopback-only LISTEN_ADDR (127.0.0.1 or localhost), so the passwordless login cannot be reached
+	// from the network.
+	DevAuthRealLedger bool
 
 	OracleURL    string
 	OracleAPIKey string
@@ -102,6 +111,17 @@ func Load(getenv func(string) string, environ func() []string) (*Config, error) 
 		AllowMemoryStore:   str("ALLOW_MEMORY_STORE", "") == "1",
 		MockRequireEmptyDB: str("MOCK_REQUIRE_EMPTY_DB", "") == "1",
 	}
+	c.DevAuth = str("DEV_AUTH", "") == "1"
+	c.DevAuthRealLedger = str("DEV_AUTH_REAL_LEDGER", "") == DevAuthRealLedgerAck
+	if c.DevAuth {
+		// Defaults that only exist under DEV_AUTH: the local issuer and its own JWKS endpoint.
+		if c.OIDCIssuer == "" {
+			c.OIDCIssuer = "http://localhost:8080/dev"
+		}
+		if c.OIDCJWKSURL == "" {
+			c.OIDCJWKSURL = "http://" + loopbackHostPort(c.ListenAddr) + "/dev/jwks"
+		}
+	}
 	c.CORSOrigins = splitList(str("CORS_ORIGINS", "http://localhost:5173"))
 	var err error
 	dur := func(k, def string) time.Duration {
@@ -169,6 +189,14 @@ func resolveOrg(suffix string) (msp, domain string) {
 
 // Validate rejects unsafe or incomplete configuration.
 func (c *Config) Validate() error {
+	if c.DevAuth && !c.FabricMock {
+		if !c.DevAuthRealLedger {
+			return fmt.Errorf("DEV_AUTH=1 is allowed only together with FABRIC_MOCK=1: it issues tokens without passwords and must never sit in front of a real ledger (local single-machine demos can opt in with DEV_AUTH_REAL_LEDGER=%s and a loopback LISTEN_ADDR)", DevAuthRealLedgerAck)
+		}
+		if !IsLoopbackListen(c.ListenAddr) {
+			return fmt.Errorf("DEV_AUTH with a real ledger requires LISTEN_ADDR bound to loopback (for example 127.0.0.1:8080), got %q", c.ListenAddr)
+		}
+	}
 	if c.OIDCIssuer == "" {
 		return fmt.Errorf("OIDC_ISSUER is required")
 	}
@@ -182,6 +210,37 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("ORACLE_API_KEY is required unless ORACLE_MOCK=1")
 	}
 	return nil
+}
+
+// loopbackHostPort turns a listen address (":8080", "0.0.0.0:8080", "127.0.0.1:9") into a host:port
+// this process can dial on the local machine.
+// DevAuthRealLedgerAck is the exact value DEV_AUTH_REAL_LEDGER must carry to run the passwordless
+// login in front of a real ledger. It is deliberately long so it is never set by accident.
+const DevAuthRealLedgerAck = "I_UNDERSTAND_THERE_ARE_NO_PASSWORDS"
+
+// IsLoopbackListen reports whether a listen address is explicitly bound to the loopback interface.
+// An empty host (":8080") or a wildcard binds every interface and does not qualify.
+func IsLoopbackListen(listen string) bool {
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil || host == "" {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func loopbackHostPort(listen string) string {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return "127.0.0.1:8080"
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, port)
 }
 
 func splitList(s string) []string {

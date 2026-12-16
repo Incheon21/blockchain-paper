@@ -19,6 +19,7 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/api"
 	"github.com/Incheon21/blockchain-paper/backend/internal/auth"
 	"github.com/Incheon21/blockchain-paper/backend/internal/config"
+	"github.com/Incheon21/blockchain-paper/backend/internal/devauth"
 	"github.com/Incheon21/blockchain-paper/backend/internal/fabric"
 	"github.com/Incheon21/blockchain-paper/backend/internal/model"
 	"github.com/Incheon21/blockchain-paper/backend/internal/oracle"
@@ -191,6 +192,14 @@ func run(log *slog.Logger) error {
 		Verification: ver, Issuance: iss, Shares: &service.Shares{Store: st, Verifier: ver},
 		Erasure: &service.Erasure{Ledger: ledger, Oracle: orc, Store: st, OracleTimeout: cfg.OracleTimeout}, Admin: service.NewAdmin(ledger, orc, st, cfg.KnownIssuers),
 		TrustProxy: cfg.TrustProxy,
+	}
+	if cfg.DevAuth {
+		dev, err := devauth.New(cfg.OIDCIssuer, cfg.OIDCAudience)
+		if err != nil {
+			return err
+		}
+		srv.Dev = dev
+		fmt.Fprintln(os.Stderr, devauth.Warning(cfg.ListenAddr, cfg.OIDCIssuer, !cfg.FabricMock))
 	}
 
 	go reconcileLoop(ctx, log, iss, cfg)

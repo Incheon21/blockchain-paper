@@ -35,6 +35,9 @@ type Server struct {
 	Admin        *service.Admin
 	// TrustProxy makes the rate limiter use X-Forwarded-For.
 	TrustProxy bool
+	// Dev, when not nil, mounts the DEV_AUTH endpoints (/dev/jwks, /dev/users, /dev/token). Only the
+	// server binary sets it, and only when DEV_AUTH=1.
+	Dev interface{ Mount(*http.ServeMux) }
 
 	limiter *rateLimiter
 }
@@ -83,6 +86,10 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET "+p+"/admin/audit", regulator(s.auditTrail))
 	mux.Handle("POST "+p+"/admin/audit/verify-chain", regulator(s.verifyChain))
 	mux.Handle("POST "+p+"/admin/erasure/{diplomaId}", erasers(s.erase))
+
+	if s.Dev != nil {
+		s.Dev.Mount(mux)
+	}
 
 	return s.logging(s.securityHeaders(s.cors(mux)))
 }

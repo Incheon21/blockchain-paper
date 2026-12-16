@@ -6,15 +6,15 @@ import { ErrorBoundary } from './ErrorBoundary';
 
 export function Layout() {
   const { t, lang, setLang } = useI18n();
-  const { user, status, logout, mock } = useAuth();
+  const { user, status, logout, mock, devAuth } = useAuth();
   return (
     <>
       <a className="skip" href="#main">
         {t('nav.skip')}
       </a>
-      {mock && (
+      {(mock || devAuth) && (
         <div className="devbar" role="note">
-          {t('dev.banner')}
+          {devAuth ? t('dev.bannerNative') : t('dev.banner')}
         </div>
       )}
       <header className="site-header">

@@ -118,7 +118,7 @@ export function createApi(getToken: TokenGetter = () => null, fetchImpl: typeof 
       const data = await request<unknown>('GET', `/admin/audit${q}`);
       if (Array.isArray(data)) return { entries: data };
       const d = (data ?? {}) as Partial<AuditView>;
-      return { entries: Array.isArray(d.entries) ? d.entries : [], anchors: d.anchors };
+      return { entries: Array.isArray(d.entries) ? d.entries : [], anchors: d.anchors, history: Array.isArray(d.history) ? d.history : undefined };
     },
     verifyChain: () => request<ChainVerifyResult>('POST', '/admin/audit/verify-chain'),
     eraseHolder: (diplomaId: string) => request<unknown>('POST', `/admin/erasure/${enc(diplomaId)}`),

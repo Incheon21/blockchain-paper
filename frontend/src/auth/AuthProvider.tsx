@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { UserManager, WebStorageStateStore, type User } from 'oidc-client-ts';
-import { homeFor, userFromToken, type SessionUser } from './roles';
+import { decodeJwtPayload, homeFor, userFromToken, type SessionUser } from './roles';
 import { MOCK_PERSONAS, mockToken } from './mock';
+import { DEV_AUTH, DEV_PERSONAS, DEV_SESSION_KEY, fetchDevToken, sessionKeyKnown, tokenExpired } from './devAuth';
 
 export const MOCK_AUTH = import.meta.env.VITE_MOCK_AUTH === '1';
 const AUTHORITY = (import.meta.env.VITE_OIDC_AUTHORITY as string | undefined) ?? 'http://localhost:8180/realms/ijazah';
@@ -14,6 +15,8 @@ export interface AuthContextValue {
   status: AuthStatus;
   user: SessionUser | null;
   mock: boolean;
+  /** Native demo: persona picker, but the token is a real one from the backend's /dev/token. */
+  devAuth: boolean;
   /** Real mode: redirect to Keycloak. Mock mode: pass a persona id. */
   login: (opts?: { returnTo?: string; personaId?: string }) => Promise<void>;
   logout: () => Promise<void>;
@@ -37,6 +40,16 @@ function createManager(): UserManager {
   });
 }
 
+function devUser(): SessionUser | null {
+  const raw = sessionStorage.getItem(DEV_SESSION_KEY);
+  if (!raw) return null;
+  if (tokenExpired(decodeJwtPayload(raw))) {
+    sessionStorage.removeItem(DEV_SESSION_KEY);
+    return null;
+  }
+  return userFromToken(raw);
+}
+
 function mockUser(personaId: string | null): SessionUser | null {
   const p = MOCK_PERSONAS.find((x) => x.id === personaId);
   return p ? userFromToken(mockToken(p)) : null;
@@ -46,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<SessionUser | null>(null);
   const tokenRef = useRef<string | null>(null);
-  const manager = useMemo(() => (MOCK_AUTH ? null : createManager()), []);
+  const manager = useMemo(() => (MOCK_AUTH || DEV_AUTH ? null : createManager()), []);
   const getToken = useCallback(() => tokenRef.current, []);
 
   const apply = useCallback((u: SessionUser | null) => {
@@ -61,6 +74,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (MOCK_AUTH) {
       apply(mockUser(sessionStorage.getItem(MOCK_KEY)));
       return;
+    }
+    if (DEV_AUTH) {
+      const restored = devUser();
+      if (!restored) {
+        apply(null);
+        return;
+      }
+      // The backend's signing key is regenerated on every restart: drop a session it can no longer verify.
+      let alive = true;
+      void sessionKeyKnown(restored.accessToken).then((known) => {
+        if (!alive) return;
+        if (!known) sessionStorage.removeItem(DEV_SESSION_KEY);
+        apply(known ? restored : null);
+      });
+      return () => {
+        alive = false;
+      };
     }
     if (!manager) return;
     let alive = true;
@@ -86,8 +116,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       user,
       mock: MOCK_AUTH,
+      devAuth: DEV_AUTH,
       getToken,
       async login(opts) {
+        if (DEV_AUTH) {
+          const token = await fetchDevToken(opts?.personaId ?? DEV_PERSONAS[0].id);
+          sessionStorage.setItem(DEV_SESSION_KEY, token);
+          apply(userFromToken(token));
+          return;
+        }
         if (MOCK_AUTH) {
           const id = opts?.personaId ?? MOCK_PERSONAS[0].id;
           sessionStorage.setItem(MOCK_KEY, id);
@@ -97,6 +134,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await manager?.signinRedirect({ state: { returnTo: opts?.returnTo ?? '/' } });
       },
       async logout() {
+        if (DEV_AUTH) {
+          sessionStorage.removeItem(DEV_SESSION_KEY);
+          apply(null);
+          return;
+        }
         if (MOCK_AUTH) {
           sessionStorage.removeItem(MOCK_KEY);
           apply(null);

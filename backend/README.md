@@ -29,7 +29,7 @@ docker build -f backend/Dockerfile --target backend-demo -t diploma-backend-demo
 
 `backend -healthcheck` does one GET to `/healthz` (database ping) on `LISTEN_ADDR` and exits 0 or 1; the image has no shell or wget, so the Dockerfile and compose files use it as the healthcheck.
 
-`cmd/demoseed` is a one-shot tool for the demo stack (`make demo`, `../DEMO.md`): it logs in through the Keycloak token endpoint with the demo-only client `demo-seed` (exists only in `infra/keycloak/realm-ijazah.demo.json`), issues, revokes and replaces diplomas through this REST API and writes sample PDFs plus a README with the expected verdicts. Tests run it against the real handlers over the fake ledger.
+`cmd/demoseed` is a one-shot tool for the demo stack (`make demo`, `../DEMO.md`): it logs in through the Keycloak token endpoint with the demo-only client `demo-seed` (exists only in `infra/keycloak/realm-ijazah.demo.json`), issues, revokes and replaces diplomas through this REST API and writes sample PDFs plus a README with the expected verdicts. Tests run it against the real handlers over the fake ledger. With `-dev-auth` it gets its tokens from `POST /dev/token` of a backend started with `DEV_AUTH=1` instead of Keycloak (native demo, `make demo-native`); the Docker flow is unchanged.
 
 Tests and checks:
 
@@ -56,6 +56,7 @@ Names follow `contracts/identities.md`. Defaults in brackets.
 | `CORS_ORIGINS` [`http://localhost:5173`] | comma separated allow-list; never `*` |
 | `DATABASE_URL` | PostgreSQL URL. Empty is allowed only with `FABRIC_MOCK=1` or `ALLOW_MEMORY_STORE=1` (memory store) |
 | `OIDC_ISSUER`, `OIDC_AUDIENCE` [`backend`] | expected `iss` and `aud` |
+| `DEV_AUTH` | `1` = native demo only: the backend signs RS256 tokens itself and serves `GET /dev/jwks`, `GET /dev/users`, `POST /dev/token {"user":"<persona>"}` (the eight users of the demo realm, no passwords). **Refuses to start unless `FABRIC_MOCK=1`**, prints a warning banner, and the routes do not exist otherwise. Under `DEV_AUTH` the defaults are `OIDC_ISSUER=http://localhost:8080/dev` and `OIDC_JWKS_URL=http://127.0.0.1:<port>/dev/jwks`; the normal `auth.Validator` checks the tokens unchanged (`internal/devauth`) |
 | `OIDC_JWKS_URL` [`<issuer>/protocol/openid-connect/certs`] | override when the issuer host is not reachable from the backend |
 | `ORACLE_URL` [`http://localhost:8090`], `ORACLE_API_KEY`, `ORACLE_TIMEOUT` [`10s`], `ORACLE_MOCK` | oracle access (`Authorization: Bearer`) |
 | `FABRIC_MOCK` | `1` = fake ledger |
