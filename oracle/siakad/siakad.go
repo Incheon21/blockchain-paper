@@ -1,5 +1,5 @@
 // package siakad nyambungin oracle ke sistem akademik kampus, formatnya di
-// contracts/siakad.openapi.yaml.
+// docs/api/siakad.openapi.yaml.
 package siakad
 
 import (

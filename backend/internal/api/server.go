@@ -1,4 +1,4 @@
-// package api isinya REST API sesuai contracts/backend.openapi.yaml.
+// package api isinya REST API sesuai docs/api/backend.openapi.yaml.
 package api
 
 import (

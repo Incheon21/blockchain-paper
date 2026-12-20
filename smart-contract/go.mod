@@ -1,4 +1,4 @@
-module github.com/Incheon21/blockchain-paper/chaincode
+module github.com/Incheon21/blockchain-paper/smart-contract
 
 go 1.26.0
 

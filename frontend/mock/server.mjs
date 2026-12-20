@@ -1,4 +1,4 @@
-// tiruan contracts/backend.openapi.yaml buat ngembangin frontend, datanya sintetis dan di memori.
+// tiruan docs/api/backend.openapi.yaml buat ngembangin frontend, datanya sintetis dan di memori.
 // ada tambahan di luar openapi:
 //   GET  /api/v1/diplomas/{id}/pdf
 //   GET  /mock/samples/{name}.pdf      (pdf contoh yang hash-nya cocok)

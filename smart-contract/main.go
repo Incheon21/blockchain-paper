@@ -11,7 +11,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Incheon21/blockchain-paper/chaincode/registry"
+	"github.com/Incheon21/blockchain-paper/smart-contract/registry"
 	"github.com/hyperledger/fabric-chaincode-go/v2/shim"
 	"github.com/hyperledger/fabric-contract-api-go/v2/contractapi"
 )

@@ -1,6 +1,6 @@
 .PHONY: demo-native demo-native-stop demo-native-status demo-native-logs demo-native-reset demo-native-oracle-stop demo-native-oracle-start demo-native-ledger doctor fmt check check-docker check-native network-up network-down cc-deploy smoke app-up app-core-up app-down app-reset db-migrate db-seed demo demo-seed demo-down demo-reset demo-logs demo-status demo-config demo-oracle-stop demo-oracle-start
 
-MODULES := chaincode attestation oracle siakad-mock backend network/tools/attest
+MODULES := smart-contract attestation oracle siakad-mock backend network/tools/attest
 
 doctor:
 	@sh scripts/doctor.sh
@@ -26,7 +26,7 @@ check-docker:
 	@echo "== dockerfiles"
 	@go run scripts/dockercheck/main.go -dockerfile oracle/Dockerfile -context . || exit 1
 	@go run scripts/dockercheck/main.go -dockerfile backend/Dockerfile -context . || exit 1
-	@go run scripts/dockercheck/main.go -dockerfile chaincode/Dockerfile -context . || exit 1
+	@go run scripts/dockercheck/main.go -dockerfile smart-contract/Dockerfile -context . || exit 1
 	@go run scripts/dockercheck/main.go -dockerfile siakad-mock/Dockerfile -context siakad-mock || exit 1
 	@go run scripts/dockercheck/main.go -dockerfile frontend/Dockerfile -context frontend || exit 1
 	@sh scripts/check-demo-realm.sh

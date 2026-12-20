@@ -1,4 +1,4 @@
-// semua tipe api ditaro di sini, ngikutin contracts/backend.openapi.yaml
+// semua tipe api ditaro di sini, ngikutin docs/api/backend.openapi.yaml
 
 export const VERDICTS = ['VALID', 'INVALID', 'REVOKED', 'SUPERSEDED', 'NOT_FOUND', 'INCONCLUSIVE'] as const;
 export type Verdict = (typeof VERDICTS)[number];

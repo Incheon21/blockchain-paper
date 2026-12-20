@@ -1,4 +1,4 @@
-# dipake semua Dockerfile yang context-nya root repo (oracle, backend, chaincode)
+# dipake semua Dockerfile yang context-nya root repo (oracle, backend, smart-contract)
 .git
 **/.env
 **/.env.*
@@ -12,6 +12,6 @@ frontend
 network
 infra
 demo
-contracts
+docs
 scripts
 *.md

@@ -90,7 +90,7 @@ Browser menghitung hash PDF dan hanya mengirim hash tersebut, sehingga PDF tidak
 | Pseudonim pemegang (HMAC dari NIM) | Private data collection; blok hanya memuat hash-nya |
 | Nama, NIM, program studi, tanggal lulus, berkas PDF | Off-chain |
 
-Rancangan lengkap dan alasannya ada di [SMART_CONTRACT_PLAN.md](SMART_CONTRACT_PLAN.md).
+Rancangan lengkap dan alasannya ada di [docs/SMART_CONTRACT_PLAN.md](docs/SMART_CONTRACT_PLAN.md).
 
 ## 2. System requirement
 
@@ -176,7 +176,7 @@ make cc-deploy                   # jalur Docker
 
 Tahapan yang dijalankan:
 
-1. Membangun chaincode dari [chaincode/](chaincode/).
+1. Membangun chaincode dari [smart-contract/](smart-contract/).
 2. Membuat paket CCaaS untuk tiap organisasi dan memasangnya di peer masing-masing (`peer lifecycle chaincode install`).
 3. Menjalankan proses chaincode tiap organisasi (port 9991, 9992, 9993 pada jalur native).
 4. Menyetujui definisi chaincode dari ketiga organisasi (`approveformyorg`).
@@ -290,7 +290,7 @@ Untuk menguji lewat halaman web, gunakan `make demo-native-fabric` karena perint
 | `SIAKAD_URL`, `SIAKAD_API_KEY` | wajib | Alamat dan kunci API SIAKAD |
 | `SIAKAD_URL_<MSP>` | kosong | SIAKAD khusus per penerbit, misalnya `SIAKAD_URL_UNIVBMSP` |
 
-Untuk memakai SIAKAD sungguhan, sediakan API yang mengikuti [contracts/siakad.openapi.yaml](contracts/siakad.openapi.yaml), lalu ubah `SIAKAD_URL`. Semua nilai `dev-...` di atas hanya untuk pengembangan lokal.
+Untuk memakai SIAKAD sungguhan, sediakan API yang mengikuti [docs/api/siakad.openapi.yaml](docs/api/siakad.openapi.yaml), lalu ubah `SIAKAD_URL`. Semua nilai `dev-...` di atas hanya untuk pengembangan lokal.
 
 ## 6. Menjalankan aplikasi dan video demonstrasi
 
@@ -372,7 +372,7 @@ make native-fabric-inspect ARGS="privacy-check --term 'Budi Santoso' --term 1352
 
 ```text
 .
-├── chaincode/       Smart contract diploma-registry (Go) dan paket CCaaS
+├── smart-contract/  Smart contract diploma-registry (Go) dan paket CCaaS
 ├── attestation/     Modul atestasi: tanda tangan dan verifikasi Ed25519
 ├── oracle/          Layanan oracle yang membandingkan data dengan SIAKAD
 ├── siakad-mock/     Tiruan sistem akademik dengan data fiktif
@@ -381,11 +381,11 @@ make native-fabric-inspect ARGS="privacy-check --term 'Budi Santoso' --term 1352
 ├── native-fabric/   Private chain tanpa Docker, demo, smoke test, inspeksi ledger
 ├── network/         Private chain dengan Docker Compose
 ├── infra/           Keycloak, PostgreSQL, dan compose aplikasi
-├── contracts/       Spesifikasi OpenAPI backend, oracle, dan SIAKAD
+├── docs/            Rancangan smart contract dan spesifikasi OpenAPI (docs/api/)
 ├── scripts/         Pemeriksaan prasyarat dan skrip bantu
 ├── demo/            Banner demo dan PDF contoh yang dibuat otomatis
 ├── Makefile         Titik masuk semua perintah
-└── SMART_CONTRACT_PLAN.md   Rancangan smart contract dan rencana evaluasi
+└── LICENSE          Lisensi MIT
 ```
 
 ## 8. Pengujian
@@ -400,7 +400,7 @@ cd frontend && npm ci && npm test             # unit test antarmuka
 
 ## 9. Referensi antarmuka
 
-Spesifikasi REST tersedia dalam format OpenAPI: [backend](contracts/backend.openapi.yaml), [oracle](contracts/oracle.openapi.yaml), dan [SIAKAD](contracts/siakad.openapi.yaml).
+Spesifikasi REST tersedia dalam format OpenAPI: [backend](docs/api/backend.openapi.yaml), [oracle](docs/api/oracle.openapi.yaml), dan [SIAKAD](docs/api/siakad.openapi.yaml).
 
 ### Transaksi smart contract
 
@@ -423,7 +423,7 @@ Spesifikasi REST tersedia dalam format OpenAPI: [backend](contracts/backend.open
 - **Alasan pencabutan atau penggantian:** `ADMIN_ERROR`, `FRAUD_CONFIRMED`, `DOCUMENT_REISSUED`.
 - **Kode galat:** `E_UNAUTHORIZED`, `E_ISSUER_DISABLED`, `E_ISSUER_UNKNOWN`, `E_BAD_ARGUMENT`, `E_EXISTS`, `E_NOT_FOUND`, `E_INVALID_STATE`, `E_HOLDER_HAS_ACTIVE`, `E_ATTESTATION_<HASIL>`, dan `E_INTERNAL`.
 - **Event:** `IssuerChanged`, `OracleKeyChanged`, `DiplomaIssued`, `DiplomaRevoked`, `DiplomaReplaced`, `AuditAnchored`. Tidak ada event yang memuat data pribadi.
-- **Private data:** koleksi `holders_ITBMSP` dan `holders_UnivBMSP` hanya disimpan oleh penerbit terkait dan Regulator. Penerbit baru membutuhkan koleksi baru di [chaincode/collections_config.json](chaincode/collections_config.json) dan pembaruan definisi chaincode.
+- **Private data:** koleksi `holders_ITBMSP` dan `holders_UnivBMSP` hanya disimpan oleh penerbit terkait dan Regulator. Penerbit baru membutuhkan koleksi baru di [smart-contract/collections_config.json](smart-contract/collections_config.json) dan pembaruan definisi chaincode.
 
 ### Format atestasi v2
 

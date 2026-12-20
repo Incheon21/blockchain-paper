@@ -1,6 +1,6 @@
 # image chaincode (ccaas). context-nya ROOT REPO soalnya go.mod pake replace ke ../attestation:
 #
-#   docker build -f chaincode/Dockerfile -t diploma-registry-cc:dev .
+#   docker build -f smart-contract/Dockerfile -t diploma-registry-cc:dev .
 #
 # env pas jalan:
 #   CHAINCODE_SERVER_ADDRESS  biasanya 0.0.0.0:9999
@@ -12,10 +12,10 @@
 FROM golang:1.26 AS build
 WORKDIR /src
 COPY attestation/ attestation/
-COPY chaincode/go.mod chaincode/go.sum chaincode/
-RUN cd chaincode && go mod download
-COPY chaincode/ chaincode/
-RUN cd chaincode && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/diploma-registry .
+COPY smart-contract/go.mod smart-contract/go.sum smart-contract/
+RUN cd smart-contract && go mod download
+COPY smart-contract/ smart-contract/
+RUN cd smart-contract && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/diploma-registry .
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/diploma-registry /diploma-registry

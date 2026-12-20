@@ -1,8 +1,8 @@
 # University diploma registry: smart contract design
 
-Status: design plus implementation notes. The chaincode, attestation module, oracle and backend are implemented, unit-tested and have run on a local Fabric 2.5.9 network started as native processes (see README.md). Assumption: a small consortium of issuing universities and an independent regulator. These are proposed roles, not claims about actual institutional participation. The interfaces are summarized in [README.md](README.md#9-referensi-antarmuka), with the REST specs in [`contracts/`](contracts/); this document explains the reasoning and the evaluation plan.
+Status: design plus implementation notes. The chaincode, attestation module, oracle and backend are implemented, unit-tested and have run on a local Fabric 2.5.9 network started as native processes (see README.md). Assumption: a small consortium of issuing universities and an independent regulator. These are proposed roles, not claims about actual institutional participation. The interfaces are summarized in [README.md](../README.md#9-referensi-antarmuka), with the REST specs in [`docs/api/`](api/); this document explains the reasoning and the evaluation plan.
 
-What exists today: `chaincode/registry` implements the issuer registry, the oracle key registry, issuance with on-chain attestation verification, revocation, atomic replacement, reads, a separated `RegistryVerification` result, history, audit anchors, private-data holder tracking and erasure, with unit tests on an in-memory stub. Events and endorsement policies have been observed on the native network but have no automated test. `RegulatorMSP` is a bootstrap constant. See [README.md](README.md#9-referensi-antarmuka) for the implemented API.
+What exists today: `smart-contract/registry` implements the issuer registry, the oracle key registry, issuance with on-chain attestation verification, revocation, atomic replacement, reads, a separated `RegistryVerification` result, history, audit anchors, private-data holder tracking and erasure, with unit tests on an in-memory stub. Events and endorsement policies have been observed on the native network but have no automated test. `RegulatorMSP` is a bootstrap constant. See [README.md](../README.md#9-referensi-antarmuka) for the implemented API.
 
 ## 1. Platform decision and research scope
 
@@ -23,7 +23,7 @@ Scope: document integrity, registry status and a signed statement of academic st
 - Application roles are CA-issued certificate attributes. One Fabric identity per role is held by the backend; Keycloak users are mapped onto them.
 - **Backend** (Go): validates Keycloak OIDC JWTs, picks the Fabric identity from the user's role and `msp` claim, submits writes, waits for a valid commit and evaluates reads [2]. PostgreSQL holds off-chain data: graduate records, PDFs, the issuance outbox, share tokens and the verification audit log.
 - **Oracle** (Go, separate service): answers attestation requests after querying SIAKAD over REST. The chaincode never calls it.
-- **SIAKAD**: the institution's academic system behind a small REST contract (`contracts/siakad.openapi.yaml`). The prototype uses a mock.
+- **SIAKAD**: the institution's academic system behind a small REST contract (`docs/api/siakad.openapi.yaml`). The prototype uses a mock.
 - **Frontend** (React + TypeScript): hashes the PDF in the browser and shows verdicts in plain language.
 - Students receive a PDF and a QR link. Employers use the verification website and need no Fabric identity.
 
@@ -78,7 +78,7 @@ A new issuer needs a `holders_<MSP>` collection and an updated chaincode definit
 
 ## 5. Contract interface
 
-Arguments, transient fields, events and error codes are listed in [README.md](README.md#transaksi-smart-contract). Summary:
+Arguments, transient fields, events and error codes are listed in [README.md](../README.md#transaksi-smart-contract). Summary:
 
 | Operation | Rules and effect |
 |---|---|
@@ -106,7 +106,7 @@ The chaincode must stay deterministic: no wall clock, randomness, external calls
 
 ## 6. Attestation and verification flow
 
-An attestation is an Ed25519 signature (context string `diploma-attestation-v2`) over a payload naming the issuer, diploma ID, document digest, academic status (`GRADUATED`, `NOT_GRADUATED`, `NO_RECORD`), purpose (`ISSUE` or `VERIFY`), a requester-chosen challenge, validity times and the signing key ID. `ISSUE` payloads also carry `holderRef` and `claimsDigest`. Details: [README.md](README.md#format-atestasi-v2).
+An attestation is an Ed25519 signature (context string `diploma-attestation-v2`) over a payload naming the issuer, diploma ID, document digest, academic status (`GRADUATED`, `NOT_GRADUATED`, `NO_RECORD`), purpose (`ISSUE` or `VERIFY`), a requester-chosen challenge, validity times and the signing key ID. `ISSUE` payloads also carry `holderRef` and `claimsDigest`. Details: [README.md](../README.md#format-atestasi-v2).
 
 **Issuance**
 

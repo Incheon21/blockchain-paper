@@ -172,10 +172,10 @@ cmd_deploy_cc() {
   preflight
   require_cli
   local org id i seq
-  [ -f "$REPO_DIR/chaincode/Dockerfile" ] ||
-    die "chaincode/Dockerfile not found. The chaincode image is built from it (build context: repo root)."
-  [ -f "$REPO_DIR/chaincode/collections_config.json" ] ||
-    die "chaincode/collections_config.json not found; it is required by the private data design."
+  [ -f "$REPO_DIR/smart-contract/Dockerfile" ] ||
+    die "smart-contract/Dockerfile not found. The chaincode image is built from it (build context: repo root)."
+  [ -f "$REPO_DIR/smart-contract/collections_config.json" ] ||
+    die "smart-contract/collections_config.json not found; it is required by the private data design."
   for org in $ORGS; do
     cli_as "$org" "$(admin_of "$org")" peer channel list 2>&1 | grep -qx "$CHANNEL" ||
       die "peer0.$(domain_of "$org") has not joined '$CHANNEL'. Run: network/network.sh up"
@@ -188,7 +188,7 @@ cmd_deploy_cc() {
     die "committed sequence is $seq but CC_SEQUENCE=$CC_SEQUENCE in network/.env. Raise CC_VERSION/CC_SEQUENCE."
   fi
 
-  log "building the chaincode image ${CC_IMAGE}:${CC_VERSION} (chaincode/Dockerfile)"
+  log "building the chaincode image ${CC_IMAGE}:${CC_VERSION} (smart-contract/Dockerfile)"
   dc --profile cc build cc-itb || die "chaincode image build failed"
 
   : >"$CC_ENV_FILE.tmp"

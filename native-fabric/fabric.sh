@@ -12,7 +12,7 @@ set -euo pipefail
 # shellcheck source=lib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
-CC_COLLECTIONS="$REPO_DIR/chaincode/collections_config.json"
+CC_COLLECTIONS="$REPO_DIR/smart-contract/collections_config.json"
 CC_BIN="$BIN_DIR/diploma-registry"
 LOG_FORMAT='%{time:2006-01-02 15:04:05.000 MST} [%{module}] %{shortfunc} -> %{level:.4s} %{message}'
 GOMEMLIMIT_PEER="${GOMEMLIMIT_PEER:-384MiB}"
@@ -360,7 +360,7 @@ cmd_deploy() {
   for o in $ORGS; do proc_alive "peer-$o" || die "peer-$o is not running. Run: make native-fabric-up"; done
   [ -f "$CC_COLLECTIONS" ] || die "$CC_COLLECTIONS not found"
   log "building the chaincode binary (go build, native)"
-  (cd "$REPO_DIR/chaincode" && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$CC_BIN" .) || die "chaincode build failed"
+  (cd "$REPO_DIR/smart-contract" && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$CC_BIN" .) || die "chaincode build failed"
 
   : >"$CC_ENV_FILE.tmp"
   for o in $ORGS; do
@@ -369,7 +369,7 @@ cmd_deploy() {
       log "packaging and installing $CC_LABEL on peer0.$(domain_of "$o")"
       local pk="$ART_DIR/pkg-$o"
       rm -rf "$pk"
-      CC_ADDRESS="localhost:$(cc_port "$o")" CC_LABEL="$CC_LABEL" sh "$REPO_DIR/chaincode/ccaas/package.sh" "$pk" >/dev/null
+      CC_ADDRESS="localhost:$(cc_port "$o")" CC_LABEL="$CC_LABEL" sh "$REPO_DIR/smart-contract/ccaas/package.sh" "$pk" >/dev/null
       cli_as "$o" "$(admin_of "$o")" peer lifecycle chaincode install "$pk/$CC_LABEL.tar.gz" 2>&1 | sed 's/^/    /' >&2 || true
       i=0
       while [ -z "$id" ]; do

@@ -1,4 +1,4 @@
-// package mockserver itu siakad tiruan sesuai contracts/siakad.openapi.yaml, plus api admin kecil
+// package mockserver itu siakad tiruan sesuai docs/api/siakad.openapi.yaml, plus api admin kecil
 // buat demo.
 //
 // datanya sintetis semua. nim sama nama ga pernah masuk log.

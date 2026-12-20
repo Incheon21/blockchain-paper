@@ -66,7 +66,7 @@ type Client interface {
 	Attest(ctx context.Context, req Request) (*Response, error)
 	Keys(ctx context.Context) ([]Key, error)
 	// hapus binding yang disimpen oracle, aman diulang. endpoint ini belum ada di
-	// contracts/oracle.openapi.yaml
+	// docs/api/oracle.openapi.yaml
 	DeleteHolder(ctx context.Context, issuerMSP, diplomaID string) error
 }
 
