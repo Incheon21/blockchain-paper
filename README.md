@@ -296,8 +296,7 @@ Untuk memakai SIAKAD sungguhan, sediakan API yang mengikuti [docs/api/siakad.ope
 
 ### Video demonstrasi
 
-<!-- TODO: ganti baris di bawah dengan tautan video, misalnya: [Tonton video demonstrasi](https://youtu.be/XXXX) -->
-> **Tautan video: belum diisi.**
+[Tonton video demonstrasi di Google Drive](https://drive.google.com/drive/folders/1mIqO5MDiLQmIKftVNJ6AfRZToQQaXhf3?usp=drive_link)
 
 ### Menjalankan aplikasi lengkap
 
