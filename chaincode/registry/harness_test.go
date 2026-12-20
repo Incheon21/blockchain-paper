@@ -21,8 +21,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// Test organizations. Production code has no built-in issuers; the tests
-// register them through the contract like a deployment would.
+// penerbit didaftarin lewat contract kaya pas deploy
 const (
 	itb   = "ITBMSP"
 	univB = "UnivBMSP"
@@ -30,13 +29,12 @@ const (
 
 var t0 = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 
-// ledger is the committed world state shared by every simulated transaction.
-// The unit-test stub applies writes immediately and has no endorsement, MVCC,
-// or ordering, so it cannot show those properties.
+// world state yang dipake bareng semua transaksi simulasi. stub-nya langsung nulis, ga ada
+// endorsement, mvcc, atau ordering
 type ledger struct {
 	state   map[string][]byte
-	private map[string][]byte // collection + "\x00" + key
-	purged  []string          // collection + "\x00" + key, in order
+	private map[string][]byte // koleksi + "\x00" + key
+	purged  []string          // koleksi + "\x00" + key, urut
 	sbe     map[string][]byte
 	sbeSets map[string]int
 	history map[string][]histRec
@@ -62,10 +60,8 @@ func newLedger() *ledger {
 	}
 }
 
-// stub is one transaction's view of the ledger. GetState and GetPrivateData fail
-// the test when they read a key written earlier in the same transaction, since
-// Fabric reads committed state only and chaincode must not rely on
-// read-your-writes.
+// tampilan ledger dari satu transaksi. tesnya gagal kalo baca key yang baru ditulis di transaksi
+// yang sama, soalnya fabric aslinya cuma baca state yang udah commit
 type stub struct {
 	shim.ChaincodeStubInterface
 	t         *testing.T
@@ -200,22 +196,19 @@ func (i *testIdentity) AssertAttributeValue(name, value string) error {
 	return fmt.Errorf("attribute mismatch")
 }
 
-// env is a simulated network: one ledger, a settable transaction clock, and one
-// oracle signing key per issuer.
+// jaringan simulasi: satu ledger, jam yang bisa diatur, satu kunci oracle per penerbit
 type env struct {
 	t       *testing.T
 	led     *ledger
 	now     time.Time
 	txn     int
-	oracle  map[string]ed25519.PrivateKey // issuer -> private key registered as oracleKeyID
+	oracle  map[string]ed25519.PrivateKey // penerbit -> kunci privat yang didaftarin jadi oracleKeyID
 	signers map[string]*attestation.Signer
 	c       *SmartContract
 }
 
 const oracleKeyID = "key-2026-1"
 
-// newEnv builds a ledger with ITBMSP and UnivBMSP registered as issuers, each
-// with one registered oracle key.
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	e := &env{t: t, led: newLedger(), now: t0, oracle: map[string]ed25519.PrivateKey{},
@@ -241,8 +234,7 @@ func newEnv(t *testing.T) *env {
 	return e
 }
 
-// ctx starts a new simulated transaction as the given caller. Every contract call
-// in a test gets its own ctx, because a Fabric transaction is one call.
+// mulai transaksi baru. satu panggilan contract = satu ctx
 func (e *env) ctx(msp, role string) *contractapi.TransactionContext {
 	return e.ctxT(msp, role, nil)
 }
@@ -262,10 +254,10 @@ func (e *env) withAttestation(msp, role string, raw []byte) *contractapi.Transac
 
 func events(ctx *contractapi.TransactionContext) []recordedEvent { return ctx.GetStub().(*stub).events }
 
-// holderHMACKey stands in for the oracle's secret; NIMs are synthetic.
+// pura puranya secret oracle, nim-nya sintetis
 var holderHMACKey = []byte("test-only-oracle-holder-key")
 
-// holderRefFor is what the oracle computes: hex(HMAC-SHA256(key, NIM)).
+// sama kaya hitungan oracle: hex(HMAC-SHA256(key, NIM))
 func holderRefFor(nim string) string {
 	m := hmac.New(sha256.New, holderHMACKey)
 	m.Write([]byte(nim))
@@ -274,9 +266,8 @@ func holderRefFor(nim string) string {
 
 func digestOf(c string) string { return strings.Repeat(c, 64) }
 
-// att describes an attestation to build. Zero values mean: ISSUE, GRADUATED,
-// holder "NIM-1", observed at the env clock, valid for 10 minutes, the issuer's
-// registered key, and a fresh challenge.
+// atestasi yang mau dibikin. kalo kosong: ISSUE, GRADUATED, pemegang "NIM-1", berlaku 10 menit,
+// kunci terdaftar, challenge baru
 type att struct {
 	purpose   attestation.Purpose
 	msp       string
@@ -331,7 +322,6 @@ func (e *env) attest(a att) []byte {
 	return raw
 }
 
-// issue issues a diploma at ITB for the synthetic holder nim.
 func (e *env) issue(id, hash, nim string) *Diploma {
 	e.t.Helper()
 	raw := e.attest(att{id: id, hash: hash, nim: nim})
@@ -347,8 +337,7 @@ func (e *env) replace(oldID, newID, newHash, nim string) (*Diploma, error) {
 	return e.c.ReplaceDiploma(e.withAttestation(itb, RoleIssuerAdmin, raw), oldID, newID, newHash, "DOCUMENT_REISSUED")
 }
 
-// snapshot copies all committed state, public and private, for "rejected calls
-// write nothing" checks.
+// salinan semua state, buat mastiin panggilan yang ditolak ga nulis apa apa
 func (e *env) snapshot() map[string]string {
 	out := map[string]string{}
 	for k, v := range e.led.state {

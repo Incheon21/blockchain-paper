@@ -26,7 +26,7 @@ const (
 	audience = "backend"
 )
 
-// start runs the dev endpoints on a test server and returns a REAL auth.Validator pointed at its JWKS.
+// server tes plus auth.Validator asli yang baca jwks-nya
 func start(t *testing.T) (*devauth.Service, *httptest.Server, *auth.Validator) {
 	t.Helper()
 	svc, err := devauth.New(issuer, audience)
@@ -109,19 +109,19 @@ func TestTamperedForeignAndExpiredTokensAreRejected(t *testing.T) {
 	good := m["access_token"].(string)
 	parts := strings.Split(good, ".")
 
-	// Payload swapped to another persona's roles with the old signature.
+	// payload dituker sama persona lain, tanda tangannya masih yang lama
 	_, m2 := postToken(t, srv.URL, "regulator1")
 	other := strings.Split(m2["access_token"].(string), ".")
 	forged := parts[0] + "." + other[1] + "." + parts[2]
 
-	// Signed by a different key but carrying the genuine kid.
+	// kunci lain tapi pake kid asli
 	foreign, _ := rsa.GenerateKey(rand.Reader, 2048)
 	hdr := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{"sub": "x", "iss": issuer, "aud": audience, "exp": time.Now().Add(time.Hour).Unix(), "realm_access": map[string]any{"roles": []string{"regulator-admin"}}})
 	tok, _, _ := jwt.NewParser().ParseUnverified(good, jwt.MapClaims{})
 	hdr.Header["kid"] = tok.Header["kid"]
 	wrongKey, _ := hdr.SignedString(foreign)
 
-	// Expired: minted by a service whose clock is in the past, same key.
+	// kedaluwarsa: jamnya dimundurin, kuncinya sama
 	svc.Now = func() time.Time { return time.Now().Add(-9 * time.Hour) }
 	expired, _, err := svc.Mint("student-2001")
 	if err != nil {
@@ -183,7 +183,7 @@ func TestUsersAndErrors(t *testing.T) {
 	}
 }
 
-// The persona list must not drift from the users of the Docker demo realm.
+// daftar persona harus sama terus kaya realm demo docker
 func TestPersonasMatchDemoRealm(t *testing.T) {
 	raw, err := os.ReadFile("../../../infra/keycloak/realm-ijazah.demo.json")
 	if err != nil {

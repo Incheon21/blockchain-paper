@@ -1,18 +1,16 @@
-// Command dockercheck statically checks a Dockerfile without Docker:
+// command dockercheck ngecek Dockerfile tanpa docker:
 //
-//   - every COPY/ADD source (not --from) exists under the build context and is not removed by .dockerignore
-//   - every COPY --from=<stage> names a stage defined earlier in the file
-//   - with -materialize DIR it replays the COPY/WORKDIR steps of one stage into DIR (DIR plays "/"),
-//     so the exact `go build` / `npm run build` command of that stage can then be run natively against
-//     only the files the image would contain.
+//   - sumber COPY/ADD harus ada di context dan ga kebuang .dockerignore
+//   - COPY --from=<stage> harus nunjuk stage yang udah ada di atasnya
+//   - -materialize DIR niruin langkah COPY satu stage ke DIR, jadi perintah build-nya
+//     bisa dicoba cuma pake file yang emang masuk image
 //
-// Usage (from the repository root):
+// cara pake (dari root repo):
 //
 //	go run scripts/dockercheck/main.go -dockerfile oracle/Dockerfile -context .
 //	go run scripts/dockercheck/main.go -dockerfile oracle/Dockerfile -context . -stage build -materialize /tmp/oracle-root
 //
-// It understands the subset of Dockerfile syntax used in this repository (line continuations, flags
-// before the arguments, exec-form ignored for COPY). It is not a full Dockerfile parser.
+// cuma ngerti syntax Dockerfile yang dipake di repo ini.
 package main
 
 import (
@@ -33,7 +31,7 @@ type step struct {
 	op      string
 	from    string
 	args    []string
-	workdir string // WORKDIR in effect (absolute, slash-separated)
+	workdir string // WORKDIR sekarang (absolut)
 }
 
 func main() {
@@ -186,7 +184,7 @@ func resolve(workdir, p string) string {
 	return path.Clean(path.Join(workdir, p))
 }
 
-// expand returns context-relative files matching src (a file, a directory tree or a glob).
+// file yang cocok sama src (bisa file, folder, atau glob)
 func expand(ctxDir, src string) ([]string, error) {
 	src = strings.TrimPrefix(path.Clean(src), "./")
 	if src == "." {
@@ -217,7 +215,7 @@ type rule struct {
 }
 
 func loadIgnore(ctxDir, dockerfile string) *ignoreList {
-	// BuildKit prefers <Dockerfile>.dockerignore next to the Dockerfile over <context>/.dockerignore.
+	// buildkit lebih milih <Dockerfile>.dockerignore daripada yang di context
 	cands := []string{dockerfile + ".dockerignore", filepath.Join(ctxDir, ".dockerignore")}
 	var data []byte
 	for _, c := range cands {
@@ -265,7 +263,6 @@ func globToRegexp(g string) *regexp.Regexp {
 	return regexp.MustCompile(b.String())
 }
 
-// excluded reports whether the context-relative file is dropped by .dockerignore.
 func (il *ignoreList) excluded(file string) bool {
 	ex := false
 	for _, r := range il.rules {

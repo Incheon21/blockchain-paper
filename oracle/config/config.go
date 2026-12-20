@@ -1,4 +1,4 @@
-// Package config reads the oracle's configuration from the environment.
+// package config baca config oracle dari env.
 package config
 
 import (
@@ -11,29 +11,28 @@ import (
 	"time"
 )
 
-// Config is the oracle's runtime configuration.
 type Config struct {
 	Addr         string
 	APIKey       string
 	HolderKey    []byte
 	ClaimsKey    []byte
 	KeyID        string
-	KeySeedB64   string // optional, overrides KeyFile
+	KeySeedB64   string // opsional, ngalahin KeyFile
 	KeyFile      string
 	StoreFile    string
-	Issuers      []string // issuer MSPs the oracle signs for
+	Issuers      []string // msp penerbit yang dilayanin
 	TTL          time.Duration
 	MaxBodyBytes int64
 
-	SiakadURL     string            // default endpoint
-	SiakadAPIKey  string            // default key
-	SiakadPerMSP  map[string]string // issuerMSP -> endpoint override
+	SiakadURL     string            // endpoint default
+	SiakadAPIKey  string            // key default
+	SiakadPerMSP  map[string]string // msp penerbit -> endpoint khusus
 	SiakadTimeout time.Duration
 }
 
 const minSecret = 16
 
-// FromEnv builds a Config from environ in os.Environ() form.
+// environ formatnya kaya os.Environ()
 func FromEnv(environ []string) (Config, error) {
 	env := make(map[string]string, len(environ))
 	for _, kv := range environ {
@@ -66,7 +65,7 @@ func FromEnv(environ []string) (Config, error) {
 			c.Issuers = append(c.Issuers, m)
 		}
 	}
-	// Dev state lives outside the repository by default.
+	// defaultnya di luar repo biar ga ke-commit
 	dataDir := getenv("ORACLE_DATA_DIR")
 	if dataDir == "" {
 		base, err := os.UserConfigDir()

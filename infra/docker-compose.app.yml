@@ -1,10 +1,10 @@
-# Application stack: PostgreSQL, Keycloak, and (profile "app") oracle, siakad-mock, backend, frontend.
-# DEV ONLY. All secrets come from infra/.env (copy infra/.env.example); none are stored here.
+# stack aplikasi: postgres, keycloak, plus (profile "app") oracle, siakad-mock, backend, frontend.
+# buat dev doang, secret-nya dari infra/.env
 #
-#   core only (postgres + migrations + keycloak):  docker compose -f infra/docker-compose.app.yml --env-file infra/.env up -d
-#   everything:                                    ... --profile app up -d --build
-#   dev seed data (optional):                      ... --profile seed run --rm db-seed
-# The Fabric network (network/) is a separate compose project; see infra/README.md.
+#   inti aja:   docker compose -f infra/docker-compose.app.yml --env-file infra/.env up -d
+#   semuanya:   ... --profile app up -d --build
+#   isi data:   ... --profile seed run --rm db-seed
+# jaringan fabric-nya project compose terpisah di network/
 name: ijazah-app
 
 x-healthcheck-wget: &wget-health
@@ -33,7 +33,7 @@ services:
       timeout: 3s
       retries: 20
 
-  # One-shot: applies backend/migrations (golang-migrate) and exits. Re-run any time: it is idempotent.
+  # jalanin migrasi terus exit, aman diulang
   migrate:
     image: ${MIGRATE_IMAGE:-migrate/migrate:v4.18.1}
     restart: "no"
@@ -47,7 +47,7 @@ services:
       - "-database=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ijazah}?sslmode=disable"
       - "up"
 
-  # Optional dev data (synthetic graduates). Not part of the numbered migrations.
+  # data dev opsional
   db-seed:
     image: ${POSTGRES_IMAGE:-postgres:16}
     profiles: ["seed"]
@@ -64,7 +64,7 @@ services:
   keycloak:
     image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.4}
     restart: unless-stopped
-    command: ["start-dev", "--import-realm"]   # DEV mode: http, relaxed hostname checks. Never use start-dev in production.
+    command: ["start-dev", "--import-realm"]   # mode dev, jangan pake start-dev di production
     depends_on:
       postgres:
         condition: service_healthy
@@ -75,9 +75,7 @@ services:
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
-      # Keycloak listens on 8180 inside the container too, so the issuer
-      # http://localhost:8180/realms/ijazah is identical for browsers (host port) and
-      # for containers (via the `keycloak` service name, see the backend service).
+      # di dalem container juga 8180 biar url issuer-nya sama dari browser maupun container
       KC_HTTP_PORT: "8180"
       KC_HOSTNAME: http://localhost:8180
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
@@ -87,18 +85,18 @@ services:
     ports:
       - "127.0.0.1:8180:8180"
     healthcheck:
-      # The keycloak image has no curl; probe the management port (9000) with bash /dev/tcp.
+      # image keycloak ga ada curl, jadi dicek lewat /dev/tcp
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
       interval: 10s
       timeout: 5s
       retries: 30
       start_period: 40s
 
-  # ---- application services: only with `--profile app` (their Dockerfiles live in their own dirs) ----
+  # service aplikasi, cuma nyala pake --profile app
   siakad-mock:
     profiles: ["app"]
     build:
-      context: ../siakad-mock   # its Dockerfile expects the module directory as context
+      context: ../siakad-mock   # context-nya folder modulnya sendiri
     restart: unless-stopped
     environment:
       SIAKAD_API_KEY: ${SIAKAD_API_KEY:?copy infra/.env.example to infra/.env}
@@ -106,7 +104,7 @@ services:
     ports:
       - "127.0.0.1:8091:8091"
     healthcheck:
-      # Distroless image: no shell, wget or curl, so the binary probes its own /healthz.
+      # distroless ga ada shell atau curl, jadi binary-nya ngecek diri sendiri
       test: ["CMD", "/siakad-mock", "-healthcheck"]
       interval: 10s
       timeout: 4s
@@ -116,7 +114,7 @@ services:
   oracle:
     profiles: ["app"]
     build:
-      context: ..          # repo root: the oracle imports ../attestation via a go.mod replace
+      context: ..          # root repo, oracle butuh ../attestation
       dockerfile: oracle/Dockerfile
     restart: unless-stopped
     depends_on:
@@ -133,8 +131,7 @@ services:
       ORACLE_DATA_DIR: /data
       SIAKAD_URL: http://siakad-mock:8091
       SIAKAD_API_KEY: ${SIAKAD_API_KEY}
-    # /data is owned by nonroot inside the image (COPY --chown), so a fresh named volume is writable
-    # without running the oracle as root.
+    # /data punya nonroot di image, jadi volume baru bisa ditulis tanpa root
     volumes:
       - oracle_data:/data
     ports:
@@ -149,7 +146,7 @@ services:
   backend:
     profiles: ["app"]
     build:
-      context: ..          # repo root: the backend imports ../attestation via a go.mod replace
+      context: ..          # root repo, backend butuh ../attestation
       dockerfile: backend/Dockerfile
     restart: unless-stopped
     depends_on:
@@ -161,8 +158,8 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ijazah}?sslmode=disable
-      # Issuer is what Keycloak puts in tokens (public URL). Inside the compose network localhost is not
-      # Keycloak, so the signing keys are fetched through the `keycloak` service name instead.
+      # issuer-nya url publik. dari dalem container localhost itu bukan keycloak, jadi jwks diambil
+      # lewat nama service
       OIDC_ISSUER: http://localhost:8180/realms/ijazah
       OIDC_AUDIENCE: backend
       OIDC_JWKS_URL: http://keycloak:8180/realms/ijazah/protocol/openid-connect/certs
@@ -180,8 +177,7 @@ services:
       CORS_ORIGINS: http://localhost:5173
       AUDIT_SALT: ${AUDIT_SALT:?copy infra/.env.example to infra/.env}
       FABRIC_READER_MSP: ITBMSP
-    # Fabric runs in its own compose project on the host. The peers' hostnames resolve to the host
-    # (Docker Desktop and Colima both support host-gateway), where the peer ports are published.
+    # fabric jalan di project compose lain, hostname peer diarahin ke host
     extra_hosts:
       - "host.docker.internal:host-gateway"
       - "peer0.itb.local:host-gateway"
@@ -192,7 +188,7 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
-      # Distroless image (no shell, no wget): the binary probes its own /healthz (database ping).
+      # distroless, binary-nya ngecek /healthz sendiri
       <<: *wget-health
       test: ["CMD", "/usr/local/bin/backend", "-healthcheck"]
 
@@ -209,7 +205,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "127.0.0.1:5173:80"      # static server in the image listens on 80; host port 5173 matches the Keycloak redirect URI
+      - "127.0.0.1:5173:80"      # nginx di 80, host 5173 biar cocok sama redirect uri keycloak
     healthcheck:
       <<: *wget-health
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:80/healthz"]

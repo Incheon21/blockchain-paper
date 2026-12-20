@@ -1,4 +1,4 @@
-/** SHA-256 in the browser. The file bytes never leave the page: only the hex digest is sent to the API. */
+// file-nya ga pernah keluar dari browser, yang dikirim cuma hash
 
 function toHex(buf: ArrayBuffer): string {
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -25,7 +25,7 @@ export async function sha256Hex(data: Blob | ArrayBuffer | Uint8Array): Promise<
 
 export const MAX_PDF_BYTES = 25 * 1024 * 1024;
 
-/** Cheap magic-number check so a user who picks the wrong file gets a clear message. */
+// cek byte awal biar ketauan kalo salah pilih file
 export async function looksLikePdf(file: Blob): Promise<boolean> {
   const head = new Uint8Array(await readBlob(file.slice(0, 5)));
   return head.length >= 5 && String.fromCharCode(...head) === '%PDF-';

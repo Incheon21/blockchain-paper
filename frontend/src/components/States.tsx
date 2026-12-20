@@ -13,7 +13,15 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="state empty">{children}</div>;
 }
 
-export function ErrorNote({ children, onRetry, retryLabel }: { children: ReactNode; onRetry?: () => void; retryLabel?: string }) {
+export function ErrorNote({
+  children,
+  onRetry,
+  retryLabel,
+}: {
+  children: ReactNode;
+  onRetry?: () => void;
+  retryLabel?: string;
+}) {
   return (
     <div className="state error" role="alert">
       <span>{children}</span>

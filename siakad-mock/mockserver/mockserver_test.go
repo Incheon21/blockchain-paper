@@ -116,12 +116,12 @@ func TestAdminFlipAndReload(t *testing.T) {
 	if m["status"] != StatusGraduated || m["certificateNumber"] != "ITB/2026/IJZ/000900" {
 		t.Fatalf("not persisted: %v", m)
 	}
-	// Graduated student withdrawn after the fact (degree annulled).
+	// udah lulus terus dibatalin
 	code, m = do(t, "PUT", ts.URL+"/admin/students/13520001/status", testKey, `{"status":"WITHDRAWN"}`)
 	if code != 200 || m["graduationDate"] != nil {
 		t.Fatalf("withdraw: %d %v", code, m)
 	}
-	// Bad input.
+	// input ngaco
 	for _, body := range []string{`{"status":"NOPE"}`, `{"status":"GRADUATED"}`, `{"status":"ACTIVE_STUDENT","x":1}`, `nonsense`,
 		`{"status":"GRADUATED","graduationDate":"yesterday","certificateNumber":"c"}`} {
 		if code, _ := do(t, "PUT", ts.URL+"/admin/students/13519004/status", testKey, body); code != 400 {
@@ -279,7 +279,7 @@ func TestDemoStudentsNeedsKeyAndFlipsRoundTrip(t *testing.T) {
 	if budi["restoreCertificateNumber"] != "ITB/2024/IJZ/000101" || budi["restoreGraduationDate"] != "2024-07-20" {
 		t.Fatalf("restore values must come from the seed: %v", budi)
 	}
-	// What the panel does: withdraw Budi, then restore him with the restore values.
+	// niruin panel: batalin Budi terus balikin lagi
 	if code, _ := do(t, "PUT", ts.URL+"/admin/students/13520001/status", testKey, `{"status":"WITHDRAWN"}`); code != 200 {
 		t.Fatalf("withdraw: %d", code)
 	}
@@ -290,13 +290,13 @@ func TestDemoStudentsNeedsKeyAndFlipsRoundTrip(t *testing.T) {
 	if code, m := do(t, "PUT", ts.URL+"/admin/students/13520001/status", testKey, body); code != 200 || m["status"] != "GRADUATED" {
 		t.Fatalf("restore: %d %v", code, m)
 	}
-	// A student who never graduated gets made-up but valid restore values.
+	// yang belum pernah lulus dapet nilai karangan tapi valid
 	andi := list()["13521003"]
 	body = `{"status":"GRADUATED","graduationDate":"` + andi["restoreGraduationDate"].(string) + `","certificateNumber":"` + andi["restoreCertificateNumber"].(string) + `"}`
 	if code, m := do(t, "PUT", ts.URL+"/admin/students/13521003/status", testKey, body); code != 200 || m["status"] != "GRADUATED" {
 		t.Fatalf("late graduation with generated values: %d %v", code, m)
 	}
-	// Reset restores the seed.
+	// reset balikin data awal
 	if code, _ := do(t, "POST", ts.URL+"/admin/reload", testKey, ""); code != 200 {
 		t.Fatalf("reload: %d", code)
 	}
@@ -351,7 +351,7 @@ func TestDemoAddStudentAndCORS(t *testing.T) {
 	if code, _ := do(t, "POST", ts.URL+"/demo/students", testKey, good); code != 200 {
 		t.Fatalf("add: %d", code)
 	}
-	// the oracle's view of SIAKAD now knows the new graduate
+	// oracle sekarang lihat dia udah lulus
 	code, m := do(t, "GET", ts.URL+"/students/99990001/graduation", testKey, "")
 	if code != 200 || m["status"] != "GRADUATED" || m["certificateNumber"] != "ITB/2026/IJZ/009001" {
 		t.Fatalf("new student not served: %d %v", code, m)

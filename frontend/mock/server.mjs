@@ -1,8 +1,8 @@
-// Mock of contracts/backend.openapi.yaml for frontend development. Synthetic data only. In-memory state.
-// Implements every endpoint in the OpenAPI file plus two proposed/dev extras:
-//   GET  /api/v1/diplomas/{id}/pdf     (proposed: download an issued PDF; NOT in the OpenAPI file)
-//   GET  /mock/samples/{name}.pdf      (sample PDFs whose SHA-256 matches the fixtures)
-//   POST /mock/reset, POST /mock/tamper (dev helpers)
+// tiruan contracts/backend.openapi.yaml buat ngembangin frontend, datanya sintetis dan di memori.
+// ada tambahan di luar openapi:
+//   GET  /api/v1/diplomas/{id}/pdf
+//   GET  /mock/samples/{name}.pdf      (pdf contoh yang hash-nya cocok)
+//   POST /mock/reset, POST /mock/tamper
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
@@ -12,7 +12,7 @@ const BASE = '/api/v1';
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Minimal valid single-page PDF containing the given text lines. */
+// pdf satu halaman paling sederhana
 export function makePdf(lines) {
   const esc = (s) => s.replace(/[\\()]/g, '\\$&');
   const text = lines.map((l, i) => `BT /F1 14 Tf 72 ${760 - i * 22} Td (${esc(l)}) Tj ET`).join('\n');
@@ -61,14 +61,72 @@ function seed() {
     ...o,
   });
   const list = [
-    mk({ diplomaId: 'dpl-valid-0001', issuerMSP: 'ITBMSP', holderName: 'Budi Santoso', nim: '13520001', certificateNumber: 'ITB/2024/0001' }),
-    mk({ diplomaId: 'dpl-revoked-0002', issuerMSP: 'ITBMSP', holderName: 'Citra Lestari', nim: '13520003', certificateNumber: 'ITB/2024/0002', status: 'REVOKED' }),
-    mk({ diplomaId: 'dpl-old-0003', issuerMSP: 'ITBMSP', holderName: 'Dewi Anggraini', nim: '13520004', certificateNumber: 'ITB/2024/0003', status: 'SUPERSEDED', replacedBy: 'dpl-new-0004' }),
-    mk({ diplomaId: 'dpl-new-0004', issuerMSP: 'ITBMSP', holderName: 'Dewi Anggraeni', nim: '13520004', certificateNumber: 'ITB/2024/0003', version: 2, issuedAt: '2024-09-01T08:00:00Z' }),
-    mk({ diplomaId: 'dpl-incon-0005', issuerMSP: 'ITBMSP', holderName: 'Eko Prasetyo', nim: '13520005', certificateNumber: 'ITB/2024/0005', evidence: 'UNAVAILABLE', academic: 'INCONCLUSIVE' }),
-    mk({ diplomaId: 'dpl-nograd-0006', issuerMSP: 'ITBMSP', holderName: 'Fajar Nugroho', nim: '13520006', certificateNumber: 'ITB/2024/0006', academic: 'NOT_GRADUATED' }),
-    mk({ diplomaId: 'dpl-valid-0007', issuerMSP: 'ITBMSP', holderName: 'Gita Permata', nim: '13520002', certificateNumber: 'ITB/2024/0007', program: 'Teknik Elektro' }),
-    mk({ diplomaId: 'dpl-univb-0001', issuerMSP: 'UnivBMSP', holderName: 'Hana Wijaya', nim: 'B2001', certificateNumber: 'UB/2024/0001', program: 'Manajemen' }),
+    mk({
+      diplomaId: 'dpl-valid-0001',
+      issuerMSP: 'ITBMSP',
+      holderName: 'Budi Santoso',
+      nim: '13520001',
+      certificateNumber: 'ITB/2024/0001',
+    }),
+    mk({
+      diplomaId: 'dpl-revoked-0002',
+      issuerMSP: 'ITBMSP',
+      holderName: 'Citra Lestari',
+      nim: '13520003',
+      certificateNumber: 'ITB/2024/0002',
+      status: 'REVOKED',
+    }),
+    mk({
+      diplomaId: 'dpl-old-0003',
+      issuerMSP: 'ITBMSP',
+      holderName: 'Dewi Anggraini',
+      nim: '13520004',
+      certificateNumber: 'ITB/2024/0003',
+      status: 'SUPERSEDED',
+      replacedBy: 'dpl-new-0004',
+    }),
+    mk({
+      diplomaId: 'dpl-new-0004',
+      issuerMSP: 'ITBMSP',
+      holderName: 'Dewi Anggraeni',
+      nim: '13520004',
+      certificateNumber: 'ITB/2024/0003',
+      version: 2,
+      issuedAt: '2024-09-01T08:00:00Z',
+    }),
+    mk({
+      diplomaId: 'dpl-incon-0005',
+      issuerMSP: 'ITBMSP',
+      holderName: 'Eko Prasetyo',
+      nim: '13520005',
+      certificateNumber: 'ITB/2024/0005',
+      evidence: 'UNAVAILABLE',
+      academic: 'INCONCLUSIVE',
+    }),
+    mk({
+      diplomaId: 'dpl-nograd-0006',
+      issuerMSP: 'ITBMSP',
+      holderName: 'Fajar Nugroho',
+      nim: '13520006',
+      certificateNumber: 'ITB/2024/0006',
+      academic: 'NOT_GRADUATED',
+    }),
+    mk({
+      diplomaId: 'dpl-valid-0007',
+      issuerMSP: 'ITBMSP',
+      holderName: 'Gita Permata',
+      nim: '13520002',
+      certificateNumber: 'ITB/2024/0007',
+      program: 'Teknik Elektro',
+    }),
+    mk({
+      diplomaId: 'dpl-univb-0001',
+      issuerMSP: 'UnivBMSP',
+      holderName: 'Hana Wijaya',
+      nim: 'B2001',
+      certificateNumber: 'UB/2024/0001',
+      program: 'Manajemen',
+    }),
   ];
   const diplomas = new Map();
   for (const d of list) {
@@ -78,10 +136,42 @@ function seed() {
   }
   const hour = 3600_000;
   const shares = new Map([
-    ['demo-share-valid', { token: 'demo-share-valid', diplomaId: 'dpl-valid-0001', expiresAt: new Date(Date.now() + 72 * hour).toISOString(), revoked: false }],
-    ['demo-share-revoked', { token: 'demo-share-revoked', diplomaId: 'dpl-valid-0001', expiresAt: new Date(Date.now() + 72 * hour).toISOString(), revoked: true }],
-    ['demo-share-expired', { token: 'demo-share-expired', diplomaId: 'dpl-valid-0001', expiresAt: new Date(Date.now() - hour).toISOString(), revoked: false }],
-    ['demo-share-revokedid', { token: 'demo-share-revokedid', diplomaId: 'dpl-revoked-0002', expiresAt: new Date(Date.now() + 72 * hour).toISOString(), revoked: false }],
+    [
+      'demo-share-valid',
+      {
+        token: 'demo-share-valid',
+        diplomaId: 'dpl-valid-0001',
+        expiresAt: new Date(Date.now() + 72 * hour).toISOString(),
+        revoked: false,
+      },
+    ],
+    [
+      'demo-share-revoked',
+      {
+        token: 'demo-share-revoked',
+        diplomaId: 'dpl-valid-0001',
+        expiresAt: new Date(Date.now() + 72 * hour).toISOString(),
+        revoked: true,
+      },
+    ],
+    [
+      'demo-share-expired',
+      {
+        token: 'demo-share-expired',
+        diplomaId: 'dpl-valid-0001',
+        expiresAt: new Date(Date.now() - hour).toISOString(),
+        revoked: false,
+      },
+    ],
+    [
+      'demo-share-revokedid',
+      {
+        token: 'demo-share-revokedid',
+        diplomaId: 'dpl-revoked-0002',
+        expiresAt: new Date(Date.now() + 72 * hour).toISOString(),
+        revoked: false,
+      },
+    ],
   ]);
   db = {
     diplomas,
@@ -91,8 +181,18 @@ function seed() {
       { mspId: 'UnivBMSP', enabled: true },
     ],
     keys: [
-      { issuerMSP: 'ITBMSP', keyId: 'oracle-itb-1', publicKey: 'dGVzdC1wdWJsaWMta2V5LWl0Yi0xLXN5bnRoZXRpYw==', revoked: false },
-      { issuerMSP: 'UnivBMSP', keyId: 'oracle-univb-1', publicKey: 'dGVzdC1wdWJsaWMta2V5LXVuaXZiLTEtc3ludGhldGlj', revoked: false },
+      {
+        issuerMSP: 'ITBMSP',
+        keyId: 'oracle-itb-1',
+        publicKey: 'dGVzdC1wdWJsaWMta2V5LWl0Yi0xLXN5bnRoZXRpYw==',
+        revoked: false,
+      },
+      {
+        issuerMSP: 'UnivBMSP',
+        keyId: 'oracle-univb-1',
+        publicKey: 'dGVzdC1wdWJsaWMta2V5LXVuaXZiLTEtc3ludGhldGlj',
+        revoked: false,
+      },
     ],
     audit: [],
     anchors: [],
@@ -109,24 +209,48 @@ function entryHash(e) {
 }
 function appendAudit({ kind, actor, diplomaId, verdict }) {
   const prev = db.audit[db.audit.length - 1];
-  const e = { seq: db.audit.length + 1, kind, actor, diplomaId, verdict, at: new Date().toISOString(), prevHash: prev ? prev.hash : '0'.repeat(64) };
+  const e = {
+    seq: db.audit.length + 1,
+    kind,
+    actor,
+    diplomaId,
+    verdict,
+    at: new Date().toISOString(),
+    prevHash: prev ? prev.hash : '0'.repeat(64),
+  };
   e.hash = entryHash(e);
   db.audit.push(e);
 }
 function anchor() {
   const head = db.audit[db.audit.length - 1];
-  db.anchors.push({ seq: db.anchors.length + 1, hash: head.hash, count: db.audit.length, txId: sha256(`anchor${db.anchors.length}`).slice(0, 16), at: new Date().toISOString() });
+  db.anchors.push({
+    seq: db.anchors.length + 1,
+    hash: head.hash,
+    count: db.audit.length,
+    txId: sha256(`anchor${db.anchors.length}`).slice(0, 16),
+    at: new Date().toISOString(),
+  });
 }
 const pseudonym = (sub) => `actor-${sha256(sub ?? 'anon').slice(0, 4)}`;
 
-/** D5 mapping from the OpenAPI description. */
+// urutan putusan sama kaya di openapi
 export function computeVerify(d, digest) {
   const verifiedAt = new Date().toISOString();
   const network = 'channel diplomas @ peer0.itb.local (mock)';
   if (!d) {
     return {
       verdict: 'NOT_FOUND',
-      checks: { found: false, documentMatch: false, registryStatus: null, issuerRegistered: true, issuerEnabled: true, academicEvidence: 'UNAVAILABLE', academicStatus: 'INCONCLUSIVE', replacedBy: null, version: null },
+      checks: {
+        found: false,
+        documentMatch: false,
+        registryStatus: null,
+        issuerRegistered: true,
+        issuerEnabled: true,
+        academicEvidence: 'UNAVAILABLE',
+        academicStatus: 'INCONCLUSIVE',
+        replacedBy: null,
+        version: null,
+      },
       message: 'Ijazah tidak ditemukan. | Diploma not found.',
       verifiedAt,
       network,
@@ -167,7 +291,16 @@ export function computeVerify(d, digest) {
   };
 }
 
-const publicView = (d) => ({ diplomaId: d.diplomaId, issuerMSP: d.issuerMSP, version: d.version, status: d.status, documentHash: d.documentHash, issuedAt: d.issuedAt, holderName: d.holderName, certificateNumber: d.certificateNumber });
+const publicView = (d) => ({
+  diplomaId: d.diplomaId,
+  issuerMSP: d.issuerMSP,
+  version: d.version,
+  status: d.status,
+  documentHash: d.documentHash,
+  issuedAt: d.issuedAt,
+  holderName: d.holderName,
+  certificateNumber: d.certificateNumber,
+});
 
 function newId() {
   return `dpl-${crypto.randomBytes(5).toString('hex')}`;
@@ -197,17 +330,26 @@ const need = (u, ...roles) => {
   return u;
 };
 
-/** Oracle/chaincode behaviour triggered by input, so every error state can be exercised in the UI. */
+// hasilnya tergantung input, biar semua tampilan error bisa dicoba
 async function simulateIssuance(claims) {
   await sleep(900);
-  if (claims.nim === '99999999') throw new HttpError(502, { message: 'ledger or oracle unavailable (mock: NIM 99999999)' });
-  if (claims.nim === '00000000') throw new HttpError(422, { code: 'E_ATTESTATION_NO_RECORD', reason: 'UNKNOWN_STUDENT' });
-  if (/mismatch/i.test(claims.name)) throw new HttpError(422, { code: 'E_ATTESTATION_NOT_GRADUATED', reason: 'CLAIMS_MISMATCH' });
-  if (/belum/i.test(claims.program)) throw new HttpError(422, { code: 'E_ATTESTATION_NOT_GRADUATED', reason: 'NOT_YET_GRADUATED' });
+  if (claims.nim === '99999999')
+    throw new HttpError(502, { message: 'ledger or oracle unavailable (mock: NIM 99999999)' });
+  if (claims.nim === '00000000')
+    throw new HttpError(422, { code: 'E_ATTESTATION_NO_RECORD', reason: 'UNKNOWN_STUDENT' });
+  if (/mismatch/i.test(claims.name))
+    throw new HttpError(422, { code: 'E_ATTESTATION_NOT_GRADUATED', reason: 'CLAIMS_MISMATCH' });
+  if (/belum/i.test(claims.program))
+    throw new HttpError(422, { code: 'E_ATTESTATION_NOT_GRADUATED', reason: 'NOT_YET_GRADUATED' });
 }
 
 function validClaims(c) {
-  return c && ['name', 'nim', 'program', 'graduationDate', 'certificateNumber'].every((k) => typeof c[k] === 'string' && c[k].trim());
+  return (
+    c &&
+    ['name', 'nim', 'program', 'graduationDate', 'certificateNumber'].every(
+      (k) => typeof c[k] === 'string' && c[k].trim(),
+    )
+  );
 }
 
 async function route(req, url, body, user) {
@@ -216,22 +358,40 @@ async function route(req, url, body, user) {
   let r;
 
   if (m === 'POST' && path === '/verify') {
-    if (!body?.issuerMSP || !body?.diplomaId || !body?.documentDigest) throw new HttpError(400, { message: 'bad request' });
+    if (!body?.issuerMSP || !body?.diplomaId || !body?.documentDigest)
+      throw new HttpError(400, { message: 'bad request' });
     const d = db.diplomas.get(body.diplomaId);
-    const res = computeVerify(d && d.issuerMSP === body.issuerMSP ? d : undefined, String(body.documentDigest).toLowerCase());
-    appendAudit({ kind: 'VERIFY', actor: `anon-${sha256(req.socket.remoteAddress ?? '').slice(0, 4)}`, diplomaId: body.diplomaId, verdict: res.verdict });
+    const res = computeVerify(
+      d && d.issuerMSP === body.issuerMSP ? d : undefined,
+      String(body.documentDigest).toLowerCase(),
+    );
+    appendAudit({
+      kind: 'VERIFY',
+      actor: `anon-${sha256(req.socket.remoteAddress ?? '').slice(0, 4)}`,
+      diplomaId: body.diplomaId,
+      verdict: res.verdict,
+    });
     return [200, res];
   }
 
   if ((r = path.match(/^\/share\/([^/]+)$/)) && m === 'GET') {
     const s = db.shares.get(decodeURIComponent(r[1]));
-    if (!s || s.revoked || new Date(s.expiresAt) <= new Date()) throw new HttpError(404, { message: 'unknown, expired, or revoked' });
+    if (!s || s.revoked || new Date(s.expiresAt) <= new Date())
+      throw new HttpError(404, { message: 'unknown, expired, or revoked' });
     const d = db.diplomas.get(s.diplomaId);
-    return [200, { result: computeVerify(d, d.documentHash), expiresAt: s.expiresAt, pdfUrl: `${BASE}/share/${encodeURIComponent(s.token)}/pdf` }];
+    return [
+      200,
+      {
+        result: computeVerify(d, d.documentHash),
+        expiresAt: s.expiresAt,
+        pdfUrl: `${BASE}/share/${encodeURIComponent(s.token)}/pdf`,
+      },
+    ];
   }
   if ((r = path.match(/^\/share\/([^/]+)\/pdf$/)) && m === 'GET') {
     const s = db.shares.get(decodeURIComponent(r[1]));
-    if (!s || s.revoked || new Date(s.expiresAt) <= new Date()) throw new HttpError(404, { message: 'unknown, expired, or revoked' });
+    if (!s || s.revoked || new Date(s.expiresAt) <= new Date())
+      throw new HttpError(404, { message: 'unknown, expired, or revoked' });
     return [200, db.diplomas.get(s.diplomaId).pdf, 'application/pdf'];
   }
 
@@ -244,7 +404,20 @@ async function route(req, url, body, user) {
     if (!validClaims(body?.claims)) throw new HttpError(400, { message: 'invalid claims' });
     await simulateIssuance(body.claims);
     const c = body.claims;
-    const d = { diplomaId: newId(), issuerMSP: u.msp, version: 1, status: 'ACTIVE', issuedAt: new Date().toISOString(), holderName: c.name, nim: c.nim, certificateNumber: c.certificateNumber, program: c.program, academic: 'GRADUATED', evidence: 'VALID', replacedBy: null };
+    const d = {
+      diplomaId: newId(),
+      issuerMSP: u.msp,
+      version: 1,
+      status: 'ACTIVE',
+      issuedAt: new Date().toISOString(),
+      holderName: c.name,
+      nim: c.nim,
+      certificateNumber: c.certificateNumber,
+      program: c.program,
+      academic: 'GRADUATED',
+      evidence: 'VALID',
+      replacedBy: null,
+    };
     d.pdf = diplomaPdf(d);
     d.documentHash = sha256(d.pdf);
     db.diplomas.set(d.diplomaId, d);
@@ -255,7 +428,8 @@ async function route(req, url, body, user) {
     const u = need(user, 'institution-admin');
     const d = db.diplomas.get(decodeURIComponent(r[1]));
     if (!d || d.issuerMSP !== u.msp) throw new HttpError(404, { message: 'not found' });
-    if (!['ADMIN_ERROR', 'FRAUD_CONFIRMED', 'DOCUMENT_REISSUED'].includes(body?.reasonCode)) throw new HttpError(400, { message: 'bad reasonCode' });
+    if (!['ADMIN_ERROR', 'FRAUD_CONFIRMED', 'DOCUMENT_REISSUED'].includes(body?.reasonCode))
+      throw new HttpError(400, { message: 'bad reasonCode' });
     if (d.status !== 'ACTIVE') throw new HttpError(422, { code: 'E_INVALID_STATE' });
     await sleep(600);
     d.status = 'REVOKED';
@@ -270,7 +444,17 @@ async function route(req, url, body, user) {
     if (old.status !== 'ACTIVE') throw new HttpError(422, { code: 'E_INVALID_STATE' });
     await simulateIssuance(body.claims);
     const c = body.claims;
-    const d = { ...old, diplomaId: newId(), version: old.version + 1, issuedAt: new Date().toISOString(), holderName: c.name, nim: c.nim, certificateNumber: c.certificateNumber, program: c.program, replacedBy: null };
+    const d = {
+      ...old,
+      diplomaId: newId(),
+      version: old.version + 1,
+      issuedAt: new Date().toISOString(),
+      holderName: c.name,
+      nim: c.nim,
+      certificateNumber: c.certificateNumber,
+      program: c.program,
+      replacedBy: null,
+    };
     d.pdf = diplomaPdf(d);
     d.documentHash = sha256(d.pdf);
     old.status = 'SUPERSEDED';
@@ -295,7 +479,8 @@ async function route(req, url, body, user) {
     const d = db.diplomas.get(decodeURIComponent(r[1]));
     if (!d || d.nim !== u.nim) throw new HttpError(404, { message: 'not found' });
     const h = body?.expiresInHours;
-    if (!Number.isInteger(h) || h < 1 || h > 720) throw new HttpError(400, { message: 'expiresInHours must be 1..720' });
+    if (!Number.isInteger(h) || h < 1 || h > 720)
+      throw new HttpError(400, { message: 'expiresInHours must be 1..720' });
     const token = crypto.randomBytes(18).toString('base64url');
     const expiresAt = new Date(Date.now() + h * 3600_000).toISOString();
     db.shares.set(token, { token, diplomaId: d.diplomaId, expiresAt, revoked: false, owner: u.nim });
@@ -309,7 +494,7 @@ async function route(req, url, body, user) {
     return [204, null];
   }
 
-  if (path === '/admin/issuers' && m === 'GET') return need(user, 'regulator-admin'), [200, db.issuers];
+  if (path === '/admin/issuers' && m === 'GET') return (need(user, 'regulator-admin'), [200, db.issuers]);
   if (path === '/admin/issuers' && m === 'POST') {
     need(user, 'regulator-admin');
     if (!body?.mspId) throw new HttpError(400, { message: 'mspId required' });
@@ -325,13 +510,19 @@ async function route(req, url, body, user) {
     i.enabled = body.enabled;
     return [200, i];
   }
-  if (path === '/admin/oracle-keys' && m === 'GET') return need(user, 'regulator-admin'), [200, db.keys];
+  if (path === '/admin/oracle-keys' && m === 'GET') return (need(user, 'regulator-admin'), [200, db.keys]);
   if (path === '/admin/oracle-keys' && m === 'POST') {
     need(user, 'regulator-admin');
     if (!body?.issuerMSP || !body?.keyId) throw new HttpError(400, { message: 'issuerMSP and keyId required' });
     if (!db.issuers.some((i) => i.mspId === body.issuerMSP)) throw new HttpError(422, { code: 'E_ISSUER_UNKNOWN' });
-    if (db.keys.some((k) => k.issuerMSP === body.issuerMSP && k.keyId === body.keyId)) throw new HttpError(422, { code: 'E_EXISTS' });
-    const k = { issuerMSP: body.issuerMSP, keyId: body.keyId, publicKey: body.publicKey || crypto.randomBytes(32).toString('base64'), revoked: false };
+    if (db.keys.some((k) => k.issuerMSP === body.issuerMSP && k.keyId === body.keyId))
+      throw new HttpError(422, { code: 'E_EXISTS' });
+    const k = {
+      issuerMSP: body.issuerMSP,
+      keyId: body.keyId,
+      publicKey: body.publicKey || crypto.randomBytes(32).toString('base64'),
+      revoked: false,
+    };
     db.keys.push(k);
     return [201, k];
   }
@@ -362,7 +553,8 @@ async function route(req, url, body, user) {
     const u = need(user, 'regulator-admin', 'institution-admin');
     const d = db.diplomas.get(decodeURIComponent(r[1]));
     if (!d) throw new HttpError(404, { message: 'not found' });
-    if (u.roles.includes('institution-admin') && !u.roles.includes('regulator-admin') && d.issuerMSP !== u.msp) throw new HttpError(404, { message: 'not found' });
+    if (u.roles.includes('institution-admin') && !u.roles.includes('regulator-admin') && d.issuerMSP !== u.msp)
+      throw new HttpError(404, { message: 'not found' });
     d.holderName = undefined;
     d.nim = undefined;
     appendAudit({ kind: 'ERASE', actor: pseudonym(u.sub), diplomaId: d.diplomaId });

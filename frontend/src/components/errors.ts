@@ -23,14 +23,14 @@ const REASON_KEYS: Record<string, Key> = {
 };
 
 export interface Explained {
-  /** 'rejected' = definitive refusal (422), 'queued' = temporary outage (502), 'failed' = anything else */
+  // rejected = ditolak (422), queued = lagi gangguan (502), failed = sisanya
   kind: 'rejected' | 'queued' | 'failed';
   message: string;
-  /** Raw technical codes, shown small for support staff. */
+  // kode teknis, tampil kecil
   technical?: string;
 }
 
-/** Turn an API failure into text the operator can act on, including oracle/chaincode rejection reasons. */
+// ubah error api jadi teks yang bisa ditindaklanjutin
 export function explainError(e: unknown, t: T): Explained {
   if (!(e instanceof ApiError)) return { kind: 'failed', message: t('err.unknown') };
   const technical = [e.code, e.reason].filter(Boolean).join(' / ') || undefined;
@@ -38,7 +38,7 @@ export function explainError(e: unknown, t: T): Explained {
     case 0:
       return { kind: 'failed', message: t('err.network') };
     case 400:
-      // The server says exactly which field is wrong (for example "nim cannot change in a replacement"); show it.
+      // server udah nyebutin field mana yang salah, tampilin aja
       return { kind: 'failed', message: `${t('err.400')} ${e.message}`.trim(), technical };
     case 401:
       return { kind: 'failed', message: t('err.401') };
@@ -50,7 +50,9 @@ export function explainError(e: unknown, t: T): Explained {
       return { kind: 'failed', message: `${t('err.409')} ${e.message}`.trim(), technical };
     case 422: {
       const parts: string[] = [];
-      const ck = e.code ? CODE_KEYS[e.code] ?? (e.code.startsWith('E_ATTESTATION_') ? 'err.E_ATTESTATION_OTHER' : undefined) : undefined;
+      const ck = e.code
+        ? (CODE_KEYS[e.code] ?? (e.code.startsWith('E_ATTESTATION_') ? 'err.E_ATTESTATION_OTHER' : undefined))
+        : undefined;
       parts.push(ck ? t(ck) : t('err.422'));
       const rk = e.reason ? REASON_KEYS[e.reason] : undefined;
       if (rk) parts.push(t(rk));

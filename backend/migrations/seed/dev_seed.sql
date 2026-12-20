@@ -1,8 +1,5 @@
--- DEV ONLY seed. NOT a migration: apply manually after migrations (`make db-seed` or psql -f).
--- All people are synthetic ("Mahasiswa Uji ..."); NIMs/certificate numbers are fake.
--- Mirrors the graduates in siakad-mock's seed (GRADUATED set). Students are linked to Keycloak
--- by NIM (the `nim` token claim), so keycloak_sub is intentionally left NULL; the backend may
--- fill it on first login. Idempotent: safe to run repeatedly.
+-- data dev, bukan migrasi. jalanin manual pake `make db-seed` atau psql -f.
+-- semua orangnya fiktif dan disamain sama lulusan di siakad-mock. keycloak_sub sengaja kosong soalnya dicocokin dari nim. aman diulang
 
 INSERT INTO graduates (nim, name, program, graduation_date, certificate_number, issuer_msp) VALUES
     ('13521001', 'Mahasiswa Uji Satu',  'Teknik Informatika',            DATE '2025-07-15', 'ITB/IJZ/2025/000001', 'ITBMSP'),

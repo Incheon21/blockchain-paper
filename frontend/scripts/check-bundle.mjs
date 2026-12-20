@@ -1,6 +1,6 @@
-// Proves that the native-demo login is compiled out of a normal build.
-//   1. build without VITE_DEV_AUTH  -> the bundle must NOT contain the dev token endpoint or the dev session key
-//   2. build with    VITE_DEV_AUTH=1 -> the bundle MUST contain them (guards against a vacuous check)
+// mastiin login demo ga kebawa di build biasa.
+//   1. build tanpa VITE_DEV_AUTH  -> ga boleh ada endpoint token dev
+//   2. build pake VITE_DEV_AUTH=1 -> harus ada, biar ceknya ga lolos kosong
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,7 +40,9 @@ if (normal.length > 0) {
   process.exit(1);
 }
 if (dev.length !== MARKERS.length) {
-  console.error(`FAIL: VITE_DEV_AUTH=1 build lacks ${MARKERS.filter((m) => !dev.includes(m)).join(', ')}; the check is not meaningful`);
+  console.error(
+    `FAIL: VITE_DEV_AUTH=1 build lacks ${MARKERS.filter((m) => !dev.includes(m)).join(', ')}; the check is not meaningful`,
+  );
   process.exit(1);
 }
 console.log('ok: normal build has no dev-auth code; VITE_DEV_AUTH=1 build has it');

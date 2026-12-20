@@ -10,13 +10,11 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/model"
 )
 
-// Memory is an in-memory Store with the same constraints as the SQL schema
-// that matter to the service logic. It is for tests and FABRIC_MOCK
-// development, not for production.
+// store di memori, aturannya disamain sama skema sql. buat tes sama FABRIC_MOCK
 type Memory struct {
 	mu        sync.Mutex
 	Now       func() time.Time
-	graduates map[string]model.Claims // by nim
+	graduates map[string]model.Claims // per nim
 	gradMSP   map[string]string
 	diplomas  map[string]*DiplomaRecord
 	pdfs      map[string][]byte
@@ -28,7 +26,6 @@ type Memory struct {
 	nextID    int64
 }
 
-// NewMemory returns an empty memory store.
 func NewMemory() *Memory {
 	return &Memory{
 		graduates: map[string]model.Claims{}, gradMSP: map[string]string{},
@@ -61,8 +58,7 @@ func isInFlight(s string) bool { return s == StateDraft || s == StateAttested ||
 func (m *Memory) CreateDraft(_ context.Context, in DraftInput) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	// Drop stale FAILED pending rows that would collide on the certificate key (the ID is derived from the
-	// certificate number, so a failed attempt holds the same ID and must go first).
+	// buang dulu baris FAILED lama soalnya id sama nomor ijazahnya bakal bentrok
 	for id, d := range m.diplomas {
 		if d.IssuerMSP == in.IssuerMSP && d.CertificateNumber == in.Claims.CertificateNumber && d.Version == in.Version {
 			if ob := m.latestOutbox(id); d.Status == StatusPending && ob != nil && ob.State == StateFailed {
@@ -193,7 +189,7 @@ func (m *Memory) MarkFailed(_ context.Context, id, reason string) error {
 		return err
 	}
 	delete(m.pdfs, id)
-	// Mirror the SQL store: a failed first issuance leaves no personal data.
+	// sama kaya versi sql: penerbitan pertama yang gagal ga ninggalin data pribadi
 	if o := m.latestOutbox(id); o != nil && o.Operation == OpIssue {
 		if d := m.diplomas[id]; d != nil && d.NIM != "" {
 			shared := false
@@ -430,9 +426,7 @@ func (m *Memory) ListAnchors(context.Context) ([]AnchorRecord, error) {
 	return append([]AnchorRecord(nil), m.anchors...), nil
 }
 
-// TamperAudit rewrites an entry's verdict without fixing hashes. Tests use it
-// to prove the chain check notices modification; the SQL schema forbids this
-// with triggers.
+// buat tes: ubah putusan tanpa benerin hash, buat mastiin pengecekan rantainya jalan
 func (m *Memory) TamperAudit(seq int64, verdict string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -519,7 +513,7 @@ func (m *Memory) EraseHolder(_ context.Context, diplomaID string) (int, error) {
 	return len(ids), nil
 }
 
-// PersonalDataPresent is a test helper: does any name or NIM remain?
+// buat tes: masih ada nama atau nim ga
 func (m *Memory) PersonalDataPresent(nim string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -536,9 +530,7 @@ func (m *Memory) PersonalDataPresent(nim string) bool {
 
 var _ Store = (*Memory)(nil)
 
-// ForceOutboxState is a test helper that rewinds the latest outbox row of a
-// diploma to the given state (simulating a crash between ledger commit and
-// local bookkeeping).
+// buat tes: mundurin baris outbox terakhir ke status tertentu, kaya abis crash
 func (m *Memory) ForceOutboxState(id, state string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

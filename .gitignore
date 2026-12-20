@@ -1,11 +1,11 @@
-# Operating system and editor files
+# file os sama editor
 .DS_Store
 ._*
 .idea/
 *.swp
 *.swo
 
-# Local configuration and credentials
+# config lokal sama kredensial
 .env
 .env.*
 !.env.example
@@ -17,7 +17,7 @@
 wallet/
 wallets/
 
-# Dependencies and generated output
+# dependency sama hasil build
 node_modules/
 dist/
 build/
@@ -27,7 +27,7 @@ coverage/
 *.out
 *.log
 
-# Fabric-generated identities, ledgers, and packages
+# identitas, ledger, sama paket hasil generate fabric
 network/organizations/
 network/channel-artifacts/
 network/system-genesis-block/
@@ -36,19 +36,19 @@ network/data/
 network/fabric-samples/
 *.tar.gz
 
-# Local document storage; never commit real student records
+# penyimpanan dokumen lokal, jangan pernah commit data mahasiswa asli
 storage/
 
-# Generated e2e Keycloak realm variant (password grants enabled)
+# realm keycloak buat e2e (password grant nyala)
 infra/keycloak/realm-ijazah.e2e.json
 
-# Demo package: sample PDFs written by `make demo` (demo-seed); only the folder placeholder is tracked
+# pdf contoh dari demo-seed, yang masuk git cuma placeholder foldernya
 demo/samples/*
 !demo/samples/.gitkeep
 
-# Native demo (make demo-native): binaries, logs, pid files, oracle key and store
+# binary, log, pid, sama kunci oracle dari make demo-native
 .demo-native/
 
-# Native (no Docker) Fabric network: downloaded binaries and runtime state
+# binary sama state jaringan fabric native
 native-fabric/bin/
 native-fabric/run/

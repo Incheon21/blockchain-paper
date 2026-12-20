@@ -1,4 +1,4 @@
-// Command server runs the diploma verification backend.
+// command server jalanin backend verifikasi ijazah.
 package main
 
 import (
@@ -27,7 +27,7 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/store"
 )
 
-// healthURL turns a listen address such as ":8080" into the local /healthz URL.
+// ubah ":8080" jadi url /healthz lokal
 func healthURL(addr string) string {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -39,9 +39,7 @@ func healthURL(addr string) string {
 	return "http://" + net.JoinHostPort(host, port) + "/healthz"
 }
 
-// healthcheck does one GET against /healthz (which pings the database). The
-// runtime image is distroless, so the container healthcheck runs
-// `/usr/local/bin/backend -healthcheck`.
+// image-nya distroless jadi healthcheck container manggil binary ini pake -healthcheck
 func healthcheck(url string) error {
 	c := &http.Client{Timeout: 4 * time.Second}
 	resp, err := c.Get(url)
@@ -65,9 +63,8 @@ func listenAddrFromEnv() string {
 	return ":8080"
 }
 
-// checkEmptyDBForMock refuses a database that already holds data when the ledger
-// is the in-memory fake (empty after every restart). Without this a restart would
-// leave PostgreSQL listing diplomas that the ledger has never heard of.
+// ledger palsu selalu kosong abis restart. kalo database-nya masih ada isi, ijazah di postgres ga
+// bakal ada di ledger, jadi mending ga usah jalan
 func checkEmptyDBForMock(ctx context.Context, st store.Store, issuers []string) error {
 	var diplomas int
 	for _, msp := range issuers {
@@ -121,7 +118,6 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// Storage.
 	var st store.Store
 	if cfg.DatabaseURL != "" {
 		pg, err := store.NewPostgres(ctx, cfg.DatabaseURL)
@@ -143,7 +139,6 @@ func run(log *slog.Logger) error {
 		}
 	}
 
-	// Oracle.
 	var orc oracle.Client
 	var sim *oracle.Sim
 	if cfg.OracleMock {
@@ -155,7 +150,6 @@ func run(log *slog.Logger) error {
 		orc = oracle.NewHTTPClient(cfg.OracleURL, cfg.OracleAPIKey, cfg.OracleTimeout)
 	}
 
-	// Ledger.
 	var ledger fabric.Client
 	if cfg.FabricMock {
 		mock := fabric.NewMock()
@@ -208,7 +202,7 @@ func run(log *slog.Logger) error {
 	hs := &http.Server{
 		Addr: cfg.ListenAddr, Handler: srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
-		WriteTimeout: 4 * time.Minute, // issuance waits for the ledger commit
+		WriteTimeout: 4 * time.Minute, // penerbitan nunggu commit ledger
 		IdleTimeout:  60 * time.Second, MaxHeaderBytes: 32 << 10,
 	}
 	errc := make(chan error, 1)
@@ -242,8 +236,7 @@ func waitFor(ctx context.Context, what string, ping func(context.Context) error)
 	return errors.New(what + " not reachable: " + err.Error())
 }
 
-// reconcileLoop finishes or fails outbox rows left behind by a crash. The
-// first pass runs shortly after startup, before the normal stuck threshold.
+// beresin outbox yang nyangkut gara gara crash, putaran pertama langsung abis start
 func reconcileLoop(ctx context.Context, log *slog.Logger, iss *service.Issuance, cfg *config.Config) {
 	pass := func(after time.Duration) {
 		rctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -297,8 +290,7 @@ func anchorLoop(ctx context.Context, log *slog.Logger, a *service.Anchoring, eve
 	}
 }
 
-// bootstrapMock prepares the fake ledger the way the Regulator would on a real
-// network: register issuers and the oracle's public key.
+// nyiapin ledger palsu kaya yang dilakuin regulator: daftarin penerbit sama kunci oracle
 func bootstrapMock(ctx context.Context, log *slog.Logger, m *fabric.Mock, orc oracle.Client, issuers []string) {
 	for _, msp := range issuers {
 		if _, err := m.RegisterIssuer(ctx, msp); err != nil {

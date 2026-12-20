@@ -1,5 +1,4 @@
-// Package model holds the plain types shared by the service, store and API
-// layers.
+// package model isinya tipe data yang dipake bareng sama service, store, dan api.
 package model
 
 import (
@@ -9,8 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-// Claims are the personal fields printed on the diploma and checked by the
-// oracle against SIAKAD. They are stored only in off-chain tables.
+// data pribadi yang dicetak di ijazah dan dicek oracle ke siakad, cuma disimpen off-chain
 type Claims struct {
 	Name              string `json:"name"`
 	NIM               string `json:"nim"`
@@ -22,17 +20,16 @@ type Claims struct {
 var (
 	nimPattern  = regexp.MustCompile(`^[0-9A-Za-z]{1,32}$`)
 	certPattern = regexp.MustCompile(`^[0-9A-Za-z./_ -]{1,64}$`)
-	// IDPattern matches ledger identifiers (diploma ids, MSP ids, key ids).
+	// format id di ledger (ijazah, msp, kunci)
 	IDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
-	// DigestPattern matches a lowercase hex SHA-256.
+	// sha-256 hex huruf kecil
 	DigestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	mspPattern    = regexp.MustCompile(`^[A-Za-z0-9]+MSP$`)
 )
 
-// ValidMSP reports whether s looks like an MSP ID (for example ITBMSP).
 func ValidMSP(s string) bool { return mspPattern.MatchString(s) && len(s) <= 64 }
 
-// Validate checks field syntax and trims whitespace in place.
+// sekalian trim spasi
 func (c *Claims) Validate() string {
 	c.Name = strings.TrimSpace(c.Name)
 	c.NIM = strings.TrimSpace(c.NIM)
@@ -57,7 +54,6 @@ func (c *Claims) Validate() string {
 	return ""
 }
 
-// Verdicts (D5).
 const (
 	VerdictValid        = "VALID"
 	VerdictInvalid      = "INVALID"
@@ -67,7 +63,7 @@ const (
 	VerdictInconclusive = "INCONCLUSIVE"
 )
 
-// Checks is the fact breakdown shown next to the verdict.
+// rincian pengecekan yang tampil di samping putusan
 type Checks struct {
 	Found            bool    `json:"found"`
 	DocumentMatch    bool    `json:"documentMatch"`
@@ -80,7 +76,6 @@ type Checks struct {
 	Version          *int    `json:"version"`
 }
 
-// VerifyResult is the VerifyResult schema of the OpenAPI contract.
 type VerifyResult struct {
 	Verdict    string `json:"verdict"`
 	Checks     Checks `json:"checks"`
@@ -89,7 +84,6 @@ type VerifyResult struct {
 	Network    string `json:"network"`
 }
 
-// DiplomaView is the DiplomaView schema.
 type DiplomaView struct {
 	DiplomaID         string `json:"diplomaId"`
 	IssuerMSP         string `json:"issuerMSP"`
@@ -101,16 +95,14 @@ type DiplomaView struct {
 	CertificateNumber string `json:"certificateNumber"`
 }
 
-// ShareView is the ShareView schema.
 type ShareView struct {
 	Result    VerifyResult `json:"result"`
 	ExpiresAt string       `json:"expiresAt"`
 	PdfURL    string       `json:"pdfUrl"`
 }
 
-// SanitizeDiplomaID turns a printed certificate number into a ledger-safe ID: every run of characters other than
-// letters and digits becomes one "-" (so "ITB/2024/IJZ/000101" gives "ITB-2024-IJZ-000101"), trimmed, at most 120
-// characters (room for a "-v<version>" suffix under the 128 limit). The result is "" when nothing usable is left.
+// ubah nomor ijazah jadi id yang aman buat ledger, "ITB/2024/IJZ/000101" jadi "ITB-2024-IJZ-000101".
+// maksimal 120 karakter biar masih muat akhiran "-v<versi>"
 func SanitizeDiplomaID(certificateNumber string) string {
 	var b strings.Builder
 	dash := false

@@ -90,7 +90,7 @@ func TestRoleEnforcementForEveryEndpoint(t *testing.T) {
 	type ep struct {
 		method, path string
 		body         any
-		allowed      []actor // nil = public
+		allowed      []actor // nil = publik
 	}
 	eps := []ep{
 		{"GET", "/diplomas", nil, []actor{registrar, instAdmin}},
@@ -158,7 +158,7 @@ func TestExpiredAndForgedTokens(t *testing.T) {
 	if st, _, _ := h.do(exp, "GET", p+"/diplomas", nil); st != 401 {
 		t.Fatalf("expired: %d", st)
 	}
-	// An invalid token on the optional-auth public endpoint is rejected rather than ignored.
+	// token ngaco di endpoint publik tetep ditolak, bukan diabaikan
 	req, _ := http.NewRequest("POST", h.srv.URL+p+"/verify", strings.NewReader(`{}`))
 	req.Header.Set("Authorization", "Bearer junk")
 	resp, _ := http.DefaultClient.Do(req)
@@ -191,7 +191,7 @@ func TestEndToEndOverHTTP(t *testing.T) {
 		t.Fatalf("%+v", dv)
 	}
 
-	// Public verification, anonymous.
+	// verifikasi publik tanpa login
 	st, body, _ = h.do(anon, "POST", p+"/verify", map[string]string{"issuerMSP": "ITBMSP", "diplomaId": dv.DiplomaID, "documentDigest": dv.DocumentHash})
 	var vr struct {
 		Verdict string
@@ -203,7 +203,7 @@ func TestEndToEndOverHTTP(t *testing.T) {
 		t.Fatalf("verify: %d %s", st, body)
 	}
 
-	// Institution list + PDF (own issuer only).
+	// daftar institusi sama pdf, cuma punya sendiri
 	st, body, _ = h.do(instAdmin, "GET", p+"/diplomas", nil)
 	var list []map[string]any
 	decode(t, body, &list)
@@ -222,7 +222,7 @@ func TestEndToEndOverHTTP(t *testing.T) {
 		t.Fatalf("other issuer sees diplomas: %s", body)
 	}
 
-	// Student: own diplomas, share, public share view, revoke token.
+	// mahasiswa: lihat ijazah, bikin link, buka link, cabut link
 	st, body, _ = h.do(student, "GET", p+"/me/diplomas", nil)
 	decode(t, body, &list)
 	if st != 200 || len(list) != 1 {
@@ -261,7 +261,7 @@ func TestEndToEndOverHTTP(t *testing.T) {
 		t.Fatalf("revoked share: %d", st)
 	}
 
-	// Revoke -> REVOKED verdict.
+	// dicabut -> REVOKED
 	if st, body, _ := h.do(instAdmin, "POST", p+"/diplomas/"+dv.DiplomaID+"/revoke", map[string]string{"reasonCode": "FRAUD_CONFIRMED"}); st != 200 {
 		t.Fatalf("revoke: %d %s", st, body)
 	}
@@ -271,7 +271,7 @@ func TestEndToEndOverHTTP(t *testing.T) {
 		t.Fatalf("after revoke: %s", body)
 	}
 
-	// Regulator views.
+	// halaman regulator
 	st, body, _ = h.do(regulator, "GET", p+"/admin/audit?diplomaId="+dv.DiplomaID, nil)
 	var au struct {
 		Entries []map[string]any
@@ -314,7 +314,7 @@ func TestEndToEndOverHTTP(t *testing.T) {
 		t.Fatalf("patch: %d %s", st, body)
 	}
 
-	// Erasure by the institution admin; student loses the data, diploma record remains.
+	// admin hapus data, mahasiswa ga bisa lihat lagi tapi catatan ijazahnya tetep ada
 	st, body, _ = h.do(instAdmin, "POST", p+"/admin/erasure/"+dv.DiplomaID, nil)
 	if st != 200 {
 		t.Fatalf("erasure: %d %s", st, body)
@@ -328,7 +328,7 @@ func TestErrorBodiesAndStatusMapping(t *testing.T) {
 	h := newHarness(t)
 	var eb struct{ Code, Reason, Message string }
 
-	// Chaincode refusal on issue: 422 with E_* code and oracle reason.
+	// ditolak chaincode: 422 plus kode E_* sama alasan oracle
 	forged := testenv.Students[0]
 	forged.Name = "Orang Lain"
 	st, body, _ := h.do(registrar, "POST", p+"/diplomas", map[string]any{"claims": forged})
@@ -339,7 +339,7 @@ func TestErrorBodiesAndStatusMapping(t *testing.T) {
 	if !strings.Contains(string(body), `"reason"`) {
 		t.Fatal("reason key must always be present")
 	}
-	// Bad input.
+	// input ngaco
 	st, body, _ = h.do(registrar, "POST", p+"/diplomas", map[string]any{"claims": map[string]string{"name": "x"}})
 	decode(t, body, &eb)
 	if st != 400 || eb.Code != "E_BAD_REQUEST" {
@@ -353,20 +353,20 @@ func TestErrorBodiesAndStatusMapping(t *testing.T) {
 	if st != 400 {
 		t.Fatalf("trailing data: %d", st)
 	}
-	// Ledger unavailable on issue: 502, outbox keeps the row.
+	// ledger mati pas terbit: 502, barisnya tetep di outbox
 	h.env.Ledger.Down = true
 	st, body, _ = h.do(registrar, "POST", p+"/diplomas", map[string]any{"claims": testenv.Students[1]})
 	decode(t, body, &eb)
 	if st != 502 || eb.Code != "E_UPSTREAM_UNAVAILABLE" || !strings.Contains(string(body), "diplomaId") {
 		t.Fatalf("502: %d %s", st, body)
 	}
-	// Ledger down on verify: 503, not a verdict.
+	// ledger mati pas verifikasi: 503, jangan ngasih putusan
 	st, _, _ = h.do(anon, "POST", p+"/verify", map[string]string{"issuerMSP": "ITBMSP", "diplomaId": "x", "documentDigest": strings.Repeat("a", 64)})
 	if st != 503 {
 		t.Fatalf("verify ledger down: %d", st)
 	}
 	h.env.Ledger.Down = false
-	// Not found / forbidden mapping on admin chaincode errors.
+	// pemetaan not found / forbidden di error admin
 	st, _, _ = h.do(regulator, "PATCH", p+"/admin/issuers/NopeMSP", map[string]bool{"enabled": true})
 	if st != 404 {
 		t.Fatalf("unknown issuer: %d", st)
@@ -379,12 +379,12 @@ func TestErrorBodiesAndStatusMapping(t *testing.T) {
 	if st != 400 {
 		t.Fatalf("bad msp: %d", st)
 	}
-	// Unknown diploma on revoke.
+	// cabut ijazah yang ga ada
 	st, _, _ = h.do(instAdmin, "POST", p+"/diplomas/doesnotexist/revoke", map[string]string{"reasonCode": "ADMIN_ERROR"})
 	if st != 404 {
 		t.Fatalf("revoke unknown: %d", st)
 	}
-	// Verify of malformed input.
+	// verifikasi input ngaco
 	st, _, _ = h.do(anon, "POST", p+"/verify", map[string]string{"issuerMSP": "ITBMSP", "diplomaId": "x", "documentDigest": "zz"})
 	if st != 400 {
 		t.Fatalf("verify bad digest: %d", st)
@@ -430,7 +430,7 @@ func TestRateLimitOnPublicEndpoints(t *testing.T) {
 	if limited < 10 {
 		t.Fatalf("only %d of 20 rapid requests limited", limited)
 	}
-	// Share endpoints share the limiter; authenticated endpoints are not limited by it.
+	// link berbagi ikut limiter yang sama, endpoint yang pake login engga
 	if st, _, _ := h.do(anon, "GET", p+"/share/"+strings.Repeat("a", 30), nil); st != 429 {
 		t.Fatalf("share not limited: %d", st)
 	}

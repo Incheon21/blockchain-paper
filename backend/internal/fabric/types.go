@@ -1,6 +1,5 @@
-// Package fabric defines the ledger client interface used by the backend and
-// its two implementations: a real Fabric Gateway client and an in-memory fake
-// that mimics the chaincode semantics in contracts/chaincode-api.md.
+// package fabric isinya interface ke ledger plus dua implementasi: client fabric gateway asli sama
+// ledger palsu di memori.
 package fabric
 
 import (
@@ -10,7 +9,7 @@ import (
 	"strings"
 )
 
-// Role is the Fabric CA attribute "role" of an application identity.
+// atribut "role" dari fabric ca
 type Role string
 
 const (
@@ -20,18 +19,15 @@ const (
 	RoleReader          Role = "reader"
 )
 
-// RegulatorMSP is the governance organization (contracts/identities.md).
 const RegulatorMSP = "RegulatorMSP"
 
-// Identity selects which Fabric application identity signs a call. The backend
-// picks it from the caller's Keycloak role and msp claim, never from request
-// input of an unauthenticated caller.
+// identitas fabric yang dipake, ditentuin dari role sama msp user, bukan dari isi request
 type Identity struct {
 	Role Role
 	MSP  string
 }
 
-// Diploma mirrors the chaincode record (no personal data on the ledger).
+// sama kaya record di chaincode, ga ada data pribadi
 type Diploma struct {
 	DiplomaID    string `json:"diplomaId"`
 	IssuerMSP    string `json:"issuerMSP"`
@@ -45,7 +41,7 @@ type Diploma struct {
 	ReasonCode   string `json:"reasonCode,omitempty"`
 }
 
-// Registry is the chaincode VerifyDiploma answer (plus version).
+// jawaban VerifyDiploma
 type Registry struct {
 	Found            bool   `json:"found"`
 	DocumentMatch    bool   `json:"documentMatch"`
@@ -56,7 +52,6 @@ type Registry struct {
 	Version          int    `json:"version,omitempty"`
 }
 
-// Issuer mirrors the registry entry.
 type Issuer struct {
 	MSPID        string `json:"mspId"`
 	Enabled      bool   `json:"enabled"`
@@ -64,7 +59,6 @@ type Issuer struct {
 	UpdatedAt    string `json:"updatedAt"`
 }
 
-// OracleKey mirrors the on-chain key registry entry.
 type OracleKey struct {
 	IssuerMSP    string `json:"issuerMSP"`
 	KeyID        string `json:"keyId"`
@@ -73,7 +67,6 @@ type OracleKey struct {
 	RevokedAt    string `json:"revokedAt,omitempty"`
 }
 
-// HistoryEntry is one GetDiplomaHistory element.
 type HistoryEntry struct {
 	TxID      string `json:"txId"`
 	Timestamp string `json:"timestamp"`
@@ -82,21 +75,19 @@ type HistoryEntry struct {
 	IsDelete  bool   `json:"isDelete"`
 }
 
-// Anchor is an on-chain audit anchor.
 type Anchor struct {
 	Seq      int    `json:"seq"`
 	HeadHash string `json:"headHash"`
 	Count    int64  `json:"count"`
 }
 
-// TxResult is returned by submits after a VALID commit.
+// dibalikin abis commit VALID
 type TxResult struct {
 	TxID string
 }
 
-// Client is the ledger boundary. All submits wait for VALID commit status.
-// Chaincode rejections are returned as *Error; everything else (network, peer
-// down, timeout) is *UnavailableError.
+// semua submit nunggu commit. penolakan chaincode jadi *Error, sisanya (jaringan, timeout) jadi
+// *UnavailableError
 type Client interface {
 	SubmitIssue(ctx context.Context, id Identity, diplomaID, documentHash string, attestation []byte) (TxResult, error)
 	SubmitRevoke(ctx context.Context, id Identity, diplomaID, reasonCode string) (TxResult, error)
@@ -114,15 +105,14 @@ type Client interface {
 	RegisterOracleKey(ctx context.Context, issuerMSP, keyID, publicKeyB64 string) error
 	RevokeOracleKey(ctx context.Context, issuerMSP, keyID string) error
 	AnchorAuditLog(ctx context.Context, headHash string, count int64) (TxResult, error)
-	// PurgeHolder asks the chaincode to purge the private holder entries tied
-	// to the diploma. issuerMSP selects the identity when an issuerAdmin calls.
+	// hapus data pemegang di private data. issuerMSP nentuin identitas kalo yang manggil issuerAdmin
 	PurgeHolder(ctx context.Context, id Identity, diplomaID string) (TxResult, error)
 
 	Network() string
 	Close() error
 }
 
-// Chaincode error codes (contracts/chaincode-api.md).
+// kode error dari chaincode
 const (
 	CodeUnauthorized  = "E_UNAUTHORIZED"
 	CodeIssuerDisable = "E_ISSUER_DISABLED"
@@ -135,7 +125,6 @@ const (
 	CodeAttPrefix     = "E_ATTESTATION_"
 )
 
-// Error is a chaincode rejection with a stable code.
 type Error struct {
 	Code    string
 	Message string
@@ -143,16 +132,13 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }
 
-// IsAttestation reports whether the code is an E_ATTESTATION_* code.
 func (e *Error) IsAttestation() bool { return strings.HasPrefix(e.Code, CodeAttPrefix) }
 
-// UnavailableError wraps a transport or peer failure.
 type UnavailableError struct{ Err error }
 
 func (e *UnavailableError) Error() string { return "ledger unavailable: " + e.Err.Error() }
 func (e *UnavailableError) Unwrap() error { return e.Err }
 
-// AsError extracts a chaincode error if err is or wraps one.
 func AsError(err error) (*Error, bool) {
 	var e *Error
 	if errors.As(err, &e) {
@@ -161,7 +147,6 @@ func AsError(err error) (*Error, bool) {
 	return nil, false
 }
 
-// IsUnavailable reports whether err is a transport-level failure.
 func IsUnavailable(err error) bool {
 	var u *UnavailableError
 	return errors.As(err, &u)
@@ -169,8 +154,7 @@ func IsUnavailable(err error) bool {
 
 var codePattern = regexp.MustCompile(`\bE_[A-Z][A-Z_]+\b`)
 
-// ParseChaincodeError converts an error message containing a stable E_* code
-// into *Error. It returns nil when no code is present.
+// nil kalo pesannya ga ada kode E_*
 func ParseChaincodeError(msg string) *Error {
 	loc := codePattern.FindStringIndex(msg)
 	if loc == nil {

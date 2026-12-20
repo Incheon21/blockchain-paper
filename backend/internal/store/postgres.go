@@ -13,12 +13,11 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/model"
 )
 
-// Postgres is the PostgreSQL implementation (schema: backend/migrations).
+// versi postgres, skemanya di backend/migrations
 type Postgres struct{ pool *pgxpool.Pool }
 
 var _ Store = (*Postgres)(nil)
 
-// NewPostgres connects with a pool.
 func NewPostgres(ctx context.Context, url string) (*Postgres, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
@@ -69,8 +68,8 @@ func (p *Postgres) inTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
 
 func (p *Postgres) CreateDraft(ctx context.Context, in DraftInput) error {
 	return mapErr(p.inTx(ctx, func(tx pgx.Tx) error {
-		// A FAILED, never-committed attempt for the same certificate number
-		// blocks the unique key; drop it so the registrar can retry.
+		// percobaan FAILED dengan nomor ijazah yang sama ngeblok unique key, hapus biar registrar
+		// bisa coba lagi
 		if _, err := tx.Exec(ctx, `
 			DELETE FROM diplomas_offchain d
 			WHERE d.issuer_msp = $1 AND d.certificate_number = $2 AND d.version = $3 AND d.status = 'PENDING'
@@ -89,7 +88,7 @@ func (p *Postgres) CreateDraft(ctx context.Context, in DraftInput) error {
 			RETURNING id`,
 			in.Claims.NIM, in.Claims.Name, in.Claims.Program, in.Claims.GraduationDate, in.Claims.CertificateNumber, in.IssuerMSP).Scan(&gid)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrConflict // NIM belongs to another issuer
+			return ErrConflict // nim-nya punya penerbit lain
 		}
 		if err != nil {
 			return err
@@ -197,8 +196,7 @@ func (p *Postgres) MarkFailed(ctx context.Context, id, reason string) error {
 		if err != nil {
 			return err
 		}
-		// Never release the PDF of an uncommitted diploma, and do not keep
-		// personal data of a failed first issuance.
+		// pdf yang ga jadi commit dibuang, data pribadi dari penerbitan pertama yang gagal juga
 		if _, err := tx.Exec(ctx, `DELETE FROM pdf_blobs WHERE diploma_id=$1`, id); err != nil {
 			return err
 		}
@@ -454,7 +452,7 @@ func (p *Postgres) EraseHolder(ctx context.Context, diplomaID string) (int, erro
 	return n, mapErr(err)
 }
 
-// Exec runs a statement (test and maintenance helper).
+// buat tes sama maintenance
 func (p *Postgres) Exec(ctx context.Context, sql string, args ...any) (int64, error) {
 	tag, err := p.pool.Exec(ctx, sql, args...)
 	return tag.RowsAffected(), err

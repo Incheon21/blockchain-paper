@@ -14,7 +14,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// IDP is a local OIDC provider stand-in: it serves a JWKS and mints tokens.
+// server oidc bohongan: nyediain jwks sama bikin token
 type IDP struct {
 	Key      *rsa.PrivateKey
 	KID      string
@@ -24,7 +24,6 @@ type IDP struct {
 	Hits     int
 }
 
-// NewIDP starts the JWKS server.
 func NewIDP(t testing.TB) *IDP {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -44,10 +43,8 @@ func NewIDP(t testing.TB) *IDP {
 	return p
 }
 
-// JWKSURL is the key endpoint.
 func (p *IDP) JWKSURL() string { return p.Server.URL }
 
-// Claims describes a token to mint.
 type Claims struct {
 	Sub      string
 	Roles    []string
@@ -60,7 +57,7 @@ type Claims struct {
 	Method   jwt.SigningMethod
 }
 
-// Mint signs a token (defaults: valid for an hour, correct issuer/audience).
+// defaultnya berlaku sejam, issuer sama audience bener
 func (p *IDP) Mint(t testing.TB, now time.Time, c Claims) string {
 	t.Helper()
 	if c.Sub == "" {

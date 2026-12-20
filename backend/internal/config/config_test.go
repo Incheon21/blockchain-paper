@@ -109,7 +109,7 @@ func TestDevAuthDefaultsAndOff(t *testing.T) {
 	if c, _ = Load(g, e); c.OIDCJWKSURL != "http://127.0.0.1:7000/dev/jwks" {
 		t.Fatalf("jwks default follows the port: %q", c.OIDCJWKSURL)
 	}
-	// Without DEV_AUTH nothing changes: no defaults, issuer still required, flag off (also for odd values).
+	// tanpa DEV_AUTH ga ada yang berubah, issuer tetep wajib
 	for _, v := range []string{"", "0", "true", "yes"} {
 		g, e = env(map[string]string{"DEV_AUTH": v, "FABRIC_MOCK": "1", "ORACLE_API_KEY": "k"})
 		c, _ = Load(g, e)
@@ -153,7 +153,7 @@ func TestDevAuthRealLedgerNeedsExplicitAckAndLoopback(t *testing.T) {
 	} {
 		err := with(extra)
 		if name == "ack without DEVAUTH" {
-			// Without DEV_AUTH the override does nothing, and an OIDC issuer is required as before.
+			// tanpa DEV_AUTH override-nya ga ngaruh
 			if err == nil {
 				t.Fatalf("%s: OIDC_ISSUER is still required without DEV_AUTH", name)
 			}

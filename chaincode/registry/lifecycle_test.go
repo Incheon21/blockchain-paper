@@ -29,14 +29,14 @@ func TestRevokeDiploma(t *testing.T) {
 	if err != nil || !v.Found || !v.DocumentMatch || v.Status != StatusRevoked {
 		t.Fatalf("revoked record must match the file but report REVOKED: %+v, %v", v, err)
 	}
-	// The holder slot is freed, the reverse entry kept.
+	// slot pemegangnya kosong, entri baliknya masih ada
 	if _, ok := e.holderSlot(itb, "NIM-1"); ok {
 		t.Fatal("holder slot still taken after revoke")
 	}
 	if got := e.led.private[pk(holdersCollection(itb), byDiplomaKey("d1"))]; string(got) != holderRefFor("NIM-1") {
 		t.Fatal("byDiploma entry must survive revoke")
 	}
-	// The holder can be issued again under a new ID.
+	// orangnya bisa dapet ijazah baru pake id lain
 	e.issue("d1-new", digestOf("b"), "NIM-1")
 }
 
@@ -80,7 +80,7 @@ func TestRevokeIsTerminal(t *testing.T) {
 	if !sameState(before, e.snapshot()) {
 		t.Fatal("rejected transitions changed state")
 	}
-	// The registrar cannot reissue under the same ID to bypass revocation.
+	// registrar ga bisa nerbitin ulang pake id yang sama buat ngakalin pencabutan
 	raw := e.attest(att{id: "d1", hash: digestOf("c")})
 	_, err = e.c.IssueDiploma(e.withAttestation(itb, RoleRegistrar, raw), "d1", digestOf("c"))
 	wantCode(t, err, CodeExists)
@@ -100,7 +100,7 @@ func TestReplaceDiploma(t *testing.T) {
 		got.Version != 2 || len(got.AttestationDigest) != 64 {
 		t.Fatalf("unexpected replacement: %+v", got)
 	}
-	// One event only, and it is DiplomaReplaced.
+	// event-nya cuma satu, DiplomaReplaced
 	evs := events(ctx)
 	if len(evs) != 1 || evs[0].name != "DiplomaReplaced" ||
 		string(evs[0].payload) != `{"issuerMSP":"ITBMSP","oldId":"d1","newId":"d2","version":2}` {
@@ -121,25 +121,24 @@ func TestReplaceDiploma(t *testing.T) {
 	if !v.Found || !v.DocumentMatch || v.Status != StatusActive || v.ReplacedBy != "" || v.Version != 2 {
 		t.Fatalf("replacement did not verify: %+v", v)
 	}
-	// The holder slot now points at the replacement, so it still blocks a
-	// second ACTIVE diploma.
+	// slotnya sekarang nunjuk ke pengganti, jadi ijazah aktif kedua tetep ditolak
 	if slot, _ := e.holderSlot(itb, "NIM-1"); slot != "d2" {
 		t.Fatalf("holder slot = %q", slot)
 	}
 	raw = e.attest(att{id: "d9", hash: digestOf("e"), nim: "NIM-1"})
 	_, err = e.c.IssueDiploma(e.withAttestation(itb, RoleRegistrar, raw), "d9", digestOf("e"))
 	wantCode(t, err, CodeHolderHasActive)
-	// The replacement has the issuer+Regulator policy; the old one is not rewritten.
+	// penggantinya dapet policy sendiri, yang lama ga diubah
 	key, _ := diplomaKey(ctx, itb, "d2")
 	if len(e.led.sbe[key]) == 0 {
 		t.Fatal("replacement has no state-based endorsement policy")
 	}
-	// Superseded records cannot be replaced or revoked again.
+	// yang udah diganti ga bisa diganti atau dicabut lagi
 	_, err = e.replace("d1", "d3", digestOf("c"), "NIM-1")
 	wantCode(t, err, CodeInvalidState)
 	_, err = e.c.RevokeDiploma(e.ctx(itb, RoleIssuerAdmin), "d1", "ADMIN_ERROR")
 	wantCode(t, err, CodeInvalidState)
-	// A second replacement bumps the version again.
+	// ganti kedua kali, versinya naik lagi
 	third, err := e.replace("d2", "d3", digestOf("c"), "NIM-1")
 	if err != nil || third.Version != 3 {
 		t.Fatalf("third version: %+v, %v", third, err)
@@ -182,7 +181,7 @@ func TestReplaceRejections(t *testing.T) {
 			if tc.att == nil {
 				id, hash := tc.newID, tc.hash
 				if !idPattern.MatchString(id) || !hashPattern.MatchString(hash) {
-					id, hash = "d2", good // argument errors are caught before the attestation matters
+					id, hash = "d2", good // argumen ngaco ketauan sebelum atestasinya dicek
 				}
 				raw = e.attest(att{id: id, hash: hash, nim: "NIM-1"})
 			} else if tc.att.id != "" {
@@ -202,9 +201,7 @@ func TestReplaceRejections(t *testing.T) {
 	}
 }
 
-// The in-memory stub cannot show atomicity; that comes from Fabric discarding a
-// failed transaction's write set. This only checks what a successful
-// replacement writes to the public state.
+// stub ga bisa nunjukin atomicity, di sini cuma dicek apa aja yang ditulis
 func TestReplaceWritesExactlyTheExpectedPublicKeys(t *testing.T) {
 	e := newEnv(t)
 	e.issue("d1", digestOf("a"), "NIM-1")
@@ -224,7 +221,7 @@ func TestReplaceWritesExactlyTheExpectedPublicKeys(t *testing.T) {
 			changed = append(changed, k)
 		}
 	}
-	// changed: old diploma. created: new diploma and the challenge record.
+	// berubah: ijazah lama. baru: ijazah baru sama challenge
 	if len(changed) != 1 || len(created) != 2 {
 		t.Fatalf("changed %q, created %q", changed, created)
 	}

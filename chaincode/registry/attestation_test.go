@@ -12,14 +12,12 @@ import (
 	"github.com/Incheon21/blockchain-paper/attestation"
 )
 
-// Every way an attestation can be wrong must be refused with its own stable
-// code, and a refused issuance must write nothing (state, private data,
-// challenge records, events).
+// tiap atestasi yang salah harus ditolak pake kodenya sendiri, dan ga boleh nulis apa apa
 func TestIssueAttestationRejections(t *testing.T) {
 	hash := digestOf("a")
 	for _, tc := range []struct {
 		name string
-		prep func(e *env) []byte // returns the transient attestation
+		prep func(e *env) []byte // balikin atestasi buat transient
 		code string
 	}{
 		{"missing transient", func(e *env) []byte { return nil }, "E_ATTESTATION_MISSING"},
@@ -40,8 +38,7 @@ func TestIssueAttestationRejections(t *testing.T) {
 			return e.attest(att{id: "d1", hash: digestOf("b")})
 		}, "E_ATTESTATION_BINDING_MISMATCH"},
 		{"binding: other issuer's attestation", func(e *env) []byte {
-			// UnivB's oracle (same key id, different key) attests to the same
-			// diploma; ITB's registered key does not verify it.
+			// oracle UnivB (key id sama, kunci beda) bikin atestasi buat ijazah itb, harus gagal
 			return e.attest(att{msp: univB, id: "d1", hash: hash})
 		}, "E_ATTESTATION_BAD_SIGNATURE"},
 		{"forged: attacker key under a registered key id", func(e *env) []byte {
@@ -75,7 +72,7 @@ func TestIssueAttestationRejections(t *testing.T) {
 			return e.attest(att{id: "d1", hash: hash, observed: t0.Add(2 * time.Minute)})
 		}, "E_ATTESTATION_NOT_YET_VALID"},
 		{"empty holderRef signed by oracle", func(e *env) []byte {
-			// Signer refuses this, so craft it with the raw key.
+			// Signer nolak bikin yang begini, jadi dibikin manual
 			return rawPayload(t, e, itb, func(p *attestation.Payload) { p.HolderRef = "" }, att{id: "d1", hash: hash})
 		}, "E_ATTESTATION_MALFORMED"},
 	} {
@@ -118,8 +115,8 @@ func TestFreshnessBoundaries(t *testing.T) {
 	}
 }
 
-// A key revoked on the ledger never verifies, even for an attestation signed
-// before the revocation; an unrelated second key keeps working.
+// kunci yang dicabut ga berlaku lagi walaupun atestasinya dibikin sebelum dicabut, kunci lain tetep
+// jalan
 func TestRevokedOracleKeyIsRejected(t *testing.T) {
 	e := newEnv(t)
 	pre := e.attest(att{id: "d1", hash: digestOf("a")})
@@ -132,7 +129,7 @@ func TestRevokedOracleKeyIsRejected(t *testing.T) {
 	if !sameState(before, e.snapshot()) {
 		t.Fatal("rejected issuance wrote state")
 	}
-	// Rotation: register a second key, sign with it, issuance works.
+	// rotasi: daftarin kunci kedua terus terbitin pake itu
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	if _, err := e.c.RegisterOracleKey(e.ctx(RegulatorMSP, RoleGovernanceAdmin), itb, "key-2026-2", base64.StdEncoding.EncodeToString(pub)); err != nil {
 		t.Fatal(err)
@@ -154,9 +151,7 @@ func TestNoRegisteredKeysMeansNoIssuance(t *testing.T) {
 	wantCode(t, err, "E_ATTESTATION_UNKNOWN_KEY")
 }
 
-// One challenge, one transaction. The oracle signs two different diplomas with
-// the same challenge (the registrar chose it); the second is refused, and so is
-// the same attestation again.
+// satu challenge cuma buat satu transaksi, ijazah kedua dengan challenge yang sama ditolak
 func TestChallengeIsSingleUse(t *testing.T) {
 	e := newEnv(t)
 	ch, _ := attestation.NewChallenge()
@@ -171,19 +166,17 @@ func TestChallengeIsSingleUse(t *testing.T) {
 	if !sameState(before, e.snapshot()) {
 		t.Fatal("rejected issuance wrote state")
 	}
-	// The stored challenge is the only trace of the attestation on public state
-	// besides the digest in the record, and holds just the tx ID.
+	// yang nyisa di state publik cuma challenge (isinya tx id) sama digest di record
 	key, _ := e.ctx(itb, "").GetStub().CreateCompositeKey("challenge", []string{ch})
 	if got := string(e.led.state[key]); !strings.HasPrefix(got, "tx-") {
 		t.Fatalf("challenge record = %q", got)
 	}
-	// Reusing it for a replacement is refused too.
+	// dipake lagi buat ganti ijazah juga ditolak
 	third := e.attest(att{id: "d3", hash: digestOf("c"), nim: "NIM-1", challenge: ch})
 	_, err = e.c.ReplaceDiploma(e.withAttestation(itb, RoleIssuerAdmin, third), "d1", "d3", digestOf("c"), "ADMIN_ERROR")
 	wantCode(t, err, "E_ATTESTATION_CHALLENGE_REUSED")
 }
 
-// signWith signs an attestation request with an arbitrary Signer.
 func signWith(e *env, s *attestation.Signer, a att) []byte {
 	e.t.Helper()
 	ch, _ := attestation.NewChallenge()
@@ -196,8 +189,7 @@ func signWith(e *env, s *attestation.Signer, a att) []byte {
 	return raw
 }
 
-// v1Signed re-signs a valid attestation's payload under the old v1 context
-// string with the registered oracle key.
+// tanda tangan ulang pake context v1
 func v1Signed(t *testing.T, e *env, raw []byte) []byte {
 	t.Helper()
 	var env attestation.Envelope
@@ -213,8 +205,7 @@ func v1Signed(t *testing.T, e *env, raw []byte) []byte {
 	return out
 }
 
-// rawPayload signs a hand-built payload with the registered key under the real
-// v2 context, to reach verifier branches Signer would refuse.
+// payload manual tapi tanda tangannya bener, buat nyampe ke cabang yang ditolak Signer
 func rawPayload(t *testing.T, e *env, msp string, mutate func(*attestation.Payload), a att) []byte {
 	t.Helper()
 	ch, _ := attestation.NewChallenge()

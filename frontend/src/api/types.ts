@@ -1,5 +1,4 @@
-// Hand-written from contracts/backend.openapi.yaml (FROZEN). Keep every API type in this file.
-// Shapes marked "ASSUMED" are not specified in the OpenAPI file (response bodies are only "list"/"audit").
+// semua tipe api ditaro di sini, ngikutin contracts/backend.openapi.yaml
 
 export const VERDICTS = ['VALID', 'INVALID', 'REVOKED', 'SUPERSEDED', 'NOT_FOUND', 'INCONCLUSIVE'] as const;
 export type Verdict = (typeof VERDICTS)[number];
@@ -10,7 +9,7 @@ export const ROLES: readonly Role[] = ['regulator-admin', 'institution-registrar
 export interface VerifyRequest {
   issuerMSP: string;
   diplomaId: string;
-  documentDigest: string; // lowercase hex SHA-256 of the final PDF, computed in the browser
+  documentDigest: string; // sha-256 hex dari pdf, dihitung di browser
 }
 
 export interface VerifyChecks {
@@ -28,7 +27,7 @@ export interface VerifyChecks {
 export interface VerifyResult {
   verdict: Verdict;
   checks: VerifyChecks;
-  message?: string; // Indonesian and English text from the backend (format not specified)
+  message?: string; // teks indonesia sama inggris dari backend
   verifiedAt: string;
   network?: string;
 }
@@ -63,7 +62,7 @@ export interface DiplomaView {
   diplomaId: string;
   issuerMSP: string;
   version: number;
-  status: string; // ACTIVE, REVOKED, SUPERSEDED (ASSUMED values, same as chaincode status)
+  status: string; // ACTIVE, REVOKED, SUPERSEDED
   documentHash: string;
   issuedAt: string;
   holderName?: string;
@@ -75,7 +74,7 @@ export interface ShareToken {
   expiresAt: string;
 }
 
-// ASSUMED shapes for admin endpoints
+// endpoint admin, bentuknya ga ditulis di openapi
 export interface IssuerView {
   mspId: string;
   enabled: boolean;
@@ -96,8 +95,8 @@ export interface RegisterOracleKeyRequest {
 
 export interface AuditEntry {
   seq?: number;
-  kind?: string; // e.g. ISSUE, REVOKE, REPLACE, VERIFY, ANCHOR
-  actor?: string; // pseudonymous
+  kind?: string; // misalnya ISSUE, REVOKE, REPLACE, VERIFY, ANCHOR
+  actor?: string; // udah disamarin
   diplomaId?: string;
   verdict?: string;
   at?: string;
@@ -105,7 +104,7 @@ export interface AuditEntry {
   hash?: string;
 }
 
-/** One on-chain history element (chaincode GetDiplomaHistory). With the simulated ledger the txId is simulated. */
+// satu riwayat di ledger. kalo ledgernya simulasi, txId-nya juga simulasi
 export interface LedgerHistoryEntry {
   txId?: string;
   timestamp?: string;
@@ -114,7 +113,7 @@ export interface LedgerHistoryEntry {
   isDelete?: boolean;
 }
 
-/** `headHash` and `count` are what the backend sends; `hash`, `txId` and `at` are older optional shapes. */
+// backend ngirim headHash sama count, sisanya bentuk lama
 export interface AuditAnchor {
   seq?: number;
   headHash?: string;
@@ -127,7 +126,7 @@ export interface AuditAnchor {
 export interface AuditView {
   entries: AuditEntry[];
   anchors?: AuditAnchor[];
-  /** Present when the request named a diploma: its transactions on the ledger, oldest first. */
+  // cuma ada kalo request-nya nyebut ijazah, urut dari paling lama
   history?: LedgerHistoryEntry[];
 }
 
@@ -136,7 +135,7 @@ export interface ChainVerifyResult {
   firstBadSeq?: number;
 }
 
-/** Error body of 422: chaincode `code` plus oracle `reason`. */
+// isi error 422: code dari chaincode, reason dari oracle
 export interface RejectionBody {
   code?: string;
   reason?: string;

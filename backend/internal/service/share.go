@@ -12,10 +12,10 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/store"
 )
 
-// APIBasePath is the URL prefix of the REST API (matches the OpenAPI server).
+// harus sama kaya server di file openapi
 const APIBasePath = "/api/v1"
 
-// Shares manages holder-created share tokens. Only SHA-256(token) is stored.
+// token link berbagi, yang disimpen cuma sha-256-nya
 type Shares struct {
 	Store    store.Store
 	Verifier *Verification
@@ -34,8 +34,7 @@ func hashToken(t string) []byte {
 	return h[:]
 }
 
-// Create makes a share token for a diploma owned by the student (matched by
-// the nim claim). hours must be 1..720.
+// cuma buat ijazah sendiri (dicocokin dari nim), hours 1 sampe 720
 func (s *Shares) Create(ctx context.Context, sub, nim, diplomaID string, hours int) (string, time.Time, error) {
 	if hours < 1 || hours > 720 {
 		return "", time.Time{}, &ErrBadInput{"expiresInHours must be between 1 and 720"}
@@ -57,8 +56,7 @@ func (s *Shares) Create(ctx context.Context, sub, nim, diplomaID string, hours i
 	return token, exp, nil
 }
 
-// Revoke revokes a token created by sub. Unknown tokens and tokens of other
-// users are indistinguishable (ErrNotFound).
+// token ga dikenal sama token punya orang lain sengaja sama sama ErrNotFound
 func (s *Shares) Revoke(ctx context.Context, sub, token string) error {
 	ok, err := s.Store.RevokeShare(ctx, hashToken(token), sub, s.now())
 	if err != nil {
@@ -91,7 +89,6 @@ func (s *Shares) lookup(ctx context.Context, token string) (*store.ShareRecord, 
 	return sr, rec, nil
 }
 
-// View returns the verification result for the shared diploma's stored PDF.
 func (s *Shares) View(ctx context.Context, token string) (*model.ShareView, error) {
 	sr, rec, err := s.lookup(ctx, token)
 	if err != nil {
@@ -104,7 +101,6 @@ func (s *Shares) View(ctx context.Context, token string) (*model.ShareView, erro
 	return &model.ShareView{Result: res, ExpiresAt: sr.ExpiresAt.UTC().Format(time.RFC3339), PdfURL: APIBasePath + "/share/" + token + "/pdf"}, nil
 }
 
-// PDF returns the stored PDF bytes for a valid token.
 func (s *Shares) PDF(ctx context.Context, token string) ([]byte, error) {
 	_, rec, err := s.lookup(ctx, token)
 	if err != nil {

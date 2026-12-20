@@ -40,7 +40,7 @@ export function InstitutionDashboard() {
 
   const patchOp = (id: number, p: Partial<Op>) => setOps((o) => o.map((x) => (x.id === id ? { ...x, ...p } : x)));
 
-  /** Runs a mutation and tracks it as pending -> committed | failed. */
+  // jalanin aksi sambil nyatet statusnya: pending -> committed | failed
   async function run(kind: Op['kind'], target: string, fn: () => Promise<unknown>) {
     const id = ++opSeq;
     setOps((o) => [{ id, kind, target, state: 'pending' as OpState }, ...o]);
@@ -50,8 +50,13 @@ export function InstitutionDashboard() {
       reload();
     } catch (e) {
       const ex = explainError(e, t);
-      // 502: backend keeps the request in its outbox; it is not lost, so it stays "pending" with a hint.
-      patchOp(id, ex.kind === 'queued' ? { state: 'pending', message: ex.message, technical: ex.technical } : { state: 'failed', message: ex.message, technical: ex.technical });
+      // 502 berarti masih ada di outbox backend, jadi tetep pending
+      patchOp(
+        id,
+        ex.kind === 'queued'
+          ? { state: 'pending', message: ex.message, technical: ex.technical }
+          : { state: 'failed', message: ex.message, technical: ex.technical },
+      );
       if (ex.kind === 'queued') reload();
     }
   }
@@ -70,7 +75,16 @@ export function InstitutionDashboard() {
     } catch (e) {
       const id = ++opSeq;
       const ex = explainError(e, t);
-      setOps((o) => [{ id, kind: 'issue', target: d.diplomaId, state: 'failed', message: `${t('inst.download.failed')} ${ex.message}` }, ...o]);
+      setOps((o) => [
+        {
+          id,
+          kind: 'issue',
+          target: d.diplomaId,
+          state: 'failed',
+          message: `${t('inst.download.failed')} ${ex.message}`,
+        },
+        ...o,
+      ]);
     }
   }
 
@@ -134,13 +148,19 @@ export function InstitutionDashboard() {
             <tbody>
               {data.map((d) => (
                 <tr key={d.diplomaId}>
-                  <td><code>{d.diplomaId}</code></td>
+                  <td>
+                    <code>{d.diplomaId}</code>
+                  </td>
                   <td>{d.certificateNumber ?? '-'}</td>
                   <td>{d.holderName ?? '-'}</td>
                   <td>{d.version}</td>
-                  <td><StatusBadge status={d.status} /></td>
+                  <td>
+                    <StatusBadge status={d.status} />
+                  </td>
                   <td>{formatDate(d.issuedAt, lang)}</td>
-                  <td><code title={d.documentHash}>{shortHash(d.documentHash, 8)}</code></td>
+                  <td>
+                    <code title={d.documentHash}>{shortHash(d.documentHash, 8)}</code>
+                  </td>
                   <td>
                     <div className="row">
                       <button type="button" className="btn small" onClick={() => download(d)}>
@@ -205,7 +225,9 @@ export function InstitutionDashboard() {
             onSubmit={(claims, backfill, reasonCode) => {
               const d = replaceTarget;
               setReplaceTarget(null);
-              void run('replace', d.certificateNumber ?? d.diplomaId, () => api.replaceDiploma(d.diplomaId, { claims, backfill, reasonCode }));
+              void run('replace', d.certificateNumber ?? d.diplomaId, () =>
+                api.replaceDiploma(d.diplomaId, { claims, backfill, reasonCode }),
+              );
             }}
           />
         </Modal>
@@ -236,7 +258,15 @@ export function InstitutionDashboard() {
   );
 }
 
-function RevokeModal({ d, onClose, onConfirm }: { d: DiplomaView; onClose: () => void; onConfirm: (r: RevokeReason) => void }) {
+function RevokeModal({
+  d,
+  onClose,
+  onConfirm,
+}: {
+  d: DiplomaView;
+  onClose: () => void;
+  onConfirm: (r: RevokeReason) => void;
+}) {
   const { t } = useI18n();
   const [reason, setReason] = useState<RevokeReason>('ADMIN_ERROR');
   const [sure, setSure] = useState(false);
@@ -270,7 +300,13 @@ function RevokeModal({ d, onClose, onConfirm }: { d: DiplomaView; onClose: () =>
   );
 }
 
-function ReplaceForm({ d, onSubmit }: { d: DiplomaView; onSubmit: (c: Claims, backfill: boolean, reason: string) => void }) {
+function ReplaceForm({
+  d,
+  onSubmit,
+}: {
+  d: DiplomaView;
+  onSubmit: (c: Claims, backfill: boolean, reason: string) => void;
+}) {
   const { t } = useI18n();
   const [reason, setReason] = useState<string>('ADMIN_ERROR');
   return (

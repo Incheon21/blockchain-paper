@@ -1,8 +1,6 @@
-# Fabric development network: 3 orgs (ITBMSP, RegulatorMSP, UnivBMSP), each with
-# 1 peer + CouchDB + Fabric CA + 1 Raft orderer. TLS everywhere.
-# Drive it with network/network.sh, not with docker compose directly.
-# The `cc` profile (chaincode containers) needs CC_ID_* from
-# channel-artifacts/cc.env, written by `network.sh deploy-cc`.
+# jaringan fabric dev: 3 org, masing masing 1 peer + couchdb + ca + 1 orderer raft, tls semua.
+# jalaninnya lewat network/network.sh, jangan docker compose langsung.
+# profile `cc` butuh CC_ID_* dari channel-artifacts/cc.env (dibikin deploy-cc)
 
 name: diplomas-fabric
 
@@ -23,7 +21,7 @@ volumes:
 
 x-ca-common: &ca-common
   image: hyperledger/fabric-ca:${FABRIC_CA_VERSION}
-  # Run as the host user so files in organizations/fabric-ca stay removable.
+  # pake user host biar file di organizations/fabric-ca bisa dihapus
   user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
   command: fabric-ca-server start -b ${CA_ADMIN_USER}:${CA_ADMIN_PASS} -d
   networks: [fabric]
@@ -37,13 +35,12 @@ x-orderer-env: &orderer-env
   ORDERER_GENERAL_TLS_PRIVATEKEY: /var/hyperledger/orderer/tls/server.key
   ORDERER_GENERAL_TLS_CERTIFICATE: /var/hyperledger/orderer/tls/server.crt
   ORDERER_GENERAL_TLS_ROOTCAS: "[/var/hyperledger/orderer/tls-ca-bundle.pem]"
-  # Peers connect without client certificates; orderer-to-orderer (Raft
-  # cluster) traffic is mutually authenticated with the consenter TLS certs.
+  # peer nyambung tanpa sertifikat client, antar orderer pake mutual tls
   ORDERER_GENERAL_TLS_CLIENTAUTHREQUIRED: "false"
   ORDERER_GENERAL_CLUSTER_CLIENTCERTIFICATE: /var/hyperledger/orderer/tls/server.crt
   ORDERER_GENERAL_CLUSTER_CLIENTPRIVATEKEY: /var/hyperledger/orderer/tls/server.key
   ORDERER_GENERAL_CLUSTER_ROOTCAS: "[/var/hyperledger/orderer/tls-ca-bundle.pem]"
-  # No system channel: channels are joined with the channel participation API.
+  # ga ada system channel, join-nya lewat channel participation api
   ORDERER_GENERAL_BOOTSTRAPMETHOD: none
   ORDERER_CHANNELPARTICIPATION_ENABLED: "true"
   ORDERER_ADMIN_TLS_ENABLED: "true"
@@ -75,7 +72,7 @@ x-couchdb-common: &couchdb-common
     retries: 20
 
 services:
-  # ---------------------------------------------------------------- CAs
+  # ca
   ca.itb.local:
     <<: *ca-common
     container_name: ca.itb.local
@@ -115,7 +112,7 @@ services:
     volumes:
       - ./organizations/fabric-ca/univb:/etc/hyperledger/fabric-ca-server
 
-  # ----------------------------------------------------------- orderers
+  # orderer
   orderer0.itb.local:
     image: hyperledger/fabric-orderer:${FABRIC_VERSION}
     container_name: orderer0.itb.local
@@ -173,7 +170,7 @@ services:
     networks: [fabric]
     restart: unless-stopped
 
-  # ----------------------------------------------------------- CouchDB
+  # couchdb
   couchdb0.itb.local:
     <<: *couchdb-common
     container_name: couchdb0.itb.local
@@ -204,9 +201,7 @@ services:
     volumes:
       - couchdb0.univb.local:/opt/couchdb/data
 
-  # ------------------------------------------------------------- peers
-  # The peer image's core.yaml already registers the ccaas_builder external
-  # builder (/opt/hyperledger/ccaas_builder); `network.sh status` checks it.
+  # peer. builder ccaas udah ada di core.yaml bawaan image
   peer0.itb.local:
     image: hyperledger/fabric-peer:${FABRIC_VERSION}
     container_name: peer0.itb.local
@@ -288,9 +283,7 @@ services:
     networks: [fabric]
     restart: unless-stopped
 
-  # ---------------------------------------------------------------- CLI
-  # Fabric tools (peer, osnadmin, configtxgen) for the scripts. Not part of the
-  # trust model; it just carries the CLI binaries and the mounted crypto.
+  # tool fabric (peer, osnadmin, configtxgen) buat skrip
   cli:
     image: hyperledger/fabric-tools:${FABRIC_VERSION}
     container_name: cli
@@ -308,11 +301,8 @@ services:
       - ../chaincode:/chaincode:ro
     networks: [fabric]
 
-  # ----------------------------------------- chaincode-as-a-service (cc)
-  # One container per org: each org runs its own chaincode instance, so an org
-  # does not execute code on another org's behalf. The image is built once (by
-  # cc-itb) from the repo root (chaincode/Dockerfile) because chaincode/go.mod
-  # uses replace directives that point at sibling modules.
+  # chaincode, satu container per org biar ga jalanin kode punya org lain.
+  # image-nya di-build sekali sama cc-itb dari root repo
   cc-itb:
     profiles: [cc]
     image: ${CC_IMAGE:-diploma-registry-cc}:${CC_VERSION:-1.0}
@@ -331,7 +321,7 @@ services:
   cc-regulator:
     profiles: [cc]
     image: ${CC_IMAGE:-diploma-registry-cc}:${CC_VERSION:-1.0}
-    pull_policy: never   # built once by cc-itb
+    pull_policy: never   # udah di-build cc-itb
     container_name: cc-diploma-registry-regulator.local
     hostname: cc-diploma-registry-regulator.local
     environment:
@@ -344,7 +334,7 @@ services:
   cc-univb:
     profiles: [cc]
     image: ${CC_IMAGE:-diploma-registry-cc}:${CC_VERSION:-1.0}
-    pull_policy: never   # built once by cc-itb
+    pull_policy: never   # udah di-build cc-itb
     container_name: cc-diploma-registry-univb.local
     hostname: cc-diploma-registry-univb.local
     environment:

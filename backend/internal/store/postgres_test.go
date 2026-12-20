@@ -15,8 +15,7 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/testenv"
 )
 
-// Runs only with TEST_DATABASE_URL pointing at a throwaway database that has
-// backend/migrations applied. Example:
+// cuma jalan kalo TEST_DATABASE_URL diisi database buangan yang udah dimigrasi:
 //
 //	TEST_DATABASE_URL=postgres://localhost:5433/ijazah_test?sslmode=disable go test ./internal/store
 func TestPostgresEndToEnd(t *testing.T) {
@@ -31,7 +30,7 @@ func TestPostgresEndToEnd(t *testing.T) {
 	}
 	defer pg.Close()
 	e := testenv.NewWithStore(t, pg)
-	// Make the service clock follow the wall clock so row timestamps are sane.
+	// jam service ngikutin jam asli biar timestamp-nya wajar
 	now := func() time.Time { return time.Now().UTC() }
 	e.Ledger.Clock, e.Sim.Now, e.Verify.Now, e.Issuance.Now, e.Shares.Now = now, now, now, now, now
 	e.Verify.Challenges.Now = now
@@ -39,7 +38,7 @@ func TestPostgresEndToEnd(t *testing.T) {
 	claims := model.Claims{Name: "Mahasiswa Uji Satu", NIM: "13521001", Program: "Teknik Informatika", GraduationDate: "2025-07-15", CertificateNumber: "ITB/IJZ/2025/PG" + time.Now().Format("150405.000")}
 	e.Sim.AddStudent(claims)
 
-	// Issue: PENDING -> ACTIVE, PDF stored with a matching sha256 (CHECK constraint).
+	// terbit: PENDING -> ACTIVE, sha256 pdf-nya cocok
 	v, err := e.Issuance.Issue(ctx, testenv.Registrar(), claims, false)
 	if err != nil {
 		t.Fatal(err)
@@ -56,17 +55,17 @@ func TestPostgresEndToEnd(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(pdf), "%PDF") {
 		t.Fatalf("pdf: %v", err)
 	}
-	// The stored attestation (jsonb round trip) still verifies at the ledger: re-read and compare to ledger.
+	// atestasi yang disimpen masih valid di ledger
 	if got, _ := pg.GetClaims(ctx, v.DiplomaID); got != claims {
 		t.Fatalf("claims round trip: %+v", got)
 	}
 
-	// Duplicate certificate number -> conflict.
+	// nomor ijazah dobel -> konflik
 	if _, err := e.Issuance.Issue(ctx, testenv.Registrar(), claims, false); !errors.Is(err, service.ErrConflict) {
 		t.Fatalf("duplicate: %v", err)
 	}
 
-	// Verification appends to the SQL-hashed chain; Go recomputes the same hashes.
+	// hash dari sql harus sama kaya hitungan go
 	for i := 0; i < 3; i++ {
 		r, err := e.Verify.Verify(ctx, service.VerifyInput{IssuerMSP: testenv.ITB, DiplomaID: v.DiplomaID, Digest: v.DocumentHash})
 		if err != nil || r.Verdict != "VALID" {
@@ -83,23 +82,23 @@ func TestPostgresEndToEnd(t *testing.T) {
 			t.Fatalf("Go hash differs from SQL hash at seq %d", en.Seq)
 		}
 	}
-	// The chain check needs the mock ledger's anchors to be empty or consistent; anchor then verify.
+	// bikin anchor dulu baru cek rantainya
 	a := &service.Anchoring{Ledger: e.Ledger, Store: pg}
 	if done, err := a.Once(ctx); err != nil || !done {
 		t.Fatalf("anchor: %v %v", done, err)
 	}
-	// Anchors from other runs on the same database are on a different mock ledger, so check the chain itself.
+	// anchor dari run lain ada di ledger mock yang beda, jadi cek rantainya aja
 	cr, err := e.Admin.VerifyChain(ctx)
 	if err != nil || !cr.OK {
 		t.Fatalf("chain: %+v %v", cr, err)
 	}
 
-	// Append-only: the schema refuses tampering.
+	// tabelnya append-only, diubah harus ditolak
 	if _, err := pgExec(pg, ctx, `UPDATE verification_audit SET verdict='INVALID' WHERE seq = $1`, entries[0].Seq); err == nil {
 		t.Fatal("UPDATE of the audit log must be rejected by the trigger")
 	}
 
-	// Replace, revoke, share, erasure.
+	// ganti, cabut, berbagi, hapus data
 	nv, err := e.Issuance.Replace(ctx, testenv.Registrar(), v.DiplomaID, claims, "DOCUMENT_REISSUED")
 	if err != nil || nv.Version != 2 {
 		t.Fatalf("replace: %+v %v", nv, err)
@@ -142,7 +141,7 @@ func TestPostgresEndToEnd(t *testing.T) {
 		t.Fatal("claims must be gone")
 	}
 
-	// Failed issuance (oracle refuses) leaves no PDF and can be retried.
+	// penerbitan gagal ga ninggalin pdf dan bisa dicoba lagi
 	bad := model.Claims{Name: "Palsu", NIM: "99990001", Program: "X", GraduationDate: "2025-01-01", CertificateNumber: "ITB/PG/BAD" + time.Now().Format("150405.000")}
 	var rej *service.Rejection
 	if _, err := e.Issuance.Issue(ctx, testenv.Registrar(), bad, false); !errors.As(err, &rej) {
@@ -184,7 +183,7 @@ func TestPostgresOutboxRecovery(t *testing.T) {
 	if row.State != store.StateDraft {
 		t.Fatalf("state %s", row.State)
 	}
-	// The pending PDF is not releasable and the student sees nothing.
+	// pdf yang masih pending ga boleh keluar, mahasiswa juga ga lihat apa apa
 	if _, err := pg.GetPDF(ctx, un.DiplomaID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("pending pdf must not be served: %v", err)
 	}

@@ -1,5 +1,4 @@
-// Package config loads backend settings from environment variables. Names
-// follow contracts/identities.md. No secret has a built-in default.
+// package config baca setting backend dari env. ga ada secret yang punya nilai default.
 package config
 
 import (
@@ -12,7 +11,6 @@ import (
 	"time"
 )
 
-// Config holds every runtime setting of the backend.
 type Config struct {
 	ListenAddr   string
 	FrontendURL  string
@@ -21,13 +19,10 @@ type Config struct {
 	OIDCIssuer   string
 	OIDCJWKSURL  string
 	OIDCAudience string
-	// DevAuth (DEV_AUTH=1) mounts /dev/jwks, /dev/users and /dev/token and signs tokens locally
-	// instead of using Keycloak. Native demo only; Validate requires FABRIC_MOCK=1.
+	// DEV_AUTH=1 bikin token sendiri tanpa keycloak, cuma buat demo
 	DevAuth bool
-	// DevAuthRealLedger lets DEV_AUTH run in front of a REAL Fabric ledger on one machine (video demo,
-	// local development). It needs the exact acknowledgement string in DEV_AUTH_REAL_LEDGER and a
-	// loopback-only LISTEN_ADDR (127.0.0.1 or localhost), so the passwordless login cannot be reached
-	// from the network.
+	// biar DEV_AUTH bisa dipake bareng ledger asli di satu mesin. harus isi kalimat persetujuan yang
+	// persis dan LISTEN_ADDR cuma loopback, jadi login tanpa password ga bisa diakses dari jaringan
 	DevAuthRealLedger bool
 
 	OracleURL    string
@@ -38,13 +33,13 @@ type Config struct {
 	FabricCryptoDir string
 	FabricChannel   string
 	FabricChaincode string
-	// FabricPeers maps MSP ID (for example ITBMSP) to host:port.
+	// msp -> host:port
 	FabricPeers map[string]string
-	// FabricTLSNames maps MSP ID to the TLS server name override.
+	// msp -> nama server tls
 	FabricTLSNames map[string]string
-	// FabricDomains maps MSP ID to the org domain used in the crypto layout.
+	// msp -> domain org di folder crypto
 	FabricDomains map[string]string
-	// ReaderMSP is the org whose reader identity serves public verification.
+	// org yang identitas reader-nya dipake buat verifikasi publik
 	ReaderMSP string
 
 	AuditSalt      string
@@ -57,25 +52,23 @@ type Config struct {
 	ChallengeTTL       time.Duration
 	OracleTimeout      time.Duration
 	AllowMemoryStore   bool
-	// MockRequireEmptyDB makes the backend refuse to start when FABRIC_MOCK=1 and the
-	// database already holds diplomas or audit entries: the fake ledger is empty after a
-	// restart, so such a database would silently disagree with it. Set by the demo stack.
+	// nolak start kalo FABRIC_MOCK=1 tapi database udah ada isinya, soalnya ledger palsu kosong lagi
+	// tiap restart
 	MockRequireEmptyDB bool
-	// KnownIssuers lists issuer MSPs the admin views ask the ledger about.
+	// msp penerbit yang ditanyain ke ledger buat halaman admin
 	KnownIssuers []string
-	// TrustProxy makes the rate limiter trust X-Forwarded-For.
+	// percaya X-Forwarded-For
 	TrustProxy bool
 }
 
-// knownOrgs lists organizations from contracts/identities.md. Extra orgs can be
-// added by setting FABRIC_PEER_ENDPOINT_<ORG> and FABRIC_ORG_<ORG>_MSP.
+// org lain bisa ditambah pake FABRIC_PEER_ENDPOINT_<ORG> sama FABRIC_ORG_<ORG>_MSP
 var knownOrgs = []struct{ Key, MSP, Domain string }{
 	{"ITB", "ITBMSP", "itb.local"},
 	{"REGULATOR", "RegulatorMSP", "regulator.local"},
 	{"UNIVB", "UnivBMSP", "univb.local"},
 }
 
-// Load reads the environment. getenv and environ are injectable for tests.
+// getenv sama environ bisa diganti buat tes
 func Load(getenv func(string) string, environ func() []string) (*Config, error) {
 	if getenv == nil {
 		getenv = os.Getenv
@@ -114,7 +107,7 @@ func Load(getenv func(string) string, environ func() []string) (*Config, error) 
 	c.DevAuth = str("DEV_AUTH", "") == "1"
 	c.DevAuthRealLedger = str("DEV_AUTH_REAL_LEDGER", "") == DevAuthRealLedgerAck
 	if c.DevAuth {
-		// Defaults that only exist under DEV_AUTH: the local issuer and its own JWKS endpoint.
+		// default khusus DEV_AUTH: issuer lokal sama jwks sendiri
 		if c.OIDCIssuer == "" {
 			c.OIDCIssuer = "http://localhost:8080/dev"
 		}
@@ -175,8 +168,7 @@ func Load(getenv func(string) string, environ func() []string) (*Config, error) 
 	return c, nil
 }
 
-// resolveOrg maps the suffix of FABRIC_PEER_ENDPOINT_<X> (ITB, ITBMSP,
-// REGULATORMSP, ...) to an MSP ID and an org domain.
+// ubah akhiran FABRIC_PEER_ENDPOINT_<X> (ITB, ITBMSP, ...) jadi msp sama domain
 func resolveOrg(suffix string) (msp, domain string) {
 	key := strings.TrimSuffix(strings.ToUpper(suffix), "MSP")
 	for _, o := range knownOrgs {
@@ -187,7 +179,7 @@ func resolveOrg(suffix string) (msp, domain string) {
 	return key + "MSP", strings.ToLower(key) + ".local"
 }
 
-// Validate rejects unsafe or incomplete configuration.
+// nolak config yang ga aman atau belum lengkap
 func (c *Config) Validate() error {
 	if c.DevAuth && !c.FabricMock {
 		if !c.DevAuthRealLedger {
@@ -212,14 +204,10 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-// loopbackHostPort turns a listen address (":8080", "0.0.0.0:8080", "127.0.0.1:9") into a host:port
-// this process can dial on the local machine.
-// DevAuthRealLedgerAck is the exact value DEV_AUTH_REAL_LEDGER must carry to run the passwordless
-// login in front of a real ledger. It is deliberately long so it is never set by accident.
+// nilai yang harus diisi di DEV_AUTH_REAL_LEDGER, sengaja panjang biar ga keisi ga sengaja
 const DevAuthRealLedgerAck = "I_UNDERSTAND_THERE_ARE_NO_PASSWORDS"
 
-// IsLoopbackListen reports whether a listen address is explicitly bound to the loopback interface.
-// An empty host (":8080") or a wildcard binds every interface and does not qualify.
+// host kosong (":8080") itu bind ke semua interface, jadi ga dihitung loopback
 func IsLoopbackListen(listen string) bool {
 	host, _, err := net.SplitHostPort(listen)
 	if err != nil || host == "" {

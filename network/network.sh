@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Fabric development network for the diploma registry.
+# jaringan fabric dev pake docker.
 #
-#   network/network.sh up         start CAs, enroll identities, create the channel, join peers
-#   network/network.sh deploy-cc  package, install, approve and commit diploma-registry (CCaaS)
-#   network/network.sh status     show containers, channel membership, committed chaincode
-#   network/network.sh down       stop everything and DELETE volumes and generated crypto
+#   network/network.sh up         nyalain ca, enroll identitas, bikin channel, join peer
+#   network/network.sh deploy-cc  package, install, approve, commit diploma-registry
+#   network/network.sh status     container, channel, chaincode yang udah commit
+#   network/network.sh down       matiin semua, HAPUS volume sama crypto
 #
-# All commands are idempotent (re-running skips what is already done) and fail
-# with a message that says what to do next.
+# semuanya aman diulang
 set -euo pipefail
 
 # shellcheck source=scripts/lib.sh
@@ -26,7 +25,7 @@ Versions and dev settings are pinned in network/.env.
 USAGE
 }
 
-# ------------------------------------------------------------------- up ------
+# up
 enroll_org() { # ORG
   local org=$1
   log "enrolling identities for $org against ca.$org.local"
@@ -35,8 +34,10 @@ enroll_org() { # ORG
     -e CA_PORT="$(ca_port "$org")" -e CA_ADMIN_USER -e CA_ADMIN_PASS \
     -e USERS="$(users_of "$org")" \
     -v "$ORG_DIR:/organizations" -v "$NET_DIR/scripts:/scripts:ro" \
-    --entrypoint sh "$CA_IMAGE" /scripts/enroll-org.sh \
-    || { warn "enrollment for $org failed"; return 1; }
+    --entrypoint sh "$CA_IMAGE" /scripts/enroll-org.sh ||
+    {
+      warn "enrollment for $org failed"; return 1
+    }
 }
 
 generate_channel_block() {
@@ -49,8 +50,8 @@ generate_channel_block() {
     -v "$NET_DIR/configtx.yaml:/config/configtx.yaml:ro" \
     -v "$ORG_DIR:/organizations:ro" -v "$ART_DIR:/channel-artifacts" \
     "$TOOLS_IMAGE" configtxgen -profile DiplomasChannel -channelID "$CHANNEL" \
-    -outputBlock "/channel-artifacts/$CHANNEL.block" \
-    || die "configtxgen failed; check network/configtx.yaml and the enrolled certificates"
+    -outputBlock "/channel-artifacts/$CHANNEL.block" ||
+    die "configtxgen failed; check network/configtx.yaml and the enrolled certificates"
 }
 
 join_orderers() {
@@ -68,10 +69,10 @@ join_orderers() {
       info "orderer0.$(domain_of "$org") already on channel $CHANNEL"
     else
       log "joining orderer0.$(domain_of "$org") to $CHANNEL"
-      osnadmin "$org" join --channelID "$CHANNEL" --config-block "/channel-artifacts/$CHANNEL.block" 2>&1 \
-        | sed 's/^/    /' >&2
-      osnadmin "$org" list 2>&1 | grep -q "\"$CHANNEL\"" \
-        || die "orderer0.$(domain_of "$org") did not join $CHANNEL (run: network/network.sh status)"
+      osnadmin "$org" join --channelID "$CHANNEL" --config-block "/channel-artifacts/$CHANNEL.block" 2>&1 |
+        sed 's/^/    /' >&2
+      osnadmin "$org" list 2>&1 | grep -q "\"$CHANNEL\"" ||
+        die "orderer0.$(domain_of "$org") did not join $CHANNEL (run: network/network.sh status)"
     fi
   done
 }
@@ -93,7 +94,11 @@ join_peers() {
     i=0
     until cli_as "$org" "$(admin_of "$org")" peer channel join -b "/channel-artifacts/$CHANNEL.block" >/tmp/join.$$ 2>&1; do
       i=$((i + 1))
-      if [ "$i" -ge 10 ]; then cat /tmp/join.$$ >&2; rm -f /tmp/join.$$; die "peer join failed for $org"; fi
+      if [ "$i" -ge 10 ]; then
+        cat /tmp/join.$$ >&2
+        rm -f /tmp/join.$$
+        die "peer join failed for $org"
+      fi
       sleep 3
     done
     rm -f /tmp/join.$$
@@ -111,13 +116,16 @@ cmd_up() {
     info "identities already enrolled ($ORG_DIR/.enrolled)"
   else
     local org pids="" pid failed=0
-    # The three CAs are independent, so enroll in parallel.
-    for org in $ORGS; do enroll_org "$org" & pids="$pids $!"; done
+    # tiga ca ga saling nunggu, jadi enroll barengan aja
+    for org in $ORGS; do
+      enroll_org "$org" &
+      pids="$pids $!"
+    done
     for pid in $pids; do wait "$pid" || failed=1; done
     [ "$failed" -eq 0 ] || die "enrollment failed (see messages above). Run 'network/network.sh down' for a clean retry."
-    : > "$ORG_DIR/tls-ca-bundle.pem"
-    for org in $ORGS; do cat "$ORG_DIR/fabric-ca/$org/ca-cert.pem" >> "$ORG_DIR/tls-ca-bundle.pem"; done
-    date -u +%FT%TZ > "$ORG_DIR/.enrolled"
+    : >"$ORG_DIR/tls-ca-bundle.pem"
+    for org in $ORGS; do cat "$ORG_DIR/fabric-ca/$org/ca-cert.pem" >>"$ORG_DIR/tls-ca-bundle.pem"; done
+    date -u +%FT%TZ >"$ORG_DIR/.enrolled"
   fi
 
   generate_channel_block
@@ -136,25 +144,25 @@ cmd_up() {
   info "crypto    $ORG_DIR/peerOrganizations/<domain>/users/<user>/{msp,tls}"
 }
 
-# ----------------------------------------------------------- deploy-cc -------
-committed_sequence() { # prints the committed sequence, or nothing
+# deploy-cc
+committed_sequence() { # print sequence yang udah commit, kosong kalo belum
   cli_as itb "$(admin_of itb)" peer lifecycle chaincode querycommitted \
-    --channelID "$CHANNEL" --name "$CC_NAME" 2>/dev/null \
-    | sed -n 's/.*Sequence: \([0-9][0-9]*\).*/\1/p' | head -n 1 || true
+    --channelID "$CHANNEL" --name "$CC_NAME" 2>/dev/null |
+    sed -n 's/.*Sequence: \([0-9][0-9]*\).*/\1/p' | head -n 1 || true
 }
 
-installed_id() { # ORG -> package ID installed on that org's peer for our label
-  cli_as "$1" "$(admin_of "$1")" peer lifecycle chaincode queryinstalled 2>/dev/null \
-    | sed -n "s/^Package ID: \\(.*\\), Label: $CC_LABEL\$/\\1/p" | head -n 1 || true
+installed_id() { # ORG -> package id yang keinstall di peer-nya
+  cli_as "$1" "$(admin_of "$1")" peer lifecycle chaincode queryinstalled 2>/dev/null |
+    sed -n "s/^Package ID: \\(.*\\), Label: $CC_LABEL\$/\\1/p" | head -n 1 || true
 }
 
-make_package() { # ORG -> writes channel-artifacts/<name>-<org>.tgz
+make_package() { # ORG -> nulis channel-artifacts/<name>-<org>.tgz
   local org=$1 tmp
   tmp="$(mktemp -d)"
-  # Each org's package points at its own chaincode container.
+  # paket tiap org nunjuk ke container chaincode-nya sendiri
   printf '{"address":"cc-diploma-registry-%s.local:%s","dial_timeout":"10s","tls_required":false}\n' \
-    "$org" "$CC_PORT" > "$tmp/connection.json"
-  printf '{"type":"ccaas","label":"%s"}\n' "$CC_LABEL" > "$tmp/metadata.json"
+    "$org" "$CC_PORT" >"$tmp/connection.json"
+  printf '{"type":"ccaas","label":"%s"}\n' "$CC_LABEL" >"$tmp/metadata.json"
   COPYFILE_DISABLE=1 tar -C "$tmp" -czf "$tmp/code.tar.gz" connection.json
   COPYFILE_DISABLE=1 tar -C "$tmp" -czf "$ART_DIR/$CC_NAME-$org.tgz" metadata.json code.tar.gz
   rm -rf "$tmp"
@@ -164,15 +172,15 @@ cmd_deploy_cc() {
   preflight
   require_cli
   local org id i seq
-  [ -f "$REPO_DIR/chaincode/Dockerfile" ] \
-    || die "chaincode/Dockerfile not found. The chaincode image is built from it (build context: repo root)."
-  [ -f "$REPO_DIR/chaincode/collections_config.json" ] \
-    || die "chaincode/collections_config.json not found; it is required by the private data design."
+  [ -f "$REPO_DIR/chaincode/Dockerfile" ] ||
+    die "chaincode/Dockerfile not found. The chaincode image is built from it (build context: repo root)."
+  [ -f "$REPO_DIR/chaincode/collections_config.json" ] ||
+    die "chaincode/collections_config.json not found; it is required by the private data design."
   for org in $ORGS; do
-    cli_as "$org" "$(admin_of "$org")" peer channel list 2>&1 | grep -qx "$CHANNEL" \
-      || die "peer0.$(domain_of "$org") has not joined '$CHANNEL'. Run: network/network.sh up"
-    docker exec "peer0.$(domain_of "$org")" test -x /opt/hyperledger/ccaas_builder/bin/detect \
-      || die "peer0.$(domain_of "$org") has no ccaas external builder at /opt/hyperledger/ccaas_builder (wrong peer image?)"
+    cli_as "$org" "$(admin_of "$org")" peer channel list 2>&1 | grep -qx "$CHANNEL" ||
+      die "peer0.$(domain_of "$org") has not joined '$CHANNEL'. Run: network/network.sh up"
+    docker exec "peer0.$(domain_of "$org")" test -x /opt/hyperledger/ccaas_builder/bin/detect ||
+      die "peer0.$(domain_of "$org") has no ccaas external builder at /opt/hyperledger/ccaas_builder (wrong peer image?)"
   done
 
   seq="$(committed_sequence)"
@@ -183,14 +191,14 @@ cmd_deploy_cc() {
   log "building the chaincode image ${CC_IMAGE}:${CC_VERSION} (chaincode/Dockerfile)"
   dc --profile cc build cc-itb || die "chaincode image build failed"
 
-  : > "$CC_ENV_FILE.tmp"
+  : >"$CC_ENV_FILE.tmp"
   for org in $ORGS; do
     id="$(installed_id "$org")"
     if [ -z "$id" ]; then
       log "installing $CC_LABEL on peer0.$(domain_of "$org")"
       make_package "$org"
-      cli_as "$org" "$(admin_of "$org")" peer lifecycle chaincode install "/channel-artifacts/$CC_NAME-$org.tgz" 2>&1 \
-        | sed 's/^/    /' >&2 || true
+      cli_as "$org" "$(admin_of "$org")" peer lifecycle chaincode install "/channel-artifacts/$CC_NAME-$org.tgz" 2>&1 |
+        sed 's/^/    /' >&2 || true
       i=0
       while [ -z "$id" ]; do
         id="$(installed_id "$org")"
@@ -201,7 +209,7 @@ cmd_deploy_cc() {
     else
       info "package already installed on $org"
     fi
-    printf 'CC_ID_%s=%s\n' "$(echo "$org" | tr '[:lower:]' '[:upper:]')" "$id" >> "$CC_ENV_FILE.tmp"
+    printf 'CC_ID_%s=%s\n' "$(echo "$org" | tr '[:lower:]' '[:upper:]')" "$id" >>"$CC_ENV_FILE.tmp"
   done
   mv "$CC_ENV_FILE.tmp" "$CC_ENV_FILE"
 
@@ -209,8 +217,8 @@ cmd_deploy_cc() {
   dc --profile cc up -d cc-itb cc-regulator cc-univb
   sleep 3
   for org in $ORGS; do
-    container_running "cc-diploma-registry-$org.local" \
-      || die "cc-diploma-registry-$org.local is not running. Check: docker logs cc-diploma-registry-$org.local"
+    container_running "cc-diploma-registry-$org.local" ||
+      die "cc-diploma-registry-$org.local is not running. Check: docker logs cc-diploma-registry-$org.local"
   done
 
   if [ "$seq" = "$CC_SEQUENCE" ]; then
@@ -219,7 +227,7 @@ cmd_deploy_cc() {
     for org in $ORGS; do
       id="$(grep "^CC_ID_$(echo "$org" | tr '[:lower:]' '[:upper:]')=" "$CC_ENV_FILE" | cut -d= -f2-)"
       if cli_as "$org" "$(admin_of "$org")" peer lifecycle chaincode queryapproved \
-           --channelID "$CHANNEL" --name "$CC_NAME" --sequence "$CC_SEQUENCE" 2>&1 | grep -q "$id"; then
+        --channelID "$CHANNEL" --name "$CC_NAME" --sequence "$CC_SEQUENCE" 2>&1 | grep -q "$id"; then
         info "$org already approved sequence $CC_SEQUENCE"
         continue
       fi
@@ -230,8 +238,8 @@ cmd_deploy_cc() {
       cli_as "$org" "$(admin_of "$org")" peer lifecycle chaincode approveformyorg \
         "${oflags[@]}" --channelID "$CHANNEL" --name "$CC_NAME" --version "$CC_VERSION" \
         --package-id "$id" --sequence "$CC_SEQUENCE" \
-        --signature-policy "$CC_POLICY" --collections-config "$CC_COLLECTIONS" 2>&1 \
-        | sed 's/^/    /' >&2 || die "approve failed for $org"
+        --signature-policy "$CC_POLICY" --collections-config "$CC_COLLECTIONS" 2>&1 |
+        sed 's/^/    /' >&2 || die "approve failed for $org"
     done
 
     log "committing the definition (approvals from all three orgs)"
@@ -242,8 +250,8 @@ cmd_deploy_cc() {
     cli_as itb "$(admin_of itb)" peer lifecycle chaincode commit \
       "${oflags[@]}" "${pflags[@]}" --channelID "$CHANNEL" --name "$CC_NAME" \
       --version "$CC_VERSION" --sequence "$CC_SEQUENCE" \
-      --signature-policy "$CC_POLICY" --collections-config "$CC_COLLECTIONS" 2>&1 \
-      | sed 's/^/    /' >&2 || die "commit failed (check approvals: network/network.sh status)"
+      --signature-policy "$CC_POLICY" --collections-config "$CC_COLLECTIONS" 2>&1 |
+      sed 's/^/    /' >&2 || die "commit failed (check approvals: network/network.sh status)"
   fi
 
   log "deployed $CC_NAME $CC_VERSION sequence $CC_SEQUENCE. Next: scripts/smoke.sh"
@@ -251,7 +259,7 @@ cmd_deploy_cc() {
     --channelID "$CHANNEL" --name "$CC_NAME" 2>&1 | sed 's/^/    /' >&2 || true
 }
 
-# -------------------------------------------------------------- status -------
+# status
 cmd_status() {
   preflight
   log "containers"
@@ -285,7 +293,7 @@ cmd_status() {
   cli_as itb "$(admin_of itb)" peer lifecycle chaincode querycommitted --channelID "$CHANNEL" 2>&1 | sed 's/^/    /' >&2 || true
 }
 
-# ---------------------------------------------------------------- down -------
+# down
 cmd_down() {
   preflight
   log "removing containers and volumes of project '${COMPOSE_PROJECT_NAME}'"
@@ -297,10 +305,13 @@ cmd_down() {
 }
 
 case "${1:-}" in
-  up)        cmd_up ;;
+  up) cmd_up ;;
   deploy-cc) cmd_deploy_cc ;;
-  status)    cmd_status ;;
-  down)      cmd_down ;;
-  -h|--help|help|"") usage ;;
-  *) usage >&2; die "unknown command '$1'" ;;
+  status) cmd_status ;;
+  down) cmd_down ;;
+  -h | --help | help | "") usage ;;
+  *)
+    usage >&2
+    die "unknown command '$1'"
+    ;;
 esac

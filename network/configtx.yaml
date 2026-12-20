@@ -1,7 +1,5 @@
-# Channel configuration for `diplomas`.
-# configtxgen runs in a container (see scripts/lib.sh); /organizations and
-# /config are bind mounts. Each org is both an application org and an orderer
-# org (one Raft orderer per org), so no org holds an ordering majority.
+# config channel `diplomas`. configtxgen jalan di container, /organizations sama /config itu mount.
+# tiap org punya satu orderer raft biar ga ada yang megang mayoritas
 ---
 Organizations:
   - &ITB
@@ -78,7 +76,7 @@ Capabilities:
     V2_0: true
   Orderer: &OrdererCapabilities
     V2_0: true
-  # V2_5 enables PurgePrivateData (used for right-to-erasure).
+  # V2_5 dibutuhin buat PurgePrivateData
   Application: &ApplicationCapabilities
     V2_5: true
 

@@ -1,7 +1,5 @@
-# Native (no Docker) Fabric network targets. Included by the root Makefile.
-# Usage: make native-fabric-up | native-fabric-deploy | native-fabric-smoke |
-#        native-fabric-inspect ARGS="blocks 10" | native-fabric-status |
-#        native-fabric-down | native-fabric-reset
+# target jaringan fabric tanpa docker, di-include dari Makefile utama.
+# contoh: make native-fabric-inspect ARGS="blocks 10"
 .PHONY: native-fabric-setup native-fabric-up native-fabric-down native-fabric-deploy native-fabric-smoke \
         native-fabric-status native-fabric-inspect native-fabric-reset native-fabric-register-oracle-key
 
@@ -29,11 +27,11 @@ native-fabric-inspect:
 native-fabric-reset:
 	@bash native-fabric/fabric.sh reset
 
-# ORACLE_URL defaults to http://localhost:8090; ISSUER defaults to ITBMSP
+# ORACLE_URL default http://localhost:8090, ISSUER default ITBMSP
 native-fabric-register-oracle-key:
 	@bash native-fabric/register-oracle-key.sh $(or $(ISSUER),ITBMSP)
 
-# Off-chain services (siakad-mock, oracle, token helper, Go backend with the REAL Fabric client)
+# siakad-mock, oracle, pembuat token, backend
 .PHONY: native-app-up native-app-down
 native-app-up:
 	@bash native-fabric/app.sh up
@@ -41,7 +39,7 @@ native-app-up:
 native-app-down:
 	@bash native-fabric/app.sh down
 
-# One-command demo on the REAL ledger (no Docker): Fabric + app + frontend + sample data. See native-fabric/demo.sh.
+# demo lengkap di ledger asli, detailnya di native-fabric/demo.sh
 .PHONY: demo-native-fabric demo-native-fabric-stop demo-native-fabric-reset demo-native-fabric-follow
 demo-native-fabric:
 	@bash native-fabric/demo.sh start
@@ -55,7 +53,7 @@ demo-native-fabric-reset:
 demo-native-fabric-follow:
 	@bash native-fabric/demo.sh follow
 
-# Issue many diplomas at once on the running real-ledger demo: make demo-native-fabric-issue ORG=itb COUNT=20 [NAME=Teknik]
+# nerbitin banyak sekaligus: make demo-native-fabric-issue ORG=itb COUNT=20 [NAME=Teknik]
 .PHONY: demo-native-fabric-issue
 demo-native-fabric-issue:
 	@python3 native-fabric/issue-bulk.py --org $(or $(ORG),itb) --count $(or $(COUNT),10) $(if $(NAME),--name "$(NAME)")

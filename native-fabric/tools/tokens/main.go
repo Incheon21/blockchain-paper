@@ -1,11 +1,10 @@
-// Command tokens is a THROWAWAY local OIDC stand-in for the native demo: it serves a JWKS
-// document and mints short test tokens in the shape Keycloak would, so the backend's real,
-// unmodified token validation can be exercised without Keycloak. Not for production.
+// command tokens itu pengganti keycloak buat tes lokal: nyediain jwks sama bikin token yang
+// bentuknya sama, jadi validasi token di backend tetep jalan normal. jangan dipake di production.
 //
-//	tokens serve [-addr 127.0.0.1:8180] [-key FILE]   serve GET /jwks (the public key)
+//	tokens serve [-addr 127.0.0.1:8180] [-key FILE]   buka GET /jwks
 //	tokens mint  -role R [-msp ITBMSP] [-nim N] [-sub S] [-ttl 8h] [-key FILE] [-issuer URL] [-audience backend]
 //
-// Roles: regulator-admin, institution-registrar, institution-admin, student.
+// role: regulator-admin, institution-registrar, institution-admin, student.
 package main
 
 import (

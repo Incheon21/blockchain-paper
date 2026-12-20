@@ -12,8 +12,7 @@ import (
 	"time"
 )
 
-// EvidenceStatus is the outcome of checking one attestation. Only Valid means
-// the academic status in the result can be read.
+// hasil cek satu atestasi. status akademik cuma boleh dibaca kalo Valid
 type EvidenceStatus string
 
 const (
@@ -27,61 +26,51 @@ const (
 	Expired           EvidenceStatus = "EXPIRED"
 	Stale             EvidenceStatus = "STALE"
 	NotYetValid       EvidenceStatus = "NOT_YET_VALID"
-	// PurposeMismatch means the attestation was signed for the other purpose
-	// (ISSUE versus VERIFY) than the request asks for.
+	// atestasinya buat tujuan lain (ISSUE vs VERIFY)
 	PurposeMismatch EvidenceStatus = "PURPOSE_MISMATCH"
 )
 
-// Policy is the verifier's freshness policy.
+// aturan seberapa baru atestasinya
 type Policy struct {
-	// MaxAge is how old an observation may be.
+	// umur maksimal pengamatan
 	MaxAge time.Duration
-	// ClockSkew is how far in the future an observation time may be before it
-	// is rejected. Expiry is checked strictly, with no leniency.
+	// toleransi jam yang kecepetan. kalo kedaluwarsa ga ada toleransi
 	ClockSkew time.Duration
-	// Now supplies the clock for verifiers built from this policy; nil means
-	// time.Now. The chaincode passes the transaction timestamp here and never
-	// reads the wall clock. Verifier.Now, when set, takes precedence.
+	// nil = time.Now. chaincode ngisi ini pake timestamp transaksi. Verifier.Now lebih diutamain
+	// kalo diset
 	Now func() time.Time
 }
 
-// DefaultPolicy accepts observations up to five minutes old and tolerates one
-// minute of clock skew. These numbers are placeholders, not tuned values.
+// maksimal 5 menit, toleransi jam 1 menit. angkanya belum dituning
 var DefaultPolicy = Policy{MaxAge: 5 * time.Minute, ClockSkew: time.Minute}
 
-// Result is what a verifier learns from one attestation. Payload and the
-// academic status are filled in only when Status is Valid, so callers cannot
-// accidentally read unauthenticated fields.
+// Payload sama status akademik cuma diisi kalo Valid, biar ga ada yang ga sengaja baca data yang
+// belum terverifikasi
 type Result struct {
 	Status         EvidenceStatus
 	AcademicStatus AcademicStatus
 	Payload        *Payload
-	// HolderRef and ClaimsDigest repeat the payload's binding fields (empty for
-	// VERIFY attestations). PayloadDigest is hex SHA-256 of the exact signed
-	// payload bytes, which the chaincode records as attestationDigest.
+	// HolderRef sama ClaimsDigest dari payload (kosong buat VERIFY). PayloadDigest itu sha-256
+	// payload persis yang ditandatangani, disimpen chaincode jadi attestationDigest
 	HolderRef     string
 	ClaimsDigest  string
 	PayloadDigest string
 }
 
-// Verifier checks attestations against trusted issuer keys.
 type Verifier struct {
 	Policy Policy
-	// Now supplies the verifier's clock; nil means time.Now.
+	// nil = time.Now
 	Now func() time.Time
 
 	mu   sync.RWMutex
-	keys map[string]map[string]ed25519.PublicKey // issuer MSP -> key ID -> key
+	keys map[string]map[string]ed25519.PublicKey // msp penerbit -> key id -> kunci
 }
 
-// NewVerifier returns a verifier with no trusted keys.
 func NewVerifier(policy Policy) *Verifier {
 	return &Verifier{Policy: policy, keys: make(map[string]map[string]ed25519.PublicKey)}
 }
 
-// TrustKey registers a verification key for an issuer. How the verifier learns
-// the key (out-of-band exchange, consortium directory) is outside this package;
-// a key obtained from the same channel as the attestation proves nothing.
+// kuncinya harus didapet dari jalur lain, kalo dari jalur yang sama kaya atestasinya ya percuma
 func (v *Verifier) TrustKey(issuerMSP, keyID string, key ed25519.PublicKey) error {
 	if !idPattern.MatchString(issuerMSP) || !idPattern.MatchString(keyID) {
 		return errors.New("invalid issuer MSP or key ID")
@@ -98,9 +87,7 @@ func (v *Verifier) TrustKey(issuerMSP, keyID string, key ed25519.PublicKey) erro
 	return nil
 }
 
-// RemoveKey stops trusting a key, for example after compromise or rotation.
-// Attestations signed with it are then rejected as UNKNOWN_KEY, whatever their
-// timestamps say.
+// dipake kalo kunci bocor atau diganti. semua atestasi dari kunci itu jadi UNKNOWN_KEY
 func (v *Verifier) RemoveKey(issuerMSP, keyID string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -124,9 +111,7 @@ func (v *Verifier) now() time.Time {
 	return time.Now()
 }
 
-// Verify checks raw attestation bytes against the request the verifier made.
-// Nil or empty evidence means the oracle gave no answer. The signature is
-// checked over the exact payload bytes before any payload field is parsed.
+// raw kosong berarti oracle ga jawab. tanda tangan dicek dulu ke byte aslinya, baru payload di-parse
 func (v *Verifier) Verify(raw []byte, req Request) Result {
 	if len(raw) == 0 {
 		return Result{Status: Unavailable}
@@ -146,7 +131,7 @@ func (v *Verifier) Verify(raw []byte, req Request) Result {
 		ed25519.VerifyWithOptions(pub, env.Payload, env.Signature, signOptions) != nil {
 		return Result{Status: BadSignature}
 	}
-	// Only now is the payload content authenticated enough to parse.
+	// baru di sini payload-nya aman di-parse
 	var p Payload
 	if err := strictUnmarshal(env.Payload, &p); err != nil {
 		return Result{Status: Malformed}
@@ -198,7 +183,7 @@ func parsePayload(p Payload) (observed, expires time.Time, ok bool) {
 	return
 }
 
-// strictUnmarshal rejects unknown fields and trailing data.
+// nolak field asing sama data sisa di belakang
 func strictUnmarshal(data []byte, out any) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -211,12 +196,9 @@ func strictUnmarshal(data []byte, out any) error {
 	return nil
 }
 
-// PeekChallenge returns the challenge an envelope claims to answer, WITHOUT
-// authenticating it. It exists for verifiers, such as the chaincode, that did
-// not choose the challenge themselves: they pass the peeked value as
-// Request.Challenge and rely on Verify to authenticate the payload. The value is
-// worth nothing until Verify returns VALID, and Verify's challenge check is then
-// trivially satisfied, so such a verifier must enforce single use on its own.
+// ngintip challenge di envelope TANPA verifikasi. dipake chaincode yang ga milih challenge sendiri.
+// nilainya ga ada artinya sebelum Verify bilang VALID, dan yang make harus jagain sendiri biar
+// sekali pake
 func PeekChallenge(raw []byte) (string, error) {
 	var env Envelope
 	if err := strictUnmarshal(raw, &env); err != nil {

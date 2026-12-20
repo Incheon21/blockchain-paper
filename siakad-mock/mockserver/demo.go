@@ -10,19 +10,16 @@ import (
 	"time"
 )
 
-// demoHTML is a single self-contained page (inline CSS and JS, no external
-// assets) so it works offline. The placeholder is replaced by the JSON-encoded
-// API key at request time.
+// satu halaman utuh tanpa aset luar biar jalan offline, placeholder-nya diganti api key pas request
 //
 //go:embed demo.html
 var demoHTML string
 
 const demoKeyPlaceholder = `"__SIAKAD_API_KEY_JSON__"`
 
-// demoPage serves the control panel. DEMO ONLY: it hands the API key to every
-// visitor, which is only acceptable on a throwaway local demo stack.
+// api key-nya kebawa ke halaman, jadi cuma boleh di demo lokal
 func (s *Server) demoPage(w http.ResponseWriter, _ *http.Request) {
-	key, _ := json.Marshal(s.cfg.APIKey) // json.Marshal escapes <, > and & as \u00XX
+	key, _ := json.Marshal(s.cfg.APIKey) // json.Marshal udah nge-escape <, > sama &
 	page := strings.Replace(demoHTML, demoKeyPlaceholder, string(key), 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -32,8 +29,7 @@ func (s *Server) demoPage(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte(page))
 }
 
-// demoStudent is one row of the panel. Institution and the restore values are
-// not part of the SIAKAD contract; they exist only for the demo panel.
+// institusi sama nilai restore ga ada di kontrak siakad, cuma buat panel
 type demoStudent struct {
 	NIM               string  `json:"nim"`
 	Name              string  `json:"name"`
@@ -42,16 +38,14 @@ type demoStudent struct {
 	Status            string  `json:"status"`
 	GraduationDate    *string `json:"graduationDate"`
 	CertificateNumber *string `json:"certificateNumber"`
-	// RestoreGraduationDate and RestoreCertificateNumber are what the panel sends
-	// when it flips the student to GRADUATED: the seed values when the seed has
-	// them, otherwise made-up demo values.
+	// nilai yang dikirim pas statusnya dibalikin ke GRADUATED, dari seed atau dikarang kalo ga ada
 	RestoreGraduationDate    string `json:"restoreGraduationDate"`
 	RestoreCertificateNumber string `json:"restoreCertificateNumber"`
-	// Diplomas are the sample diplomas the demo seed issued for this student (empty before the seed ran).
+	// ijazah contoh punya mahasiswa ini, kosong sebelum data demo diisi
 	Diplomas []DemoRef `json:"diplomas"`
 }
 
-// DemoRef points the panel at one sample diploma on the ledger. Pushed by the demo seed with PUT /demo/refs.
+// diisi demo-seed lewat PUT /demo/refs
 type DemoRef struct {
 	File      string `json:"file"`
 	Expect    string `json:"expect"`
@@ -62,7 +56,6 @@ type DemoRef struct {
 
 const maxDemoRefs = 200
 
-// putDemoRefs replaces the sample references shown by the panel. DEMO ONLY, same API key as the rest.
 func (s *Server) putDemoRefs(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Refs map[string][]DemoRef `json:"refs"`
@@ -118,7 +111,7 @@ func (s *Server) demoStudents(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"students": out})
 }
 
-// demoCORS lets the configured demo origins (and only those) read the student list from a browser.
+// cuma origin demo yang boleh baca daftar mahasiswa dari browser
 func (s *Server) demoCORS(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
@@ -137,8 +130,7 @@ func (s *Server) demoCORS(next http.HandlerFunc) http.HandlerFunc {
 
 var institutionPattern = regexp.MustCompile(`^[A-Za-z0-9]{1,32}MSP$`)
 
-// addDemoStudent adds or replaces one student from the demo panel, so anyone can be put into SIAKAD and then
-// issued a diploma through the normal application flow. In memory only, like every other panel change.
+// tambah atau timpa mahasiswa dari panel, cuma di memori
 func (s *Server) addDemoStudent(w http.ResponseWriter, r *http.Request) {
 	var in Student
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10))

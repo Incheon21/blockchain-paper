@@ -14,7 +14,9 @@ export function Layout() {
       </a>
       {(mock || devAuth) && (
         <div className="devbar" role="note">
-          {devAuth ? t(import.meta.env.VITE_REAL_LEDGER === '1' ? 'dev.bannerReal' : 'dev.bannerNative') : t('dev.banner')}
+          {devAuth
+            ? t(import.meta.env.VITE_REAL_LEDGER === '1' ? 'dev.bannerReal' : 'dev.bannerNative')
+            : t('dev.banner')}
         </div>
       )}
       <header className="site-header">
@@ -23,7 +25,9 @@ export function Layout() {
         </NavLink>
         <nav aria-label={t('nav.main')}>
           <NavLink to="/verify">{t('nav.verify')}</NavLink>
-          {hasAnyRole(user, ['institution-registrar', 'institution-admin']) && <NavLink to="/institution">{t('nav.institution')}</NavLink>}
+          {hasAnyRole(user, ['institution-registrar', 'institution-admin']) && (
+            <NavLink to="/institution">{t('nav.institution')}</NavLink>
+          )}
           {hasAnyRole(user, ['student']) && <NavLink to="/student">{t('nav.student')}</NavLink>}
           {hasAnyRole(user, ['regulator-admin']) && <NavLink to="/regulator">{t('nav.regulator')}</NavLink>}
         </nav>

@@ -1,4 +1,4 @@
-// Package api implements the REST API of contracts/backend.openapi.yaml.
+// package api isinya REST API sesuai contracts/backend.openapi.yaml.
 package api
 
 import (
@@ -17,12 +17,10 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/store"
 )
 
-// TokenValidator validates bearer tokens (auth.Validator implements it).
 type TokenValidator interface {
 	Validate(ctx context.Context, raw string) (*auth.Principal, error)
 }
 
-// Server wires the services to HTTP.
 type Server struct {
 	Cfg          *config.Config
 	Log          *slog.Logger
@@ -33,16 +31,14 @@ type Server struct {
 	Shares       *service.Shares
 	Erasure      *service.Erasure
 	Admin        *service.Admin
-	// TrustProxy makes the rate limiter use X-Forwarded-For.
+	// rate limiter pake X-Forwarded-For
 	TrustProxy bool
-	// Dev, when not nil, mounts the DEV_AUTH endpoints (/dev/jwks, /dev/users, /dev/token). Only the
-	// server binary sets it, and only when DEV_AUTH=1.
+	// kalo ga nil, endpoint /dev/jwks, /dev/users, /dev/token dipasang. cuma diset pas DEV_AUTH=1
 	Dev interface{ Mount(*http.ServeMux) }
 
 	limiter *rateLimiter
 }
 
-// Handler builds the full handler chain.
 func (s *Server) Handler() http.Handler {
 	s.limiter = newRateLimiter(s.Cfg.RateLimitPerMinute, s.TrustProxy)
 	mux := http.NewServeMux()
@@ -104,8 +100,6 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-type principalKey struct{}
-
 func bearer(r *http.Request) string {
 	h := r.Header.Get("Authorization")
 	if len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
@@ -114,8 +108,7 @@ func bearer(r *http.Request) string {
 	return ""
 }
 
-// requireRole authenticates and authorises. Missing/invalid token: 401.
-// Valid token without one of the roles: 403.
+// token ga ada/ga valid 401, role ga cocok 403
 func (s *Server) requireRole(roles []string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		raw := bearer(r)
@@ -127,7 +120,6 @@ func (s *Server) requireRole(roles []string, next http.HandlerFunc) http.Handler
 		p, err := s.Tokens.Validate(r.Context(), raw)
 		if err != nil {
 			s.Log.Info("token rejected")
-			_ = err
 			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
 			writeError(w, http.StatusUnauthorized, "E_UNAUTHENTICATED", "invalid or expired token")
 			return
@@ -140,7 +132,7 @@ func (s *Server) requireRole(roles []string, next http.HandlerFunc) http.Handler
 	}
 }
 
-// caller extracts the institution caller and its issuer MSP claim.
+// ambil user institusi plus msp-nya dari token
 func (s *Server) caller(w http.ResponseWriter, r *http.Request) (service.Caller, bool) {
 	p := auth.FromContext(r.Context())
 	if p == nil || !model.ValidMSP(p.MSP) {
@@ -158,7 +150,7 @@ func validID(w http.ResponseWriter, id string) bool {
 	return true
 }
 
-// ---- public ----
+// publik
 
 func (s *Server) verify(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -170,7 +162,7 @@ func (s *Server) verify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := "anonymous"
-	if raw := bearer(r); raw != "" { // optional: only used for the pseudonymous audit actor
+	if raw := bearer(r); raw != "" { // opsional, cuma buat pelaku di log audit
 		p, err := s.Tokens.Validate(r.Context(), raw)
 		if err != nil {
 			writeError(w, http.StatusUnauthorized, "E_UNAUTHENTICATED", "invalid or expired token")
@@ -208,7 +200,7 @@ func (s *Server) sharePDF(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(b)
 }
 
-// ---- institution ----
+// institusi
 
 func (s *Server) listDiplomas(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.caller(w, r)
@@ -258,8 +250,7 @@ func (s *Server) issue(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, v)
 }
 
-// diplomaPDF returns the stored PDF of a committed diploma of the caller's
-// own issuer. PDFs of uncommitted rows are never released.
+// pdf yang belum commit ga boleh keluar
 func (s *Server) diplomaPDF(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.caller(w, r)
 	if !ok || !validID(w, r.PathValue("id")) {
@@ -324,7 +315,7 @@ func (s *Server) replace(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, v)
 }
 
-// ---- student ----
+// mahasiswa
 
 func (s *Server) myDiplomas(w http.ResponseWriter, r *http.Request) {
 	p := auth.FromContext(r.Context())
@@ -368,7 +359,7 @@ func (s *Server) revokeShare(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ---- regulator ----
+// regulator
 
 func (s *Server) listIssuers(w http.ResponseWriter, r *http.Request) {
 	out, err := s.Admin.ListIssuers(r.Context())
@@ -464,7 +455,7 @@ func (s *Server) verifyChain(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// ---- erasure (regulator-admin or institution-admin) ----
+// hapus data (regulator-admin atau institution-admin)
 
 func (s *Server) erase(w http.ResponseWriter, r *http.Request) {
 	p := auth.FromContext(r.Context())

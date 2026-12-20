@@ -1,9 +1,10 @@
 #!/bin/sh
-# Checks that infra/keycloak/realm-ijazah.demo.json is valid JSON and equals what its generator produces
-# from realm-ijazah.json. Skipped (exit 0) when jq is not installed. Writes no files.
+# cek realm-ijazah.demo.json masih sama kaya hasil generatornya. di-skip kalo ga ada jq
 set -eu
 f=infra/keycloak/realm-ijazah.demo.json
-command -v jq >/dev/null 2>&1 || { echo "jq not installed; demo realm check skipped"; exit 0; }
+command -v jq >/dev/null 2>&1 || {
+  echo "jq not installed; demo realm check skipped"; exit 0
+}
 have="$(jq -S . "$f")"
 want="$(sh infra/keycloak/make-demo-realm.sh --stdout | jq -S .)"
 if [ "$have" = "$want" ]; then

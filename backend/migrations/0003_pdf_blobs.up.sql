@@ -1,4 +1,4 @@
--- 0003_pdf_blobs: the issued PDF bytes (contain personal data; deleted on erasure).
+-- isi pdf ijazah, ada data pribadinya jadi ikut dihapus
 
 CREATE TABLE pdf_blobs (
     diploma_id text        PRIMARY KEY REFERENCES diplomas_offchain (diploma_id) ON DELETE CASCADE,
@@ -8,9 +8,9 @@ CREATE TABLE pdf_blobs (
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT pdf_blobs_nonempty CHECK (octet_length(bytes) > 0),
     CONSTRAINT pdf_blobs_sha256_hex CHECK (sha256 ~ '^[0-9a-f]{64}$'),
-    -- the stored digest must really be the digest of the stored bytes
+    -- digest-nya harus beneran hash dari isi file
     CONSTRAINT pdf_blobs_sha256_matches CHECK (sha256 = encode(sha256(bytes), 'hex'))
 );
 
--- Large values: keep the heap row small, do not compress already-compressed PDFs twice.
+-- file gede disimpen di luar baris, ga usah dikompres lagi
 ALTER TABLE pdf_blobs ALTER COLUMN bytes SET STORAGE EXTERNAL;

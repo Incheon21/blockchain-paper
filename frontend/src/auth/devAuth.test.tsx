@@ -10,12 +10,18 @@ import { Layout } from '../components/Layout';
 import { DEV_AUTH, DEV_PERSONAS, DevLoginError, devTokenUrl, fetchDevToken, tokenExpired } from './devAuth';
 
 const b64url = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-/** Unsigned stand-in for the backend's RS256 token; the frontend only decodes the payload. */
+// token tanpa tanda tangan, frontend cuma baca payload-nya
 function fakeJwt(payload: Record<string, unknown>): string {
   return `${b64url({ alg: 'RS256', kid: 'dev-x' })}.${b64url(payload)}.sig`;
 }
 const regulatorToken = () =>
-  fakeJwt({ sub: 'dev-regulator1', name: 'Regulator Admin Uji', realm_access: { roles: ['regulator-admin'] }, msp: 'RegulatorMSP', exp: Math.floor(Date.now() / 1000) + 3600 });
+  fakeJwt({
+    sub: 'dev-regulator1',
+    name: 'Regulator Admin Uji',
+    realm_access: { roles: ['regulator-admin'] },
+    msp: 'RegulatorMSP',
+    exp: Math.floor(Date.now() / 1000) + 3600,
+  });
 
 describe('devAuth helpers', () => {
   it('is off unless VITE_DEV_AUTH=1', () => {
@@ -29,7 +35,11 @@ describe('devAuth helpers', () => {
   });
 
   it('POSTs {"user": id} and returns the access token', async () => {
-    const f = vi.fn().mockResolvedValue(new Response(JSON.stringify({ access_token: 'TOKEN123', token_type: 'Bearer' }), { status: 200 }));
+    const f = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ access_token: 'TOKEN123', token_type: 'Bearer' }), { status: 200 }),
+      );
     await expect(fetchDevToken('itb-registrar1', f as unknown as typeof fetch)).resolves.toBe('TOKEN123');
     const [url, init] = f.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('http://localhost:8080/dev/token');
@@ -38,9 +48,15 @@ describe('devAuth helpers', () => {
   });
 
   it('reports an unreachable backend and non-2xx answers as DevLoginError', async () => {
-    await expect(fetchDevToken('x', vi.fn().mockRejectedValue(new TypeError('fail')) as unknown as typeof fetch)).rejects.toMatchObject({ status: 0 });
-    await expect(fetchDevToken('x', vi.fn().mockResolvedValue(new Response('{}', { status: 404 })) as unknown as typeof fetch)).rejects.toBeInstanceOf(DevLoginError);
-    await expect(fetchDevToken('x', vi.fn().mockResolvedValue(new Response('{}', { status: 200 })) as unknown as typeof fetch)).rejects.toMatchObject({ status: 502 });
+    await expect(
+      fetchDevToken('x', vi.fn().mockRejectedValue(new TypeError('fail')) as unknown as typeof fetch),
+    ).rejects.toMatchObject({ status: 0 });
+    await expect(
+      fetchDevToken('x', vi.fn().mockResolvedValue(new Response('{}', { status: 404 })) as unknown as typeof fetch),
+    ).rejects.toBeInstanceOf(DevLoginError);
+    await expect(
+      fetchDevToken('x', vi.fn().mockResolvedValue(new Response('{}', { status: 200 })) as unknown as typeof fetch),
+    ).rejects.toMatchObject({ status: 502 });
   });
 
   it('treats a missing or past exp as expired', () => {
@@ -51,7 +67,7 @@ describe('devAuth helpers', () => {
 
   it('offers the same personas as the Docker demo realm', () => {
     const file = resolve(__dirname, '../../../infra/keycloak/realm-ijazah.demo.json');
-    if (!existsSync(file)) return; // the frontend can be checked out alone
+    if (!existsSync(file)) return; // frontend bisa aja di-checkout sendirian
     const realm = JSON.parse(readFileSync(file, 'utf8')) as { users: { username: string }[] };
     expect(DEV_PERSONAS.map((p) => p.id).sort()).toEqual(realm.users.map((u) => u.username).sort());
   });
@@ -142,13 +158,13 @@ describe('persona login with VITE_DEV_AUTH=1 (fetch mocked)', () => {
     expect(auth().getToken()).toBe(token);
     expect(sessionStorage.getItem('ijazah.devToken')).toBe(token);
 
-    // The app then calls the real backend with that token.
+    // abis itu token-nya dipake manggil backend
     const api = freshCreateApi(auth().getToken);
     await api.audit();
     const call = calls.find((c) => c.url.endsWith('/admin/audit'))!;
     expect((call.init!.headers as Record<string, string>).Authorization).toBe(`Bearer ${token}`);
 
-    // Logout clears everything.
+    // logout bersihin semuanya
     await act(async () => auth().logout());
     expect(auth().status).toBe('anonymous');
     expect(sessionStorage.getItem('ijazah.devToken')).toBeNull();
@@ -162,7 +178,8 @@ describe('persona login with VITE_DEV_AUTH=1 (fetch mocked)', () => {
     expect(auth().status).toBe('anonymous');
   });
 
-  const jwks = (kid: string) => vi.fn(async () => new Response(JSON.stringify({ keys: [{ kid, kty: 'RSA' }] }), { status: 200 }));
+  const jwks = (kid: string) =>
+    vi.fn(async () => new Response(JSON.stringify({ keys: [{ kid, kty: 'RSA' }] }), { status: 200 }));
 
   it('restores a still valid session after a reload when the backend still knows its key', async () => {
     sessionStorage.setItem('ijazah.devToken', regulatorToken());
@@ -199,7 +216,11 @@ describe('persona login with VITE_DEV_AUTH=1 (fetch mocked)', () => {
 describe('createApi unchanged', () => {
   it('sends no Authorization header on public calls', async () => {
     const f = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
-    await createApi(() => 'T', f as unknown as typeof fetch).verify({ issuerMSP: 'ITBMSP', diplomaId: 'a', documentDigest: 'b' });
+    await createApi(() => 'T', f as unknown as typeof fetch).verify({
+      issuerMSP: 'ITBMSP',
+      diplomaId: 'a',
+      documentDigest: 'b',
+    });
     expect((f.mock.calls[0][1] as RequestInit).headers).not.toHaveProperty('Authorization');
   });
 });

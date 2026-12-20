@@ -18,8 +18,10 @@ export function ShareViewPage() {
       <h1 id="share-h">{t('share.title')}</h1>
       <p className="lead">{t('share.lead')}</p>
       {loading && <Loading label={t('common.loading')} />}
-      {!loading && error !== undefined && error !== null && (
-        error instanceof ApiError && error.status === 404 ? (
+      {!loading &&
+        error !== undefined &&
+        error !== null &&
+        (error instanceof ApiError && error.status === 404 ? (
           <div className="state error" role="alert" data-testid="share-gone">
             <strong>{t('share.gone.title')}</strong>
             <span>{t('share.gone.body')}</span>
@@ -28,8 +30,7 @@ export function ShareViewPage() {
           <ErrorNote onRetry={reload} retryLabel={t('common.retry')}>
             {t('err.network')}
           </ErrorNote>
-        )
-      )}
+        ))}
       {data && (
         <>
           <ResultView result={data.result} focus />
@@ -37,7 +38,12 @@ export function ShareViewPage() {
             <p>
               {t('share.expires')} <strong>{formatDateTime(data.expiresAt, lang)}</strong>
             </p>
-            <a className="btn" href={data.pdfUrl && /^https?:/.test(data.pdfUrl) ? data.pdfUrl : api.sharePdfUrl(token)} target="_blank" rel="noopener noreferrer">
+            <a
+              className="btn"
+              href={data.pdfUrl && /^https?:/.test(data.pdfUrl) ? data.pdfUrl : api.sharePdfUrl(token)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               {t('share.pdf')}
             </a>
           </div>

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Native (no Docker) Hyperledger Fabric network for the diploma registry.
+# jaringan hyperledger fabric tanpa docker.
 #
-#   fabric.sh setup    download the pinned Fabric / Fabric CA binaries (once)
-#   fabric.sh up       CAs, enrollment, orderer(s), peers, channel 'diplomas' (and chaincode if deployed)
-#   fabric.sh deploy   build + package + install + approve + commit diploma-registry, start chaincode
-#   fabric.sh status   processes, memory, channel and chaincode state
-#   fabric.sh down     stop exactly the processes this script started (data is kept)
-#   fabric.sh peer-stop|peer-start|orderer-stop|orderer-start ORG   stop or start one node (failure drill)
-#   fabric.sh reset    down + delete native-fabric/run (ledgers, crypto) for a clean slate
+#   fabric.sh setup    download binary fabric sama fabric ca (sekali aja)
+#   fabric.sh up       ca, enrollment, orderer, peer, channel 'diplomas'
+#   fabric.sh deploy   build, package, install, approve, commit, terus nyalain chaincode
+#   fabric.sh status   proses, memori, channel, chaincode
+#   fabric.sh down     matiin proses yang dinyalain dari sini, data tetep ada
+#   fabric.sh peer-stop|peer-start|orderer-stop|orderer-start ORG   satu node aja
+#   fabric.sh reset    down + hapus native-fabric/run
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
@@ -19,7 +19,7 @@ GOMEMLIMIT_PEER="${GOMEMLIMIT_PEER:-384MiB}"
 GOMEMLIMIT_ORDERER="${GOMEMLIMIT_ORDERER:-192MiB}"
 GOMEMLIMIT_SMALL="${GOMEMLIMIT_SMALL:-128MiB}"
 
-# ------------------------------------------------------------------ setup ----
+# setup
 cmd_setup() {
   mkdir -p "$BIN_DIR" "$CFG_DIR" "$LOG_DIR" "$PID_DIR" "$DATA_DIR" "$ART_DIR" "$TMP_DIR"
   if [ -x "$BIN_DIR/peer" ] && [ -x "$BIN_DIR/fabric-ca-server" ] && [ -d "$BIN_DIR/builders/ccaas/bin" ]; then
@@ -27,7 +27,8 @@ cmd_setup() {
   else
     command -v curl >/dev/null || die "curl is required"
     [ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ] || warn "versions.env pins darwin-arm64 binaries; this is $(uname -s)-$(uname -m). Edit native-fabric/versions.env for your platform."
-    local dl; dl="$(mktemp -d "${TMPDIR:-/tmp}/nf-dl.XXXXXX")"
+    local dl
+    dl="$(mktemp -d "${TMPDIR:-/tmp}/nf-dl.XXXXXX")"
     log "downloading Fabric $FABRIC_VERSION and Fabric CA $FABRIC_CA_VERSION (about 130 MB)"
     curl -fL --progress-bar -o "$dl/fabric.tgz" "$FABRIC_URL" || die "download failed: $FABRIC_URL"
     curl -fL --progress-bar -o "$dl/ca.tgz" "$FABRIC_CA_URL" || die "download failed: $FABRIC_CA_URL"
@@ -44,12 +45,11 @@ cmd_setup() {
     rm -rf "$dl"
     xattr -dr com.apple.quarantine "$BIN_DIR" 2>/dev/null || true
   fi
-  # core.yaml: the external builder (the official ccaas builder that ships in
-  # the release tarball) points at a host path.
+  # builder ccaas diarahin ke path di host
   cp "$BIN_DIR/config/orderer.yaml" "$CFG_DIR/orderer.yaml"
-  # vm.endpoint is cleared so the peer registers no Docker health check (there is no Docker).
+  # vm.endpoint dikosongin biar peer ga nyari docker
   sed -e "s|path: /opt/hyperledger/ccaas_builder|path: $BIN_DIR/builders/ccaas|" \
-      -e "s|^    endpoint: unix:///var/run/docker.sock|    endpoint:|" "$BIN_DIR/config/core.yaml" > "$CFG_DIR/core.yaml"
+    -e "s|^    endpoint: unix:///var/run/docker.sock|    endpoint:|" "$BIN_DIR/config/core.yaml" >"$CFG_DIR/core.yaml"
   grep -q "path: $BIN_DIR/builders/ccaas" "$CFG_DIR/core.yaml" || die "could not point core.yaml at the ccaas builder"
   log "versions"
   "$BIN_DIR/peer" version | grep -E 'Version|OS/Arch' | sed 's/^ */    peer /'
@@ -58,7 +58,7 @@ cmd_setup() {
 
 check_setup() { { [ -x "$BIN_DIR/peer" ] && [ -f "$CFG_DIR/core.yaml" ]; } || cmd_setup; }
 
-# ------------------------------------------------------------------ CAs ------
+# ca
 start_cas() {
   local o d
   for o in $ORGS; do
@@ -78,28 +78,30 @@ start_cas() {
 }
 
 enroll_all() {
-  if [ -f "$ORG_DIR/.enrolled" ]; then info "identities already enrolled"; return; fi
+  if [ -f "$ORG_DIR/.enrolled" ]; then
+    info "identities already enrolled"; return
+  fi
   log "enrolling node and application identities (3 orgs in parallel)"
   mkdir -p "$ORG_DIR/fabric-ca"
   local o pids="" pid failed=0
   for o in $ORGS; do
     mkdir -p "$ORG_DIR/fabric-ca/$o"
-    # enroll-org.sh expects ca-cert.pem and tls-cert.pem of the CA under fabric-ca/<org>
+    # enroll-org.sh nyari ca-cert.pem sama tls-cert.pem di fabric-ca/<org>
     cp "$RUN_DIR/ca/$o/ca-cert.pem" "$RUN_DIR/ca/$o/tls-cert.pem" "$ORG_DIR/fabric-ca/$o/"
-    ( ORG="$o" DOMAIN="$(domain_of "$o")" MSPID="$(msp_of "$o")" CA_PORT="$(ca_port "$o")" \
-        CA_ADMIN_USER="$CA_ADMIN_USER" CA_ADMIN_PASS="$CA_ADMIN_PASS" USERS="$(users_of "$o")" \
-        ORG_BASE="$ORG_DIR" CA_HOST=localhost HOME="$TMP_DIR" FABRIC_CA_CLIENT_HOME="$TMP_DIR/ca-client-$o" TMPDIR="$TMP_DIR" \
-        PATH="$BIN_DIR:$PATH" sh "$NET_DIR/scripts/enroll-org.sh" ) &
+    (ORG="$o" DOMAIN="$(domain_of "$o")" MSPID="$(msp_of "$o")" CA_PORT="$(ca_port "$o")" \
+      CA_ADMIN_USER="$CA_ADMIN_USER" CA_ADMIN_PASS="$CA_ADMIN_PASS" USERS="$(users_of "$o")" \
+      ORG_BASE="$ORG_DIR" CA_HOST=localhost HOME="$TMP_DIR" FABRIC_CA_CLIENT_HOME="$TMP_DIR/ca-client-$o" TMPDIR="$TMP_DIR" \
+      PATH="$BIN_DIR:$PATH" sh "$NET_DIR/scripts/enroll-org.sh") &
     pids="$pids $!"
   done
   for pid in $pids; do wait "$pid" || failed=1; done
   [ "$failed" -eq 0 ] || die "enrollment failed (see messages above); run 'make native-fabric-reset' for a clean retry"
-  : > "$ORG_DIR/tls-ca-bundle.pem"
-  for o in $ORGS; do cat "$RUN_DIR/ca/$o/ca-cert.pem" >> "$ORG_DIR/tls-ca-bundle.pem"; done
-  date -u +%FT%TZ > "$ORG_DIR/.enrolled"
+  : >"$ORG_DIR/tls-ca-bundle.pem"
+  for o in $ORGS; do cat "$RUN_DIR/ca/$o/ca-cert.pem" >>"$ORG_DIR/tls-ca-bundle.pem"; done
+  date -u +%FT%TZ >"$ORG_DIR/.enrolled"
 }
 
-# ------------------------------------------------------------ channel block --
+# blok channel
 render_configtx() {
   local o d
   {
@@ -118,7 +120,7 @@ render_configtx() {
       Admins: {Type: Signature, Rule: "OR('$(msp_of "$o").admin')"}
       Endorsement: {Type: Signature, Rule: "OR('$(msp_of "$o").peer')"}
 YAML
-      case " $(orderer_orgs) " in *" $o "*) printf '    OrdererEndpoints:\n      - localhost:%s\n' "$(orderer_port "$o")";; esac
+      case " $(orderer_orgs) " in *" $o "*) printf '    OrdererEndpoints:\n      - localhost:%s\n' "$(orderer_port "$o")" ;; esac
       printf '    AnchorPeers:\n      - {Host: localhost, Port: %s}\n' "$(peer_port "$o")"
     done
     cat <<'YAML'
@@ -185,11 +187,13 @@ Profiles:
         - *regulator
         - *univb
 YAML
-  } > "$ART_DIR/configtx.yaml"
+  } >"$ART_DIR/configtx.yaml"
 }
 
 make_genesis() {
-  if [ -f "$ART_DIR/$CHANNEL.block" ]; then info "genesis block exists"; return; fi
+  if [ -f "$ART_DIR/$CHANNEL.block" ]; then
+    info "genesis block exists"; return
+  fi
   log "generating the genesis block of channel '$CHANNEL' (configtxgen)"
   render_configtx
   FABRIC_CFG_PATH="$ART_DIR" "$BIN_DIR/configtxgen" -configPath "$ART_DIR" -profile DiplomasChannel \
@@ -197,7 +201,7 @@ make_genesis() {
   [ -f "$ART_DIR/$CHANNEL.block" ] || die "configtxgen did not write the genesis block (see $ART_DIR/configtx.yaml)"
 }
 
-# --------------------------------------------------------------- orderers ----
+# orderer
 start_orderers_for() { # ORG...
   local o
   for o in "$@"; do
@@ -233,20 +237,25 @@ start_orderers() { start_orderers_for $(orderer_orgs); }
 join_orderers() {
   local o i=0
   for o in $(orderer_orgs); do
-    if osnadmin "$o" list 2>&1 | grep -q "\"$CHANNEL\""; then info "orderer-$o already on $CHANNEL"; continue; fi
+    if osnadmin "$o" list 2>&1 | grep -q "\"$CHANNEL\""; then
+      info "orderer-$o already on $CHANNEL"; continue
+    fi
     log "joining orderer-$o to $CHANNEL"
     osnadmin "$o" join --channelID "$CHANNEL" --config-block "$ART_DIR/$CHANNEL.block" 2>&1 | sed 's/^/    /' >&2
   done
-  # a Raft cluster needs a leader before the first transaction
+  # raft harus punya leader dulu sebelum transaksi pertama
   until osnadmin itb list --channelID "$CHANNEL" 2>&1 | grep -q '"status": *"active"'; do
-    i=$((i + 1)); [ "$i" -le 40 ] || die "orderer channel did not become active (see $LOG_DIR/orderer-itb.log)"; sleep 1
+    i=$((i + 1))
+    [ "$i" -le 40 ] || die "orderer channel did not become active (see $LOG_DIR/orderer-itb.log)"
+    sleep 1
   done
 }
 
-# ------------------------------------------------------------------ peers ----
+# peer
 start_peer() { # ORG
   local o=$1 d p
-  d="$(domain_of "$o")"; p="$(peer_port "$o")"
+  d="$(domain_of "$o")"
+  p="$(peer_port "$o")"
   mkdir -p "$DATA_DIR/peer-$o"
   if port_in_use "$p" && ! proc_alive "peer-$o"; then die "port $p is in use"; fi
   start_proc "peer-$o" \
@@ -276,9 +285,11 @@ start_peers() {
 join_peers() {
   local o
   for o in $ORGS; do
-    # /healthz answers before the gRPC endpoint accepts connections (seen on restart): wait for gRPC itself
+    # /healthz udah jawab sebelum grpc-nya siap, jadi tungguin grpc-nya langsung
     wait_for "peer $o gRPC" 30 cli_as "$o" "$(admin_of "$o")" peer channel list || die "peer0.$(domain_of "$o") gRPC endpoint not reachable; see $LOG_DIR/peer-$o.log"
-    if cli_as "$o" "$(admin_of "$o")" peer channel list 2>&1 | grep -qx "$CHANNEL"; then info "peer0.$(domain_of "$o") already joined"; continue; fi
+    if cli_as "$o" "$(admin_of "$o")" peer channel list 2>&1 | grep -qx "$CHANNEL"; then
+      info "peer0.$(domain_of "$o") already joined"; continue
+    fi
     log "joining peer0.$(domain_of "$o") to $CHANNEL"
     cli_as "$o" "$(admin_of "$o")" peer channel join -b "$ART_DIR/$CHANNEL.block" 2>&1 | sed 's/^/    /' >&2 || die "peer join failed for $o"
   done
@@ -322,7 +333,7 @@ cmd_up() {
   check_setup
   mkdir -p "$LOG_DIR" "$PID_DIR" "$DATA_DIR" "$ART_DIR" "$TMP_DIR"
   log "memory before start: $(vm_stat 2>/dev/null | awk '/Pages free|Pages inactive/ {gsub("\\.","",$NF); s+=$NF} END {printf "%d MB free+inactive", s*16384/1048576}')"
-  echo "$ORDERERS" > "$RUN_DIR/orderers"
+  echo "$ORDERERS" >"$RUN_DIR/orderers"
   start_cas
   enroll_all
   make_genesis
@@ -334,14 +345,14 @@ cmd_up() {
   print_summary
 }
 
-# ----------------------------------------------------------------- deploy ----
+# deploy
 installed_id() { # ORG
-  cli_as "$1" "$(admin_of "$1")" peer lifecycle chaincode queryinstalled 2>/dev/null \
-    | sed -n "s/^Package ID: \\(.*\\), Label: $CC_LABEL\$/\\1/p" | head -n 1 || true
+  cli_as "$1" "$(admin_of "$1")" peer lifecycle chaincode queryinstalled 2>/dev/null |
+    sed -n "s/^Package ID: \\(.*\\), Label: $CC_LABEL\$/\\1/p" | head -n 1 || true
 }
 committed_sequence() {
-  cli_as itb "$(admin_of itb)" peer lifecycle chaincode querycommitted --channelID "$CHANNEL" --name "$CC_NAME" 2>/dev/null \
-    | sed -n 's/.*Sequence: \([0-9][0-9]*\).*/\1/p' | head -n 1 || true
+  cli_as itb "$(admin_of itb)" peer lifecycle chaincode querycommitted --channelID "$CHANNEL" --name "$CC_NAME" 2>/dev/null |
+    sed -n 's/.*Sequence: \([0-9][0-9]*\).*/\1/p' | head -n 1 || true
 }
 
 cmd_deploy() {
@@ -351,7 +362,7 @@ cmd_deploy() {
   log "building the chaincode binary (go build, native)"
   (cd "$REPO_DIR/chaincode" && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$CC_BIN" .) || die "chaincode build failed"
 
-  : > "$CC_ENV_FILE.tmp"
+  : >"$CC_ENV_FILE.tmp"
   for o in $ORGS; do
     id="$(installed_id "$o")"
     if [ -z "$id" ]; then
@@ -363,13 +374,14 @@ cmd_deploy() {
       i=0
       while [ -z "$id" ]; do
         id="$(installed_id "$o")"
-        i=$((i + 1)); [ -n "$id" ] || [ "$i" -lt 30 ] || die "install on $o did not register package label $CC_LABEL"
+        i=$((i + 1))
+        [ -n "$id" ] || [ "$i" -lt 30 ] || die "install on $o did not register package label $CC_LABEL"
         [ -n "$id" ] || sleep 2
       done
     else
       info "package already installed on $o"
     fi
-    printf 'CC_ID_%s=%s\n' "$(echo "$o" | tr '[:lower:]' '[:upper:]')" "$id" >> "$CC_ENV_FILE.tmp"
+    printf 'CC_ID_%s=%s\n' "$(echo "$o" | tr '[:lower:]' '[:upper:]')" "$id" >>"$CC_ENV_FILE.tmp"
   done
   mv "$CC_ENV_FILE.tmp" "$CC_ENV_FILE"
 
@@ -397,19 +409,25 @@ cmd_deploy() {
     log "committing the definition (approved by all three orgs)"
     n=0
     until cli_as itb "$(admin_of itb)" peer lifecycle chaincode commit "${oflags[@]}" "${pflags[@]}" \
-        --channelID "$CHANNEL" --name "$CC_NAME" --version "$CC_VERSION" --sequence "$CC_SEQUENCE" \
-        --signature-policy "$CC_POLICY" --collections-config "$CC_COLLECTIONS" 2>&1 | sed 's/^/    /' >&2; do
-      n=$((n + 1)); [ "$n" -lt 3 ] || die "commit failed"; sleep 3
+      --channelID "$CHANNEL" --name "$CC_NAME" --version "$CC_VERSION" --sequence "$CC_SEQUENCE" \
+      --signature-policy "$CC_POLICY" --collections-config "$CC_COLLECTIONS" 2>&1 | sed 's/^/    /' >&2; do
+      n=$((n + 1))
+      [ "$n" -lt 3 ] || die "commit failed"
+      sleep 3
     done
   fi
   i=0
-  until [ "$(committed_sequence)" = "$CC_SEQUENCE" ]; do i=$((i + 1)); [ "$i" -lt 20 ] || die "definition not visible after commit"; sleep 1; done
+  until [ "$(committed_sequence)" = "$CC_SEQUENCE" ]; do
+    i=$((i + 1))
+    [ "$i" -lt 20 ] || die "definition not visible after commit"
+    sleep 1
+  done
   log "deployed $CC_NAME $CC_VERSION sequence $CC_SEQUENCE"
   cli_as itb "$(admin_of itb)" peer lifecycle chaincode querycommitted --channelID "$CHANNEL" 2>&1 | sed 's/^/    /' >&2 || true
   info "next: make native-fabric-smoke"
 }
 
-# ----------------------------------------------------------------- status ----
+# status
 cmd_status() {
   log "processes (pid files in $PID_DIR)"
   mem_report >&2
@@ -427,33 +445,57 @@ cmd_status() {
   fi
 }
 
-# ------------------------------------------------------------------- down ----
+# down
 cmd_down() {
   local n
   log "stopping the processes recorded in $PID_DIR"
-  # reverse dependency order: chaincode, peers, orderers, CAs, anything else
+  # dimatiin kebalik dari urutan nyala
   for n in $(recorded_procs | grep '^cc-' || true) $(recorded_procs | grep '^peer-' || true) \
-           $(recorded_procs | grep '^orderer-' || true) $(recorded_procs | grep '^ca-' || true) \
-           $(recorded_procs | grep -v -e '^cc-' -e '^peer-' -e '^orderer-' -e '^ca-' || true); do
-    stop_proc "$n"; info "stopped $n"
+    $(recorded_procs | grep '^orderer-' || true) $(recorded_procs | grep '^ca-' || true) \
+    $(recorded_procs | grep -v -e '^cc-' -e '^peer-' -e '^orderer-' -e '^ca-' || true); do
+    stop_proc "$n"
+    info "stopped $n"
   done
 }
 
 cmd_reset() {
   cmd_down
-  case "$RUN_DIR" in */native-fabric/run) rm -rf "$RUN_DIR"; log "removed $RUN_DIR (ledgers, crypto, logs)";; *) die "refusing to remove unexpected path $RUN_DIR";; esac
+  case "$RUN_DIR" in */native-fabric/run)
+    rm -rf "$RUN_DIR"
+    log "removed $RUN_DIR (ledgers, crypto, logs)"
+    ;;
+  *) die "refusing to remove unexpected path $RUN_DIR" ;; esac
 }
 
 case "${1:-}" in
-  setup)  cmd_setup ;;
-  up)     cmd_up ;;
-  deploy) check_setup; cmd_deploy ;;
+  setup) cmd_setup ;;
+  up) cmd_up ;;
+  deploy)
+    check_setup
+    cmd_deploy
+    ;;
   status) cmd_status ;;
-  peer-stop)  stop_proc "peer-${2:?org}"; info "stopped peer-$2" ;;
-  orderer-stop)  stop_proc "orderer-${2:?org}"; info "stopped orderer-$2" ;;
-  orderer-start) start_orderers_for "${2:?org}"; info "started orderer-$2" ;;
-  peer-start) start_peer "${2:?org}"; wait_peer "$2"; info "started peer-$2" ;;
-  down)   cmd_down ;;
-  reset)  cmd_reset ;;
-  *) sed -n '2,11p' "${BASH_SOURCE[0]}"; [ -z "${1:-}" ] || exit 1 ;;
+  peer-stop)
+    stop_proc "peer-${2:?org}"
+    info "stopped peer-$2"
+    ;;
+  orderer-stop)
+    stop_proc "orderer-${2:?org}"
+    info "stopped orderer-$2"
+    ;;
+  orderer-start)
+    start_orderers_for "${2:?org}"
+    info "started orderer-$2"
+    ;;
+  peer-start)
+    start_peer "${2:?org}"
+    wait_peer "$2"
+    info "started peer-$2"
+    ;;
+  down) cmd_down ;;
+  reset) cmd_reset ;;
+  *)
+    sed -n '2,/^set /{/^#/p;}' "${BASH_SOURCE[0]}"
+    [ -z "${1:-}" ] || exit 1
+    ;;
 esac

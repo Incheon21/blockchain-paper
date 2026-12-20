@@ -1,5 +1,5 @@
-// Package auth validates Keycloak access tokens (signature via JWKS, issuer,
-// audience, expiry) and exposes the caller's roles, MSP and NIM claims.
+// package auth ngecek access token keycloak (tanda tangan, issuer, audience, exp) terus ngambil
+// role, msp, sama nim.
 package auth
 
 import (
@@ -20,7 +20,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// Realm roles from contracts/identities.md.
+// role di realm keycloak
 const (
 	RoleRegulatorAdmin       = "regulator-admin"
 	RoleInstitutionRegistrar = "institution-registrar"
@@ -28,7 +28,7 @@ const (
 	RoleStudent              = "student"
 )
 
-// Principal is the authenticated caller.
+// user yang udah login
 type Principal struct {
 	Subject string
 	Roles   map[string]bool
@@ -36,7 +36,6 @@ type Principal struct {
 	NIM     string
 }
 
-// HasAny reports whether the caller holds at least one of the roles.
 func (p *Principal) HasAny(roles ...string) bool {
 	if p == nil {
 		return false
@@ -51,29 +50,26 @@ func (p *Principal) HasAny(roles ...string) bool {
 
 type ctxKey struct{}
 
-// WithPrincipal stores the principal in a context.
 func WithPrincipal(ctx context.Context, p *Principal) context.Context {
 	return context.WithValue(ctx, ctxKey{}, p)
 }
 
-// FromContext returns the principal or nil for anonymous callers.
+// nil kalo anonim
 func FromContext(ctx context.Context) *Principal {
 	p, _ := ctx.Value(ctxKey{}).(*Principal)
 	return p
 }
 
-// ErrInvalidToken is returned for every rejected token. The reason is kept
-// generic toward callers and logged without the token itself.
+// alasannya sengaja umum, token-nya juga ga ikut di-log
 var ErrInvalidToken = errors.New("invalid token")
 
-// Validator checks bearer tokens against a JWKS endpoint.
 type Validator struct {
 	Issuer   string
 	Audience string
 	JWKSURL  string
 	Client   *http.Client
 	Leeway   time.Duration
-	// MinRefresh limits how often an unknown key ID triggers a JWKS fetch.
+	// batesin seberapa sering key id asing bikin kita ngambil ulang jwks
 	MinRefresh time.Duration
 	Now        func() time.Time
 
@@ -82,8 +78,7 @@ type Validator struct {
 	lastRefresh time.Time
 }
 
-// NewValidator builds a validator. jwksURL defaults to the Keycloak path under
-// issuer.
+// jwksURL kosong = pake path keycloak di bawah issuer
 func NewValidator(issuer, audience, jwksURL string) *Validator {
 	if jwksURL == "" {
 		jwksURL = issuer + "/protocol/openid-connect/certs"
@@ -110,7 +105,6 @@ type claims struct {
 	NIM string `json:"nim"`
 }
 
-// Validate parses and verifies a raw bearer token.
 func (v *Validator) Validate(ctx context.Context, raw string) (*Principal, error) {
 	var c claims
 	parser := jwt.NewParser(

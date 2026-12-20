@@ -1,6 +1,5 @@
-// Package siakad is the oracle's adapter to an institution's academic system.
-// The contract is contracts/siakad.openapi.yaml; Client is the interface a
-// different institution would implement.
+// package siakad nyambungin oracle ke sistem akademik kampus, formatnya di
+// contracts/siakad.openapi.yaml.
 package siakad
 
 import (
@@ -15,15 +14,13 @@ import (
 	"time"
 )
 
-// Status values of the SIAKAD contract.
 const (
 	StatusGraduated = "GRADUATED"
 	StatusActive    = "ACTIVE_STUDENT"
 	StatusWithdrawn = "WITHDRAWN"
 )
 
-// Record is a SIAKAD graduation record. GraduationDate and CertificateNumber
-// are empty when the student has not graduated.
+// tanggal lulus sama nomor ijazah kosong kalo belum lulus
 type Record struct {
 	NIM               string
 	Name              string
@@ -34,27 +31,23 @@ type Record struct {
 }
 
 var (
-	// ErrNotFound means SIAKAD has no such student.
+	// mahasiswanya ga ada
 	ErrNotFound = errors.New("siakad: student not found")
-	// ErrUnavailable means SIAKAD could not give a trustworthy answer
-	// (unreachable, timeout, 5xx, auth failure, malformed response).
+	// siakad ga bisa dipercaya jawabannya (mati, timeout, 5xx, auth gagal, respon rusak)
 	ErrUnavailable = errors.New("siakad: unavailable")
 )
 
-// Client looks up a student's graduation record.
 type Client interface {
 	Lookup(ctx context.Context, nim string) (Record, error)
 }
 
-// REST implements Client against the SIAKAD REST contract.
 type REST struct {
 	BaseURL string
 	APIKey  string
 	HTTP    *http.Client
 }
 
-// NewREST builds a REST client with a bounded timeout and no redirects
-// (the API key must not follow a redirect to another host).
+// ga ngikutin redirect biar api key ga kebawa ke host lain
 func NewREST(baseURL, apiKey string, timeout time.Duration) *REST {
 	return &REST{
 		BaseURL: strings.TrimRight(baseURL, "/"),
@@ -77,10 +70,9 @@ type wire struct {
 	CertificateNumber *string `json:"certificateNumber"`
 }
 
-// Lookup implements Client. Errors never contain the NIM or URL.
+// error-nya ga pernah isi nim atau url
 func (c *REST) Lookup(ctx context.Context, nim string) (Record, error) {
-	// url.PathEscape leaves "." and ".." alone, which a server or proxy would
-	// resolve to another path, and an empty NIM is no student.
+	// url.PathEscape ngebiarin "." sama "..", dan itu bisa nyasar ke path lain
 	if nim == "" || nim == "." || nim == ".." {
 		return Record{}, ErrNotFound
 	}

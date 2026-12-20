@@ -107,7 +107,10 @@ describe('ResultView details', () => {
     ]) {
       expect(screen.getByRole('rowheader', { name: label })).toBeInTheDocument();
     }
-    expect(screen.getByRole('link', { name: /Periksa versi pengganti/ })).toHaveAttribute('href', '/v/ITBMSP/dpl-new-0004');
+    expect(screen.getByRole('link', { name: /Periksa versi pengganti/ })).toHaveAttribute(
+      'href',
+      '/v/ITBMSP/dpl-new-0004',
+    );
     expect(screen.getByText(/pemeriksaan pada saat tertentu/)).toBeInTheDocument();
     expect(screen.getByText('diplomas @ peer0.itb.local')).toBeInTheDocument();
   });

@@ -6,10 +6,8 @@ import (
 	"github.com/hyperledger/fabric-contract-api-go/v2/contractapi"
 )
 
-// Event payloads. None contains personal data, holder pseudonyms or attestation
-// content. Fabric delivers at most one event per transaction, so every
-// transaction emits exactly the one event that describes it (a replacement emits
-// only DiplomaReplaced).
+// isi event, ga ada data pribadi atau isi atestasi. fabric cuma ngirim satu event per transaksi,
+// jadi pas ganti ijazah yang keluar cuma DiplomaReplaced
 type (
 	issuerChangedEvent struct {
 		MSPID   string `json:"mspId"`

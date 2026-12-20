@@ -69,7 +69,7 @@ func TestCheckEmptyDBForMock(t *testing.T) {
 		t.Fatalf("empty database must pass: %v", err)
 	}
 
-	// An audit entry alone (a verification before the restart) is enough to refuse.
+	// satu entri audit aja udah cukup buat nolak
 	if _, err := st.AppendAudit(ctx, "anonymous", "d1", "ITBMSP", "VALID", time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestCheckEmptyDBForMock(t *testing.T) {
 		t.Fatalf("audit entries must be refused with a reset hint, got %v", err)
 	}
 
-	// So is a stored diploma.
+	// satu ijazah juga
 	st2 := store.NewMemory()
 	err = st2.CreateDraft(ctx, store.DraftInput{
 		DiplomaID: "d2", IssuerMSP: "ITBMSP", Version: 1, Operation: store.OpIssue, DocumentHash: strings.Repeat("a", 64),

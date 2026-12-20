@@ -8,18 +8,15 @@ import (
 	"time"
 )
 
-// ErrOracleUnavailable is returned when the oracle cannot be reached.
 var ErrOracleUnavailable = errors.New("academic oracle unavailable")
 
-// Oracle answers academic-status queries with a signed attestation. A real one
-// would sit in front of an institution's student information system, outside
-// the blockchain network.
+// jawab status akademik pake atestasi bertanda tangan. aslinya ada di depan sistem kampus, di luar
+// blockchain
 type Oracle interface {
 	Attest(req Request) ([]byte, error)
 }
 
-// Fetch asks an oracle and verifies the answer. Any oracle error becomes an
-// UNAVAILABLE result rather than a guess about the academic status.
+// nanya oracle terus langsung diverifikasi. error apapun jadi UNAVAILABLE, ga nebak status
 func (v *Verifier) Fetch(o Oracle, req Request) Result {
 	raw, err := o.Attest(req)
 	if err != nil {
@@ -28,13 +25,12 @@ func (v *Verifier) Fetch(o Oracle, req Request) Result {
 	return v.Verify(raw, req)
 }
 
-// SimulatedOracle is an in-memory oracle for synthetic experiments. It is not
-// evidence about any real institution's system.
+// oracle di memori, buat percobaan pake data sintetis
 type SimulatedOracle struct {
 	signer *Signer
-	// Now supplies the oracle's clock; nil means time.Now.
+	// nil = time.Now
 	Now func() time.Time
-	// Validity is how long an attestation stays valid after observation.
+	// masa berlaku atestasi sejak diamati
 	Validity time.Duration
 
 	mu        sync.Mutex
@@ -43,43 +39,39 @@ type SimulatedOracle struct {
 	available bool
 }
 
-// NewSimulatedOracle returns an available oracle that signs with signer.
 func NewSimulatedOracle(signer *Signer, validity time.Duration) *SimulatedOracle {
 	return &SimulatedOracle{signer: signer, Validity: validity, records: make(map[string]AcademicStatus), bindings: make(map[string]Binding), available: true}
 }
 
-// SetStatus records the academic status the oracle will report for a diploma.
 func (o *SimulatedOracle) SetStatus(diplomaID string, status AcademicStatus) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.records[diplomaID] = status
 }
 
-// SetBinding sets the holderRef and claimsDigest the oracle will put in ISSUE
-// attestations for a diploma. Without it the oracle derives a deterministic
-// synthetic binding from the diploma ID, which is fine for tests that do not
-// care about holder identity.
+// nentuin holderRef sama claimsDigest buat atestasi ISSUE. kalo ga diset dibikin otomatis dari
+// diploma id
 func (o *SimulatedOracle) SetBinding(diplomaID string, b Binding) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.bindings[diplomaID] = b
 }
 
-// SyntheticBinding is the binding SimulatedOracle uses when none was set.
+// binding default kalo ga diset
 func SyntheticBinding(diplomaID string) Binding {
 	h := sha256.Sum256([]byte("simulated-holder|" + diplomaID))
 	c := sha256.Sum256([]byte("simulated-claims|" + diplomaID))
 	return Binding{HolderRef: hex.EncodeToString(h[:]), ClaimsDigest: hex.EncodeToString(c[:])}
 }
 
-// SetAvailable simulates an outage when false.
+// false = pura pura mati
 func (o *SimulatedOracle) SetAvailable(up bool) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.available = up
 }
 
-// Attest implements Oracle. Unknown diplomas get a signed NO_RECORD answer.
+// ijazah yang ga dikenal tetep dijawab NO_RECORD bertanda tangan
 func (o *SimulatedOracle) Attest(req Request) ([]byte, error) {
 	o.mu.Lock()
 	up := o.available

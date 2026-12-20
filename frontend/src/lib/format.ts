@@ -2,7 +2,9 @@ export function formatDateTime(iso: string | undefined, lang: string): string {
   if (!iso) return '-';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'id-ID', { dateStyle: 'long', timeStyle: 'short' }).format(d);
+  return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'id-ID', { dateStyle: 'long', timeStyle: 'short' }).format(
+    d,
+  );
 }
 
 export function formatDate(iso: string | undefined, lang: string): string {
@@ -22,11 +24,8 @@ export function isExpired(iso: string, now = Date.now()): boolean {
   return Number.isFinite(t) && t <= now;
 }
 
-/**
- * Turns what a person copies from a diploma into the ID the ledger uses: the printed certificate number
- * "ITB/2024/IJZ/000101" becomes "ITB-2024-IJZ-000101" (the "ID:" line of a replacement diploma, e.g.
- * "ITB-2023-IJZ-000055-v2", passes through unchanged). Mirrors model.SanitizeDiplomaID in the backend.
- */
+// ubah nomor ijazah jadi id ledger, "ITB/2024/IJZ/000101" jadi "ITB-2024-IJZ-000101". harus sama
+// kaya model.SanitizeDiplomaID di backend
 export function normalizeDiplomaId(input: string): string {
   return input
     .trim()

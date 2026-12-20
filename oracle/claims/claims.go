@@ -1,9 +1,7 @@
-// Package claims normalizes, canonicalizes and compares the diploma claims the
-// registrar submits against the institution's SIAKAD record.
+// package claims ngerapiin klaim ijazah terus dibandingin sama data siakad.
 //
-// Canonical form (contracts/attestation-v2.md): Unicode NFC, surrounding
-// whitespace trimmed, JSON object with keys in lexical order, UTF-8, no
-// whitespace between tokens.
+// bentuk kanoniknya: unicode NFC, spasi pinggir dibuang, json dengan key urut abjad, utf-8, tanpa
+// spasi.
 package claims
 
 import (
@@ -22,7 +20,6 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Claims are the five fields of a diploma claim set.
 type Claims struct {
 	Name              string `json:"name"`
 	NIM               string `json:"nim"`
@@ -31,19 +28,17 @@ type Claims struct {
 	CertificateNumber string `json:"certificateNumber"`
 }
 
-// MaxFieldLen bounds every field in bytes.
+// batas tiap field dalam byte
 const MaxFieldLen = 256
 
 var nimPattern = regexp.MustCompile(`^[A-Za-z0-9]{1,32}$`)
 
-// ErrInvalid is returned for claims that are structurally unacceptable.
 var ErrInvalid = errors.New("invalid claims")
 
 func normString(s string) string {
 	return strings.TrimSpace(norm.NFC.String(s))
 }
 
-// Normalize returns c with every field NFC-normalized and trimmed.
 func Normalize(c Claims) Claims {
 	return Claims{
 		Name:              normString(c.Name),
@@ -54,9 +49,8 @@ func Normalize(c Claims) Claims {
 	}
 }
 
-// Validate checks a (normalized) claim set: all fields present, valid UTF-8,
-// bounded, free of control characters, the NIM 1-32 ASCII letters or digits,
-// and graduationDate a real YYYY-MM-DD.
+// semua field wajib, utf-8 valid, ga ada karakter kontrol, nim 1-32 huruf/angka ascii, tanggal
+// YYYY-MM-DD
 func Validate(c Claims) error {
 	for _, f := range []string{c.Name, c.NIM, c.Program, c.GraduationDate, c.CertificateNumber} {
 		if f == "" || len(f) > MaxFieldLen || !utf8.ValidString(f) {
@@ -68,8 +62,7 @@ func Validate(c Claims) error {
 			}
 		}
 	}
-	// The NIM becomes a SIAKAD URL path segment and a store key input, so it is
-	// restricted to a safe alphabet instead of being escaped case by case.
+	// nim dipake di url siakad sama key store, jadi karakternya dibatesin aja
 	if !nimPattern.MatchString(c.NIM) {
 		return ErrInvalid
 	}
@@ -79,12 +72,10 @@ func Validate(c Claims) error {
 	return nil
 }
 
-// Canonical returns the canonical byte form of the claims. It normalizes
-// first, so callers may pass raw input.
+// udah termasuk normalisasi, jadi boleh langsung dikasih input mentah
 func Canonical(c Claims) []byte {
 	n := Normalize(c)
-	// Keys in lexical order, written explicitly so the order cannot depend on
-	// struct layout.
+	// key-nya ditulis manual biar urutannya ga tergantung struct
 	var b bytes.Buffer
 	b.WriteByte('{')
 	pairs := [][2]string{
@@ -118,26 +109,21 @@ func marshalNoEscape(s string) ([]byte, error) {
 	return bytes.TrimRight(b.Bytes(), "\n"), nil
 }
 
-// HMACHex returns hex(HMAC-SHA256(key, msg)).
 func HMACHex(key, msg []byte) string {
 	m := hmac.New(sha256.New, key)
 	m.Write(msg)
 	return hex.EncodeToString(m.Sum(nil))
 }
 
-// Record is the subset of a SIAKAD record that claims are compared against.
-// GraduationDate and CertificateNumber are empty when SIAKAD has none.
+// tanggal lulus sama nomor ijazah kosong kalo siakad ga punya
 type Record struct {
 	NIM, Name, Program, GraduationDate, CertificateNumber string
 }
 
-// Matches compares claims with a SIAKAD record after normalizing both. All
-// fields are compared exactly, except the name, which is compared
-// case-insensitively. It reports whether every field matched. It does not say
-// which field differed, so callers cannot leak that to a client by accident.
+// semua field harus sama persis, kecuali nama yang ga peduli huruf besar kecil. ga dikasih tau
+// field mana yang beda biar ga bocor ke client.
 //
-// Pass the claims as submitted, not the output of Normalize: the name
-// comparison has to see the original characters (see foldName).
+// kasih klaim mentah, jangan hasil Normalize, soalnya foldName butuh karakter aslinya.
 func Matches(c Claims, r Record) bool {
 	a := Normalize(c)
 	b := Normalize(Claims{Name: r.Name, NIM: r.NIM, Program: r.Program,
@@ -149,12 +135,9 @@ func Matches(c Claims, r Record) bool {
 		a.CertificateNumber == b.CertificateNumber
 }
 
-// foldName is the name comparison key: NFC, trimmed, lower-cased. It is case
-// insensitive and nothing more. strings.EqualFold would also equate the Kelvin
-// sign (U+212A) with k and the long s (U+017F) with s, and NFC maps the Kelvin
-// sign to a plain K, so characters that are not ASCII but would turn into an
-// ASCII letter by case mapping or normalization are first replaced by a
-// private-use stand-in that matches only the same character.
+// key buat bandingin nama. ga pake strings.EqualFold soalnya kelvin sign (U+212A) bakal dianggap k
+// dan long s (U+017F) dianggap s. karakter kaya gitu diganti dulu biar cuma cocok sama dirinya
+// sendiri
 func foldName(s string) string {
 	var b strings.Builder
 	for _, r := range s {
@@ -162,7 +145,7 @@ func foldName(s string) string {
 		case r < 0x80:
 			b.WriteRune(r)
 		case r == 0x212A, unicode.ToLower(r) < 0x80, unicode.ToUpper(r) < 0x80:
-			b.WriteRune(0xF0000 + r) // supplementary private use area
+			b.WriteRune(0xF0000 + r) // private use area
 		default:
 			b.WriteRune(r)
 		}

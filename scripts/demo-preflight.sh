@@ -1,11 +1,17 @@
 #!/bin/sh
-# Checks the machine before `make demo`: docker CLI, compose plugin, a reachable daemon and free ports.
-# Skips the port check when the demo project is already running (re-running `make demo` is fine).
+# cek mesin sebelum `make demo`: docker, compose, daemon, sama port kosong. cek port di-skip kalo
+# demonya udah jalan
 set -u
 fail=0
-command -v docker >/dev/null 2>&1 || { echo "docker not found. Install Docker (with the Compose plugin)." >&2; exit 1; }
-docker compose version >/dev/null 2>&1 || { echo "'docker compose' is not available. Install Docker Compose v2." >&2; exit 1; }
-docker info >/dev/null 2>&1 || { echo "Cannot reach the Docker daemon. Start Docker Desktop (or the docker service) first." >&2; exit 1; }
+command -v docker >/dev/null 2>&1 || {
+  echo "docker not found. Install Docker (with the Compose plugin)." >&2; exit 1
+}
+docker compose version >/dev/null 2>&1 || {
+  echo "'docker compose' is not available. Install Docker Compose v2." >&2; exit 1
+}
+docker info >/dev/null 2>&1 || {
+  echo "Cannot reach the Docker daemon. Start Docker Desktop (or the docker service) first." >&2; exit 1
+}
 running="$(docker compose -f infra/docker-compose.demo.yml ps -q 2>/dev/null | head -n 1)"
 if [ -n "$running" ]; then
   echo "demo project already has containers; skipping the port check"

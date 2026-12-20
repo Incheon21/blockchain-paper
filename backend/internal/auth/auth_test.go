@@ -54,7 +54,7 @@ func TestRejectedTokens(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	// alg=none and HS256 confusion (signing with the public modulus as secret).
+	// alg=none sama HS256 pake modulus publik jadi secret
 	none := jwt.NewWithClaims(jwt.SigningMethodNone, jwt.MapClaims{"sub": "x", "iss": idp.Issuer, "aud": idp.Audience, "exp": now.Add(time.Hour).Unix()})
 	s, _ := none.SignedString(jwt.UnsafeAllowNoneSignatureType)
 	if _, err := v.Validate(context.Background(), s); err == nil {
@@ -66,7 +66,7 @@ func TestRejectedTokens(t *testing.T) {
 	if _, err := v.Validate(context.Background(), s); err == nil {
 		t.Error("HS256 accepted")
 	}
-	// No exp claim at all.
+	// ga ada klaim exp
 	noexp := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{"sub": "x", "iss": idp.Issuer, "aud": idp.Audience})
 	noexp.Header["kid"] = idp.KID
 	s, _ = noexp.SignedString(idp.Key)
@@ -86,7 +86,7 @@ func TestJWKSCachingAndRotation(t *testing.T) {
 	if idp.Hits != 1 {
 		t.Fatalf("JWKS fetched %d times, want 1 (cached)", idp.Hits)
 	}
-	// Unknown kids cannot be used to hammer the JWKS endpoint.
+	// kid asing ga bisa dipake buat nge-spam endpoint jwks
 	bad := idp.Mint(t, now, testenv.Claims{KID: "rotated"})
 	for i := 0; i < 5; i++ {
 		_, _ = v.Validate(context.Background(), bad)

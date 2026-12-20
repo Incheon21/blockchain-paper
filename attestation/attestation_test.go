@@ -24,8 +24,7 @@ type fixture struct {
 	now      time.Time
 }
 
-// newFixture builds a verifier that trusts one issuer key and an oracle that
-// signs with it. The test clock starts at t0 and is shared by both.
+// verifier sama oracle yang percaya satu kunci, jam tesnya barengan mulai dari t0
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
@@ -85,8 +84,7 @@ func TestValidAttestation(t *testing.T) {
 	}
 }
 
-// IV.B: unknown records. The oracle's own "no record" answer is signed evidence
-// of absence at that time, which is different from an unavailable oracle.
+// "no record" dari oracle itu bukti yang ditandatangani, beda sama oracle mati
 func TestUnknownRecordIsSignedNoRecord(t *testing.T) {
 	f := newFixture(t)
 	res := f.verifier.Fetch(f.oracle, f.request(t, "unknown", digest("a")))
@@ -95,8 +93,7 @@ func TestUnknownRecordIsSignedNoRecord(t *testing.T) {
 	}
 }
 
-// IV.B: academic-status disagreement. The attestation says NOT_GRADUATED while
-// the registry still holds an active, matching record; both are reported.
+// atestasinya NOT_GRADUATED tapi di registry masih aktif, dua duanya harus dilaporin
 func TestAcademicDisagreementIsReportedNotResolved(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", NotGraduated)
@@ -111,8 +108,7 @@ func TestAcademicDisagreementIsReportedNotResolved(t *testing.T) {
 	}
 }
 
-// IV.B: revoked and superseded diplomas keep their registry status next to the
-// academic one.
+// status dicabut/diganti tetep muncul bareng status akademik
 func TestRevokedAndSupersededAreCarriedThrough(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", Graduated)
@@ -135,12 +131,12 @@ func TestCombineNotFound(t *testing.T) {
 	}
 }
 
-// IV.B: stale attestations.
+// atestasi basi
 func TestStaleExpiredAndFutureEvidence(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", Graduated)
 	req := f.request(t, "d1", digest("a"))
-	raw := mustAttest(t, f.oracle, req) // observed t0, expires t0+10m, max age 5m
+	raw := mustAttest(t, f.oracle, req) // diamati t0, kedaluwarsa t0+10m, umur maksimal 5m
 	for _, tc := range []struct {
 		name string
 		now  time.Time
@@ -161,14 +157,13 @@ func TestStaleExpiredAndFutureEvidence(t *testing.T) {
 	}
 }
 
-// IV.B: replayed responses. An attestation captured for one request fails a
-// later request, because the verifier issues a fresh challenge each time.
+// jawaban lama dipake ulang harus gagal soalnya challenge-nya selalu baru
 func TestReplayedAttestationIsRejected(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", Graduated)
 	first := f.request(t, "d1", digest("a"))
 	captured := mustAttest(t, f.oracle, first)
-	second := f.request(t, "d1", digest("a")) // same diploma, same file, new challenge
+	second := f.request(t, "d1", digest("a")) // ijazah sama, file sama, challenge baru
 	if first.Challenge == second.Challenge {
 		t.Fatal("challenges repeated")
 	}
@@ -180,7 +175,7 @@ func TestReplayedAttestationIsRejected(t *testing.T) {
 	}
 }
 
-// IV.B: evidence bound to another document, diploma, or issuer.
+// bukti punya dokumen, ijazah, atau penerbit lain
 func TestEvidenceBoundToAnotherSubject(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", Graduated)
@@ -200,7 +195,7 @@ func TestEvidenceBoundToAnotherSubject(t *testing.T) {
 			t.Errorf("%s: got %s", tc.name, got)
 		}
 	}
-	// Another issuer is a different trust domain: the key is not trusted there.
+	// kuncinya ga dipercaya buat penerbit lain
 	other := req
 	other.IssuerMSP = "OtherMSP"
 	if got := f.verifier.Verify(raw, other).Status; got != UnknownKey {
@@ -208,10 +203,8 @@ func TestEvidenceBoundToAnotherSubject(t *testing.T) {
 	}
 }
 
-// A key trusted for issuer B must not vouch for issuer A's records. Two ways to
-// try: ask the honest oracle of B about A (the key is not trusted for A), and
-// hand-sign a payload that claims issuer A with B's key (Signer.Sign would
-// refuse, so the test builds the bytes itself).
+// kunci penerbit B ga boleh dipake buat ijazah penerbit A. dicoba dua cara: nanya oracle B soal A,
+// sama bikin payload manual pake kunci B
 func TestKeyTrustedForOtherIssuerCannotAttestForThisOne(t *testing.T) {
 	f := newFixture(t)
 	_, priv, _ := ed25519.GenerateKey(rand.Reader)
@@ -224,15 +217,14 @@ func TestKeyTrustedForOtherIssuerCannotAttestForThisOne(t *testing.T) {
 	req := f.request(t, "d1", digest("a"))
 	otherReq := req
 	otherReq.IssuerMSP = "OtherMSP"
-	// 1. B's attestation presented for a request about issuer A.
+	// atestasi B dipake buat request penerbit A
 	if got := f.verifier.Verify(mustAttest(t, other, otherReq), req).Status; got != UnknownKey {
 		t.Errorf("attestation by other issuer: got %s", got)
 	}
 	if _, err := otherSigner.Sign(req, Graduated, f.now, f.now.Add(time.Minute), Binding{}); err == nil {
 		t.Error("signer signed for another issuer")
 	}
-	// 2. B's key signs a payload that claims issuer A. The verifier only trusts
-	// B's key for B, so a request about A cannot select it...
+	// kunci B tanda tangan payload yang ngaku penerbit A
 	forged, _ := json.Marshal(Payload{Version: Version, Purpose: PurposeVerify, IssuerMSP: issuer, DiplomaID: "d1",
 		DocumentDigest: digest("a"), AcademicStatus: Graduated, Challenge: req.Challenge,
 		ObservedAt: f.now.Format(time.RFC3339), ExpiresAt: f.now.Add(time.Minute).Format(time.RFC3339), KeyID: "other-key"})
@@ -244,15 +236,13 @@ func TestKeyTrustedForOtherIssuerCannotAttestForThisOne(t *testing.T) {
 	if got := f.verifier.Verify(raw, req).Status; got != UnknownKey {
 		t.Errorf("forged claim for issuer A: got %s", got)
 	}
-	// ...and a request about B finds the key, verifies, then sees the payload
-	// names the wrong issuer.
+	// kuncinya ketemu dan valid, tapi nama penerbit di payload salah
 	if got := f.verifier.Verify(raw, otherReq).Status; got != BindingMismatch {
 		t.Errorf("payload claiming another issuer: got %s", got)
 	}
 }
 
-// IV.B: oracle unavailability produces an inconclusive academic result, not
-// NOT_GRADUATED.
+// oracle mati harus jadi inconclusive, bukan NOT_GRADUATED
 func TestOracleUnavailable(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", Graduated)
@@ -275,8 +265,7 @@ func TestOracleUnavailable(t *testing.T) {
 	}
 }
 
-// Every non-VALID outcome must yield an inconclusive academic status, whatever
-// the payload said.
+// semua hasil selain VALID harus inconclusive, apapun isi payload-nya
 func TestOnlyValidEvidenceYieldsAcademicStatus(t *testing.T) {
 	for _, status := range []EvidenceStatus{Unavailable, Malformed, UnknownKey, BadSignature,
 		BindingMismatch, PurposeMismatch, ChallengeMismatch, Expired, Stale, NotYetValid} {
@@ -287,13 +276,13 @@ func TestOnlyValidEvidenceYieldsAcademicStatus(t *testing.T) {
 	}
 }
 
-// IV.B: signing-key rejection.
+// kasus kunci ditolak
 func TestSigningKeyRejection(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", Graduated)
 	req := f.request(t, "d1", digest("a"))
 
-	// 1. A key the verifier never trusted.
+	// kunci yang ga pernah dipercaya
 	_, rogue, _ := ed25519.GenerateKey(rand.Reader)
 	rogueSigner, _ := NewSigner(issuer, "rogue-key", rogue)
 	raw, err := rogueSigner.Sign(req, Graduated, f.now, f.now.Add(time.Minute), Binding{})
@@ -303,13 +292,13 @@ func TestSigningKeyRejection(t *testing.T) {
 	if got := f.verifier.Verify(raw, req).Status; got != UnknownKey {
 		t.Errorf("untrusted key: got %s", got)
 	}
-	// 2. A rogue key claiming a trusted key ID.
+	// kunci palsu yang ngaku pake key id asli
 	impostor, _ := NewSigner(issuer, keyID, rogue)
 	raw, _ = impostor.Sign(req, Graduated, f.now, f.now.Add(time.Minute), Binding{})
 	if got := f.verifier.Verify(raw, req).Status; got != BadSignature {
 		t.Errorf("impostor key ID: got %s", got)
 	}
-	// 3. A key removed after compromise.
+	// kunci dihapus abis bocor
 	good := mustAttest(t, f.oracle, req)
 	if got := f.verifier.Verify(good, req).Status; got != Valid {
 		t.Fatalf("before removal: got %s", got)
@@ -332,13 +321,13 @@ func TestTamperedAndMalformedEvidence(t *testing.T) {
 	}
 	reencode := func(e Envelope) []byte { b, _ := json.Marshal(e); return b }
 
-	// Flip the academic status inside the signed bytes.
+	// ganti status akademik di dalem byte yang udah ditandatangani
 	tampered := env
 	tampered.Payload = []byte(strings.Replace(string(env.Payload), "NOT_GRADUATED", "GRADUATED", 1))
 	if got := f.verifier.Verify(reencode(tampered), req).Status; got != BadSignature {
 		t.Errorf("tampered payload: got %s", got)
 	}
-	// Truncated and wrong-length signatures.
+	// tanda tangan kepotong atau panjangnya salah
 	short := env
 	short.Signature = env.Signature[:10]
 	if got := f.verifier.Verify(reencode(short), req).Status; got != BadSignature {
@@ -353,17 +342,14 @@ func TestTamperedAndMalformedEvidence(t *testing.T) {
 			t.Errorf("%s: got %s", name, got)
 		}
 	}
-	// Invalid request is the caller's bug; it must not be reported as valid.
+	// request ngaco itu salah pemanggil, jangan sampe dilaporin valid
 	if got := f.verifier.Verify(raw, Request{}).Status; got != Malformed {
 		t.Errorf("invalid request: got %s", got)
 	}
 }
 
-// The signature is checked over the raw bytes before the payload is parsed:
-// garbage with a bad signature is BAD_SIGNATURE, and garbage with a good
-// signature is MALFORMED, so an unauthenticated sender cannot make the verifier
-// interpret payload content. (The outer envelope is parsed first, to find the
-// key; only its key ID and byte strings are read before the signature check.)
+// tanda tangan dicek duluan sebelum payload di-parse. jadi sampah tanpa tanda tangan bener itu
+// BAD_SIGNATURE, sampah yang tanda tangannya bener itu MALFORMED
 func TestSignatureCheckedBeforeParsing(t *testing.T) {
 	f := newFixture(t)
 	req := f.request(t, "d1", digest("a"))
@@ -391,8 +377,7 @@ func TestSignatureCheckedBeforeParsing(t *testing.T) {
 	}
 }
 
-// A signature made without the protocol's context string must not verify, so a
-// signature over the same bytes from another protocol cannot be reused here.
+// tanda tangan tanpa context string harus gagal
 func TestSignatureContextSeparation(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", Graduated)
@@ -409,13 +394,11 @@ func TestSignatureContextSeparation(t *testing.T) {
 	}
 }
 
-// The envelope's key ID is only a lookup hint. If the signed payload names a
-// different key ID than the envelope used to find the key, the evidence is
-// rejected even though the signature itself verifies.
+// key id di envelope beda sama yang di payload harus ditolak walaupun tanda tangannya bener
 func TestEnvelopeKeyIDMustMatchSignedKeyID(t *testing.T) {
 	f := newFixture(t)
-	// The same public key is trusted under a second ID, so relabeling the
-	// envelope still finds a key that verifies the signature.
+	// kunci yang sama didaftarin pake id kedua, jadi abis envelope diganti label kuncinya tetep
+	// ketemu
 	if err := f.verifier.TrustKey(issuer, "key-alias", f.signer.PublicKey()); err != nil {
 		t.Fatal(err)
 	}
@@ -429,7 +412,7 @@ func TestEnvelopeKeyIDMustMatchSignedKeyID(t *testing.T) {
 	if got := f.verifier.Verify(relabeled, req).Status; got != BindingMismatch {
 		t.Fatalf("relabeled envelope: got %s", got)
 	}
-	// An unrelated trusted key cannot validate this signature at all.
+	// kunci lain yang dipercaya ga bisa validasi tanda tangan ini
 	other, _, _ := ed25519.GenerateKey(rand.Reader)
 	if err := f.verifier.TrustKey(issuer, "key-other", other); err != nil {
 		t.Fatal(err)
@@ -480,37 +463,32 @@ func TestChallenges(t *testing.T) {
 	}
 }
 
-// Trust boundary. Suppose an attacker controls the issuer's registry entries
-// and holds its academic-oracle signing key. The person never graduated: the
-// institution's real academic system says NO_RECORD. The attacker runs their own
-// oracle, backed by their own records and signing with the stolen key. Everything
-// the verifier receives was produced by authorities it trusts, so the report is
-// field for field the report for a genuine graduate. The design does not detect
-// this case, and the paper does not claim it does.
+// batas kepercayaan: penyerang pegang registry sekaligus kunci oracle. orangnya ga pernah lulus tapi
+// semua yang diterima verifier datang dari pihak yang dipercaya, jadi laporannya sama persis kaya
+// lulusan asli. desain ini emang ga bisa deteksi kasus itu
 func TestBothCompromisedIsUndetectable(t *testing.T) {
 	registry := RegistryResult{Found: true, DocumentMatch: true, Status: "ACTIVE", IssuerRegistered: true, IssuerEnabled: true}
 
-	// A real graduate, checked against the institution's real system.
+	// lulusan asli, dicek ke sistem asli
 	genuineFixture := newFixture(t)
 	genuineFixture.oracle.SetStatus("d1", Graduated)
 	genuineReq := genuineFixture.request(t, "d1", digest("a"))
 	genuine := Combine(genuineReq, registry, genuineFixture.verifier.Fetch(genuineFixture.oracle, genuineReq))
 
-	// The same verifier setup, but this person is not a graduate.
+	// verifier sama, tapi orang ini bukan lulusan
 	victim := newFixture(t)
-	victim.oracle.SetStatus("d1", NoRecord) // ground truth, held by the real system
+	victim.oracle.SetStatus("d1", NoRecord) // data sebenernya di sistem asli
 	victimReq := victim.request(t, "d1", digest("a"))
 	if res := victim.verifier.Fetch(victim.oracle, victimReq); res.AcademicStatus != NoRecord {
 		t.Fatalf("honest oracle should report NO_RECORD, got %+v", res)
 	}
-	// The attacker's oracle: separate record store, same stolen signing key.
+	// oracle punya penyerang: datanya beda, kuncinya hasil curian
 	attackerOracle := NewSimulatedOracle(victim.signer, 10*time.Minute)
 	attackerOracle.Now = func() time.Time { return victim.now }
 	attackerOracle.SetStatus("d1", Graduated)
 	forged := Combine(victimReq, registry, victim.verifier.Fetch(attackerOracle, victimReq))
 
-	// Only the per-request challenge differs between the runs, and that is not
-	// part of the report.
+	// yang beda antar run cuma challenge, dan itu ga masuk laporan
 	if genuine != forged {
 		t.Fatalf("reports differ, so something distinguishes the forgery:\ngenuine %+v\nforged  %+v", genuine, forged)
 	}
@@ -519,12 +497,11 @@ func TestBothCompromisedIsUndetectable(t *testing.T) {
 	}
 }
 
-// With only one side compromised the inconsistency can show up, which is what
-// the integrated design is for. A forged registry entry with an honest oracle
-// is reported as a disagreement between the two.
+// kalo cuma satu sisi yang jebol masih ketauan: registry dipalsuin tapi oracle jujur bakal keliatan
+// ga cocok
 func TestRegistryOnlyCompromiseShowsDisagreement(t *testing.T) {
 	f := newFixture(t)
-	f.oracle.SetStatus("d1", NoRecord) // honest source: no such graduate
+	f.oracle.SetStatus("d1", NoRecord) // sumber jujur, lulusannya ga ada
 	forgedRegistry := RegistryResult{Found: true, DocumentMatch: true, Status: "ACTIVE", IssuerRegistered: true, IssuerEnabled: true}
 	req := f.request(t, "d1", digest("a"))
 	report := Combine(req, forgedRegistry, f.verifier.Fetch(f.oracle, req))
@@ -533,8 +510,7 @@ func TestRegistryOnlyCompromiseShowsDisagreement(t *testing.T) {
 	}
 }
 
-// Combine refuses evidence that was obtained for a different request than the
-// one the report claims to answer.
+// Combine nolak bukti dari request yang beda
 func TestCombineRejectsEvidenceForAnotherRequest(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", Graduated)
@@ -548,14 +524,14 @@ func TestCombineRejectsEvidenceForAnotherRequest(t *testing.T) {
 	if got.EvidenceStatus != BindingMismatch || got.AcademicStatus != Inconclusive {
 		t.Fatalf("mismatched evidence accepted: %+v", got)
 	}
-	// A hand-built VALID result without a payload is not trusted either.
+	// VALID buatan tangan tanpa payload juga ga dipercaya
 	got = Combine(reqD1, RegistryResult{}, Result{Status: Valid, AcademicStatus: Graduated})
 	if got.EvidenceStatus != BindingMismatch || got.AcademicStatus != Inconclusive {
 		t.Fatalf("payload-less VALID accepted: %+v", got)
 	}
 }
 
-// The report distinguishes an unregistered issuer from a disabled one.
+// penerbit ga terdaftar beda sama penerbit nonaktif
 func TestReportKeepsIssuerRegistration(t *testing.T) {
 	req := Request{Purpose: PurposeVerify, IssuerMSP: issuer, DiplomaID: "d1", DocumentDigest: digest("a")}
 	unregistered := Combine(req, RegistryResult{}, Result{Status: Unavailable})
@@ -565,10 +541,8 @@ func TestReportKeepsIssuerRegistration(t *testing.T) {
 	}
 }
 
-// Verify checks only that the attestation echoes the challenge it was given. It
-// does not know whether that challenge was fresh. A caller that reuses a
-// challenge gets no replay protection from Verify; the ChallengeBook closes
-// that gap.
+// Verify cuma cek challenge-nya sama, ga tau challenge itu baru atau bekas. yang jaga biar sekali
+// pake itu ChallengeBook
 func TestVerifyAloneCannotDetectChallengeReuse(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", Graduated)
@@ -603,7 +577,7 @@ func TestChallengeBookIsSingleUse(t *testing.T) {
 	if book.Consume(late) {
 		t.Fatal("expired challenge redeemed")
 	}
-	// Expired entries are dropped when the next challenge is issued.
+	// entri kedaluwarsa dibuang pas challenge berikutnya dibikin
 	if _, err := book.Issue(); err != nil {
 		t.Fatal(err)
 	}
@@ -612,7 +586,7 @@ func TestChallengeBookIsSingleUse(t *testing.T) {
 	}
 }
 
-// Every real failure path yields no academic status and no payload.
+// semua jalur gagal ga boleh ngeluarin status akademik atau payload
 func TestFailuresLeakNothing(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", Graduated)
@@ -659,8 +633,7 @@ func TestFailuresLeakNothing(t *testing.T) {
 	}
 }
 
-// TrustKey, RemoveKey and Verify may be called from different goroutines. Run
-// with -race.
+// dipanggil dari beberapa goroutine, jalanin pake -race
 func TestVerifierIsSafeForConcurrentUse(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", Graduated)

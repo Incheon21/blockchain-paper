@@ -16,19 +16,16 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/store"
 )
 
-// Admin implements the Regulator governance operations and the audit views.
 type Admin struct {
 	Ledger fabric.Client
 	Oracle oracle.Client
 	Store  store.Store
 
 	mu    sync.Mutex
-	known map[string]struct{} // issuer MSPs the backend knows to ask the ledger about
+	known map[string]struct{} // msp penerbit yang bakal ditanyain ke ledger
 }
 
-// NewAdmin creates an admin service. The chaincode has no "list issuers"
-// transaction, so the backend asks the ledger about each MSP it knows (from
-// configuration plus issuers registered through this process).
+// chaincode ga punya transaksi "list issuers", jadi backend nanya satu satu dari msp yang dia tau
 func NewAdmin(l fabric.Client, o oracle.Client, s store.Store, knownIssuers []string) *Admin {
 	a := &Admin{Ledger: l, Oracle: o, Store: s, known: map[string]struct{}{}}
 	for _, m := range knownIssuers {
@@ -58,7 +55,6 @@ func mapLedgerErr(err error) error {
 	return &ErrUnavailable{Dependency: "ledger", Err: err}
 }
 
-// ListIssuers returns registered issuers among the known MSPs.
 func (a *Admin) ListIssuers(ctx context.Context) ([]fabric.Issuer, error) {
 	out := []fabric.Issuer{}
 	for _, m := range a.knownList() {
@@ -74,7 +70,6 @@ func (a *Admin) ListIssuers(ctx context.Context) ([]fabric.Issuer, error) {
 	return out, nil
 }
 
-// RegisterIssuer registers an issuer on the ledger.
 func (a *Admin) RegisterIssuer(ctx context.Context, msp string) (fabric.Issuer, error) {
 	if !model.ValidMSP(msp) {
 		return fabric.Issuer{}, &ErrBadInput{"mspId must look like ITBMSP"}
@@ -89,7 +84,6 @@ func (a *Admin) RegisterIssuer(ctx context.Context, msp string) (fabric.Issuer, 
 	return is, nil
 }
 
-// SetIssuerEnabled toggles an issuer.
 func (a *Admin) SetIssuerEnabled(ctx context.Context, msp string, enabled bool) (fabric.Issuer, error) {
 	if !model.ValidMSP(msp) {
 		return fabric.Issuer{}, &ErrBadInput{"mspId must look like ITBMSP"}
@@ -98,7 +92,6 @@ func (a *Admin) SetIssuerEnabled(ctx context.Context, msp string, enabled bool) 
 	return is, mapLedgerErr(err)
 }
 
-// OracleKeyView is the GET /admin/oracle-keys element.
 type OracleKeyView struct {
 	IssuerMSP    string `json:"issuerMSP"`
 	KeyID        string `json:"keyId"`
@@ -108,7 +101,6 @@ type OracleKeyView struct {
 	RevokedAt    string `json:"revokedAt,omitempty"`
 }
 
-// ListOracleKeys returns registered keys of all known issuers.
 func (a *Admin) ListOracleKeys(ctx context.Context) ([]OracleKeyView, error) {
 	out := []OracleKeyView{}
 	for _, m := range a.knownList() {
@@ -123,9 +115,8 @@ func (a *Admin) ListOracleKeys(ctx context.Context) ([]OracleKeyView, error) {
 	return out, nil
 }
 
-// RegisterOracleKey registers a key. When publicKey is empty the backend
-// fetches it from the oracle's /keys (an operational convenience: the
-// Regulator is trusting the oracle's own answer, so check it out of band).
+// publicKey kosong = diambil dari /keys punya oracle. praktis, tapi tetep cocokin kuncinya lewat
+// jalur lain
 func (a *Admin) RegisterOracleKey(ctx context.Context, msp, keyID, publicKey string) error {
 	if !model.ValidMSP(msp) || !model.IDPattern.MatchString(keyID) {
 		return &ErrBadInput{"issuerMSP or keyId malformed"}
@@ -150,12 +141,11 @@ func (a *Admin) RegisterOracleKey(ctx context.Context, msp, keyID, publicKey str
 	return mapLedgerErr(a.Ledger.RegisterOracleKey(ctx, msp, keyID, publicKey))
 }
 
-// RevokeOracleKey revokes a key.
 func (a *Admin) RevokeOracleKey(ctx context.Context, msp, keyID string) error {
 	return mapLedgerErr(a.Ledger.RevokeOracleKey(ctx, msp, keyID))
 }
 
-// AuditEntryView is a verification log entry without personal data.
+// ga ada data pribadi
 type AuditEntryView struct {
 	Seq       int64  `json:"seq"`
 	At        string `json:"at"`
@@ -167,7 +157,6 @@ type AuditEntryView struct {
 	Hash      string `json:"hash"`
 }
 
-// AuditReport is the GET /admin/audit body.
 type AuditReport struct {
 	History []fabric.HistoryEntry `json:"history,omitempty"`
 	Entries []AuditEntryView      `json:"entries"`
@@ -179,7 +168,7 @@ func entryView(e store.AuditEntry) AuditEntryView {
 		Verdict: e.Verdict, PrevHash: hex.EncodeToString(e.PrevHash), Hash: hex.EncodeToString(e.Hash)}
 }
 
-// Audit returns the audit trail, optionally for one diploma.
+// diplomaId opsional
 func (a *Admin) Audit(ctx context.Context, diplomaID, issuerMSP string) (*AuditReport, error) {
 	rep := &AuditReport{Entries: []AuditEntryView{}}
 	var entries []store.AuditEntry
@@ -233,7 +222,6 @@ func (a *Admin) Audit(ctx context.Context, diplomaID, issuerMSP string) (*AuditR
 	return rep, nil
 }
 
-// ChainResult is the verify-chain answer.
 type ChainResult struct {
 	OK             bool   `json:"ok"`
 	FirstBadSeq    *int64 `json:"firstBadSeq,omitempty"`
@@ -242,9 +230,8 @@ type ChainResult struct {
 	Problem        string `json:"problem,omitempty"`
 }
 
-// VerifyChain recomputes the whole hash chain and compares it with the
-// on-chain anchors. It fails closed: any link, hash or anchor mismatch yields
-// ok=false with the first affected sequence number.
+// itung ulang semua rantai hash terus cocokin sama anchor di ledger. ada yang beda dikit aja
+// langsung ok=false plus nomor urutnya
 func (a *Admin) VerifyChain(ctx context.Context) (*ChainResult, error) {
 	anchors, err := a.Ledger.ReadAuditAnchors(ctx)
 	if err != nil {
@@ -296,13 +283,13 @@ func (a *Admin) VerifyChain(ctx context.Context) (*ChainResult, error) {
 	return res, nil
 }
 
-// Anchoring periodically writes the audit head to the ledger.
+// nulis hash terakhir log audit ke ledger berkala
 type Anchoring struct {
 	Ledger fabric.Client
 	Store  store.Store
 }
 
-// Once anchors the current head if it has not been anchored yet.
+// skip kalo hash terakhirnya udah pernah di-anchor
 func (a *Anchoring) Once(ctx context.Context) (bool, error) {
 	head, count, err := a.Store.AuditHead(ctx)
 	if err != nil || head == nil {

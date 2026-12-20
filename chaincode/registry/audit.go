@@ -8,12 +8,8 @@ import (
 	"github.com/hyperledger/fabric-contract-api-go/v2/contractapi"
 )
 
-// AnchorAuditLog appends a commitment to the off-chain verification audit log:
-// the hash-chain head and the number of entries it covers. Records are
-// append-only and numbered from 1; this contract has no function that edits or
-// deletes one. Only RegulatorMSP governanceAdmin may anchor. The chaincode does
-// not check that headHash matches any log (it cannot see the log); an auditor
-// compares the anchor with the log they are given.
+// nyimpen hash terakhir log audit off-chain sama jumlah entrinya. cuma bisa nambah, mulai dari 1.
+// chaincode ga bisa ngecek isi log-nya, itu tugas auditor buat nyocokin
 func (s *SmartContract) AnchorAuditLog(ctx contractapi.TransactionContextInterface, headHash string, count int) (*AuditAnchor, error) {
 	if err := requireGovernance(ctx); err != nil {
 		return nil, err
@@ -64,7 +60,6 @@ func (s *SmartContract) AnchorAuditLog(ctx contractapi.TransactionContextInterfa
 	return anchor, nil
 }
 
-// ReadAuditAnchors lists all anchors in sequence order.
 func (s *SmartContract) ReadAuditAnchors(ctx contractapi.TransactionContextInterface) ([]*AuditAnchor, error) {
 	iter, err := ctx.GetStub().GetStateByPartialCompositeKey("anchor", nil)
 	if err != nil {

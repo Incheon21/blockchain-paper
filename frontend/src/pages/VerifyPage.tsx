@@ -53,13 +53,23 @@ export function VerifyPage() {
     setErrKey(null);
     try {
       setPhase('hashing');
-      const documentDigest = await sha256Hex(file); // computed locally; the PDF is never uploaded
+      const documentDigest = await sha256Hex(file); // dihitung di browser, pdf-nya ga diupload
       setPhase('checking');
-      const r = await api.verify({ issuerMSP: issuerMSP.trim(), diplomaId: normalizeDiplomaId(diplomaId), documentDigest });
+      const r = await api.verify({
+        issuerMSP: issuerMSP.trim(),
+        diplomaId: normalizeDiplomaId(diplomaId),
+        documentDigest,
+      });
       setResult(r);
       setPhase('done');
     } catch (err) {
-      setErrKey(err instanceof ApiError && err.status === 429 ? 'verify.err.rate' : err instanceof ApiError && err.status === 400 ? 'verify.err.badId' : 'verify.err.generic');
+      setErrKey(
+        err instanceof ApiError && err.status === 429
+          ? 'verify.err.rate'
+          : err instanceof ApiError && err.status === 400
+            ? 'verify.err.badId'
+            : 'verify.err.generic',
+      );
       setPhase('error');
     }
   }
@@ -78,12 +88,24 @@ export function VerifyPage() {
           <div className="grid2">
             <div className="field">
               <label htmlFor="issuer">{t('verify.issuer')}</label>
-              <input id="issuer" value={issuerMSP} onChange={(e) => setIssuerMSP(e.target.value)} placeholder="ITBMSP" autoComplete="off" />
+              <input
+                id="issuer"
+                value={issuerMSP}
+                onChange={(e) => setIssuerMSP(e.target.value)}
+                placeholder="ITBMSP"
+                autoComplete="off"
+              />
               <small>{t('verify.issuer.help')}</small>
             </div>
             <div className="field">
               <label htmlFor="dipid">{t('verify.diplomaId')}</label>
-              <input id="dipid" value={diplomaId} onChange={(e) => setDiplomaId(e.target.value)} placeholder="ITB/2024/IJZ/000101" autoComplete="off" />
+              <input
+                id="dipid"
+                value={diplomaId}
+                onChange={(e) => setDiplomaId(e.target.value)}
+                placeholder="ITB/2024/IJZ/000101"
+                autoComplete="off"
+              />
               <small>{t('verify.diplomaId.help')}</small>
             </div>
           </div>

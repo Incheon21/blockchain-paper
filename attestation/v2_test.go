@@ -16,8 +16,7 @@ func (f *fixture) issueRequest(t *testing.T, id, dig string) Request {
 	return r
 }
 
-// signRaw builds an envelope from arbitrary payload bytes, signing with the
-// given context (empty means the real v2 context).
+// bikin envelope dari payload bebas, context kosong = context v2 asli
 func signRaw(t *testing.T, key ed25519.PrivateKey, kid string, payload []byte, ctx string) []byte {
 	t.Helper()
 	sig, err := key.Sign(nil, payload, &ed25519.Options{Context: ctx})
@@ -52,7 +51,7 @@ func TestIssueAttestationCarriesBinding(t *testing.T) {
 		res.Payload.Purpose != PurposeIssue || len(res.PayloadDigest) != 64 {
 		t.Fatalf("got %+v", res)
 	}
-	// Default synthetic binding when none is set.
+	// binding sintetis default
 	f.oracle.SetStatus("d2", Graduated)
 	res = f.verifier.Fetch(f.oracle, f.issueRequest(t, "d2", digest("a")))
 	if res.Status != Valid || res.HolderRef != SyntheticBinding("d2").HolderRef {
@@ -102,8 +101,7 @@ func TestInvalidPurposeRequest(t *testing.T) {
 	}
 }
 
-// A signature made under the v1 context string over an otherwise valid v2
-// payload must not verify.
+// tanda tangan pake context v1 harus gagal
 func TestV1SignatureRejected(t *testing.T) {
 	f := newFixture(t)
 	req := f.request(t, "d1", digest("a"))
@@ -114,8 +112,7 @@ func TestV1SignatureRejected(t *testing.T) {
 	if got := f.verifier.Verify(signRaw(t, f.signer.key, keyID, payload, "diploma-attestation-v1"), req).Status; got != BadSignature {
 		t.Errorf("v1 context: got %s", got)
 	}
-	// A v1-shaped payload (version 1, old field name) is not accepted either,
-	// even with a correct v2 signature.
+	// payload model v1 juga ditolak walaupun tanda tangannya v2
 	v1 := []byte(`{"version":1,"issuerMsp":"` + issuer + `","diplomaId":"d1","documentDigest":"` + digest("a") +
 		`","academicStatus":"GRADUATED","challenge":"` + req.Challenge + `","observedAt":"` + f.now.Format(time.RFC3339) +
 		`","expiresAt":"` + f.now.Add(time.Minute).Format(time.RFC3339) + `","keyId":"` + keyID + `"}`)
@@ -142,8 +139,7 @@ func TestIssueRequiresBinding(t *testing.T) {
 			t.Errorf("signer accepted ISSUE with %s", name)
 		}
 	}
-	// A hand-signed ISSUE payload without holderRef is rejected by the verifier
-	// even though the signature is genuine.
+	// payload ISSUE tanpa holderRef ditolak walaupun tanda tangannya asli
 	for name, mutate := range map[string]func(*Payload){
 		"no holderRef":    func(p *Payload) { p.HolderRef = "" },
 		"no claimsDigest": func(p *Payload) { p.ClaimsDigest = "" },
@@ -168,8 +164,7 @@ func TestVerifyMustNotCarryBinding(t *testing.T) {
 	}
 }
 
-// The signed payload must contain nothing but the documented fields and no
-// personal data, even when the oracle's inputs are personal.
+// payload ga boleh ada field lain atau data pribadi
 func TestPayloadIsPIIFree(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", Graduated)
@@ -219,7 +214,7 @@ func TestPolicyNowIsInjectable(t *testing.T) {
 	f := newFixture(t)
 	f.oracle.SetStatus("d1", Graduated)
 	req := f.request(t, "d1", digest("a"))
-	raw := mustAttest(t, f.oracle, req) // observed t0
+	raw := mustAttest(t, f.oracle, req) // diamati t0
 	clock := t0.Add(time.Hour)
 	v := NewVerifier(Policy{MaxAge: 5 * time.Minute, ClockSkew: time.Minute, Now: func() time.Time { return clock }})
 	if err := v.TrustKey(issuer, keyID, f.signer.PublicKey()); err != nil {

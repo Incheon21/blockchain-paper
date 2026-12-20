@@ -7,16 +7,17 @@ interface Props {
   closeLabel: string;
 }
 
-/** Accessible modal: role=dialog, labelled, Esc closes, focus moves in and is trapped, focus restored on close. */
+// esc buat nutup, fokus ditahan di dalem modal terus dibalikin pas ditutup
 export function Modal({ title, onClose, children, closeLabel }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const el = ref.current;
     const focusables = () =>
-      Array.from(el?.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') ?? []).filter(
-        (n) => !n.hasAttribute('disabled'),
-      );
+      Array.from(
+        el?.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') ??
+          [],
+      ).filter((n) => !n.hasAttribute('disabled'));
     (focusables()[1] ?? focusables()[0])?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {

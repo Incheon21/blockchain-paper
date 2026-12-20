@@ -1,11 +1,9 @@
-// Package registry implements the diploma registry's ledger records and contract.
+// package registry isinya model data sama contract registry ijazah.
 package registry
 
-// SchemaVersion identifies the diploma record format. Version 2 adds the
-// record version and the attestation digest.
+// versi 2 nambah field version sama attestationDigest
 const SchemaVersion = 2
 
-// DiplomaStatus represents the current lifecycle state of an issued diploma.
 type DiplomaStatus string
 
 const (
@@ -14,8 +12,7 @@ const (
 	StatusSuperseded DiplomaStatus = "SUPERSEDED"
 )
 
-// ReasonCode records a non-personal lifecycle reason. Detailed explanations
-// belong in restricted off-chain storage.
+// alasan cabut/ganti, detailnya off-chain
 type ReasonCode string
 
 const (
@@ -24,8 +21,7 @@ const (
 	ReasonDocumentReissued ReasonCode = "DOCUMENT_REISSUED"
 )
 
-// Issuer tracks whether an organization may issue new diplomas.
-// Timestamp strings will use UTC RFC3339 formatting.
+// timestamp-nya RFC3339 utc
 type Issuer struct {
 	MSPID        string `json:"mspId"`
 	Enabled      bool   `json:"enabled"`
@@ -33,19 +29,15 @@ type Issuer struct {
 	UpdatedAt    string `json:"updatedAt"`
 }
 
-// Diploma stores document integrity and lifecycle metadata, without student
-// details or document storage locations. Replacement IDs refer to records
-// belonging to the same issuer.
+// ga ada data mahasiswa atau lokasi file. id pengganti selalu di penerbit yang sama
 type Diploma struct {
 	SchemaVersion int    `json:"schemaVersion"`
 	DiplomaID     string `json:"diplomaId"`
 	IssuerMSP     string `json:"issuerMSP"`
 	DocumentHash  string `json:"documentHash"`
-	// Version is 1 for a new diploma and old.Version+1 for a replacement.
+	// 1 buat ijazah baru, pengganti = versi lama + 1
 	Version int `json:"version"`
-	// AttestationDigest is the hex SHA-256 of the exact attestation payload
-	// bytes verified at issuance. It lets an auditor match a record to the
-	// oracle's evidence without putting any of that evidence on the ledger.
+	// sha-256 payload atestasi pas terbit, biar auditor bisa nyocokin tanpa naro buktinya di ledger
 	AttestationDigest string        `json:"attestationDigest"`
 	Status            DiplomaStatus `json:"status"`
 	IssuedAt          string        `json:"issuedAt"`
@@ -57,43 +49,33 @@ type Diploma struct {
 	ReasonCode        ReasonCode    `json:"reasonCode,omitempty" metadata:",optional"`
 }
 
-// RegistryVerification reports what the ledger knows about a presented file.
-// Each field is a separate fact, and there is deliberately no combined "valid"
-// flag. The registry cannot say whether the person graduated; that evidence
-// comes from a signed academic attestation checked outside the chaincode.
+// yang ledger tau soal file yang dicek. sengaja ga ada field "valid" soalnya ledger ga tau orangnya
+// lulus atau engga
 type RegistryVerification struct {
-	// Found is false when the issuer has no record with this ID.
 	Found bool `json:"found"`
-	// DocumentMatch is true when the candidate digest equals the recorded one.
-	// It is false whenever Found is false.
+	// selalu false kalo Found false
 	DocumentMatch bool `json:"documentMatch"`
-	// Status is the record's lifecycle state, empty when Found is false.
+	// kosong kalo Found false
 	Status DiplomaStatus `json:"status,omitempty" metadata:",optional"`
-	// IssuerRegistered and IssuerEnabled describe the issuer's current authority
-	// to issue new diplomas. A disabled issuer's older records keep their own
-	// status; this is reported next to it, not folded into it.
+	// kondisi penerbitnya sekarang, ga ngaruh ke status ijazah lama
 	IssuerRegistered bool `json:"issuerRegistered"`
 	IssuerEnabled    bool `json:"issuerEnabled"`
-	// ReplacedBy names the successor record when Status is SUPERSEDED.
+	// id pengganti kalo SUPERSEDED
 	ReplacedBy string `json:"replacedBy,omitempty" metadata:",optional"`
-	// Version is the record's version, zero when Found is false.
+	// nol kalo Found false
 	Version int `json:"version,omitempty" metadata:",optional"`
 }
 
-// OracleKey is a public key the issuer's academic oracle signs attestations
-// with. Keys live on the ledger so every endorser verifies against the same
-// set. A key with RevokedAt set never verifies, including for attestations it
-// signed before revocation.
+// kunci publik oracle ditaro di ledger biar semua endorser ngecek pake kunci yang sama. kalo
+// RevokedAt diisi, kuncinya ga berlaku lagi termasuk buat atestasi lama
 type OracleKey struct {
 	IssuerMSP    string `json:"issuerMSP"`
 	KeyID        string `json:"keyId"`
-	PublicKey    string `json:"publicKey"` // base64 of the 32-byte Ed25519 key
+	PublicKey    string `json:"publicKey"` // base64 dari kunci Ed25519 32 byte
 	RegisteredAt string `json:"registeredAt"`
 	RevokedAt    string `json:"revokedAt,omitempty" metadata:",optional"`
 }
 
-// HistoryEntry is one committed modification of a diploma record. It carries no
-// personal data because none is on the ledger.
 type HistoryEntry struct {
 	TxID      string `json:"txId"`
 	Timestamp string `json:"timestamp"`
@@ -102,8 +84,7 @@ type HistoryEntry struct {
 	IsDelete  bool   `json:"isDelete"`
 }
 
-// AuditAnchor is an append-only commitment to the off-chain audit log: the
-// head of its hash chain and the number of entries it covers.
+// hash terakhir sama jumlah entri log audit off-chain
 type AuditAnchor struct {
 	Seq        int    `json:"seq"`
 	HeadHash   string `json:"headHash"`

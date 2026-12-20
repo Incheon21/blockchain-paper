@@ -67,14 +67,16 @@ describe('institution dashboard', () => {
     expect(item.closest('li')).toHaveAttribute('data-state', 'pending');
     resolve(d);
     await waitFor(() => expect(item.closest('li')).toHaveAttribute('data-state', 'committed'));
-    expect(api.listDiplomas).toHaveBeenCalledTimes(2); // refreshed after commit
+    expect(api.listDiplomas).toHaveBeenCalledTimes(2); // di-refresh abis commit
   });
 
   it('shows the chaincode code and oracle reason when issuance is rejected (422)', async () => {
     const user = userEvent.setup();
     const api = {
       listDiplomas: vi.fn().mockResolvedValue([]),
-      issueDiploma: vi.fn().mockRejectedValue(new ApiError(422, { code: 'E_ATTESTATION_NO_RECORD', reason: 'UNKNOWN_STUDENT' })),
+      issueDiploma: vi
+        .fn()
+        .mockRejectedValue(new ApiError(422, { code: 'E_ATTESTATION_NO_RECORD', reason: 'UNKNOWN_STUDENT' })),
     };
     renderApp(<InstitutionDashboard />, { roles: ['institution-registrar'], api });
     await screen.findByText(/Belum ada ijazah/);
@@ -88,7 +90,10 @@ describe('institution dashboard', () => {
 
   it('keeps an outage (502) as pending with the retry explanation, not as failed', async () => {
     const user = userEvent.setup();
-    const api = { listDiplomas: vi.fn().mockResolvedValue([]), issueDiploma: vi.fn().mockRejectedValue(new ApiError(502)) };
+    const api = {
+      listDiplomas: vi.fn().mockResolvedValue([]),
+      issueDiploma: vi.fn().mockRejectedValue(new ApiError(502)),
+    };
     renderApp(<InstitutionDashboard />, { roles: ['institution-registrar'], api });
     await screen.findByText(/Belum ada ijazah/);
     await fillIssue(user);

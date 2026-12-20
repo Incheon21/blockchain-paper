@@ -19,7 +19,10 @@ export function decodeJwtPayload(token: string): Record<string, unknown> {
   const part = token.split('.')[1];
   if (!part) return {};
   try {
-    const b64 = part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=');
+    const b64 = part
+      .replace(/-/g, '+')
+      .replace(/_/g, '/')
+      .padEnd(Math.ceil(part.length / 4) * 4, '=');
     const json = new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
     return JSON.parse(json) as Record<string, unknown>;
   } catch {
@@ -27,7 +30,7 @@ export function decodeJwtPayload(token: string): Record<string, unknown> {
   }
 }
 
-/** Build a SessionUser from a Keycloak access token (roles in realm_access.roles, custom `msp` and `nim` claims). */
+// ambil user dari access token keycloak
 export function userFromToken(accessToken: string): SessionUser {
   const p = decodeJwtPayload(accessToken);
   const realm = (p.realm_access as { roles?: unknown } | undefined)?.roles;
@@ -43,7 +46,7 @@ export function userFromToken(accessToken: string): SessionUser {
   };
 }
 
-/** Landing page for a user, by highest-privilege role. */
+// halaman awal sesuai role paling tinggi
 export function homeFor(user: Pick<SessionUser, 'roles'> | null | undefined): string {
   if (!user) return '/verify';
   if (user.roles.includes('regulator-admin')) return '/regulator';

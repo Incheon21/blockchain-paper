@@ -17,7 +17,7 @@ func TestSecondActiveDiplomaForSameHolderIsRefused(t *testing.T) {
 	if !sameState(before, e.snapshot()) {
 		t.Fatal("rejected issuance wrote state")
 	}
-	// A different person is fine.
+	// orang lain boleh
 	e.issue("d3", digestOf("c"), "NIM-2")
 }
 
@@ -60,19 +60,18 @@ func TestPurgeHolder(t *testing.T) {
 			if len(e.led.purged) != 2 {
 				t.Fatalf("expected 2 PurgePrivateData calls, got %v", e.led.purged)
 			}
-			// The other holder is untouched and the diploma record unchanged.
+			// pemegang lain aman, record ijazahnya juga ga berubah
 			if _, ok := e.holderSlot(itb, "NIM-2"); !ok {
 				t.Fatal("unrelated holder purged")
 			}
 			if string(e.led.state[mustKey(t, e, itb, "d1")]) != diplomaBefore {
 				t.Fatal("diploma record changed by purge")
 			}
-			// Idempotent.
+			// aman diulang
 			if err := e.c.PurgeHolder(e.ctx(tc.msp, tc.role), "d1"); err != nil {
 				t.Fatalf("second purge: %v", err)
 			}
-			// Consequences: the diploma can still be revoked, but not replaced
-			// (its holder is gone), and the freed holder may be issued again.
+			// ijazahnya masih bisa dicabut tapi ga bisa diganti, orangnya boleh dapet ijazah baru
 			_, err := e.replace("d1", "d3", digestOf("c"), "NIM-1")
 			wantCode(t, err, CodeInvalidState)
 			if _, err := e.c.RevokeDiploma(e.ctx(itb, RoleIssuerAdmin), "d1", "ADMIN_ERROR"); err != nil {
@@ -116,7 +115,7 @@ func mustKey(t *testing.T, e *env, msp, id string) string {
 	return k
 }
 
-// publicState copies the public world state, for "public records untouched".
+// salinan state publik
 func publicState(e *env) map[string]string {
 	out := map[string]string{}
 	for k, v := range e.led.state {
@@ -131,7 +130,7 @@ func TestPurgeHolderFollowsTheReplacementChain(t *testing.T) {
 			t.Run(from+"/"+caller.msp, func(t *testing.T) {
 				e := newEnv(t)
 				e.issue("dA", digestOf("a"), "NIM-1")
-				e.issue("dX", digestOf("e"), "NIM-9") // unrelated holder at the same issuer
+				e.issue("dX", digestOf("e"), "NIM-9") // pemegang lain di penerbit yang sama
 				if _, err := e.replace("dA", "dB", digestOf("b"), "NIM-1"); err != nil {
 					t.Fatal(err)
 				}
@@ -154,7 +153,7 @@ func TestPurgeHolderFollowsTheReplacementChain(t *testing.T) {
 						t.Fatalf("holder-derived private entry survived: %q", k)
 					}
 				}
-				// The unrelated holder is untouched.
+				// pemegang lain aman
 				if _, ok := e.holderSlot(itb, "NIM-9"); !ok {
 					t.Fatal("unrelated holder purged")
 				}
@@ -164,7 +163,7 @@ func TestPurgeHolderFollowsTheReplacementChain(t *testing.T) {
 				if got := publicState(e); !reflect.DeepEqual(got, publicBefore) {
 					t.Fatal("public diploma records changed by purge")
 				}
-				// Idempotent, and a second purge from another member is fine too.
+				// dihapus dua kali juga ga masalah
 				if err := e.c.PurgeHolder(e.ctx(caller.msp, caller.role), "dB"); err != nil {
 					t.Fatalf("second purge: %v", err)
 				}
@@ -179,7 +178,7 @@ func TestPurgeHolderChainWalkSurvivesLoops(t *testing.T) {
 	if _, err := e.replace("dA", "dB", digestOf("b"), "NIM-1"); err != nil {
 		t.Fatal(err)
 	}
-	// Corrupt the public links into a cycle: dA.replacedBy=dB, dB.replacedBy=dA.
+	// link-nya dirusak jadi muter: dA.replacedBy=dB, dB.replacedBy=dA
 	kb := mustKey(t, e, itb, "dB")
 	var b Diploma
 	if err := json.Unmarshal(e.led.state[kb], &b); err != nil {

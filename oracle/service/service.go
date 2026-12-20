@@ -1,5 +1,4 @@
-// Package service is the oracle's HTTP layer: it validates attestation
-// requests, consults SIAKAD, and signs attestation v2 envelopes.
+// package service itu bagian http oracle: cek request, nanya siakad, terus tanda tangan atestasi.
 package service
 
 import (
@@ -24,28 +23,25 @@ import (
 	"github.com/Incheon21/blockchain-paper/oracle/store"
 )
 
-// Options configures a Server.
 type Options struct {
 	APIKey     string
-	HolderKey  []byte // HMAC key for holderRef
-	ClaimsKey  []byte // HMAC key for claimsDigest
+	HolderKey  []byte // kunci hmac holderRef
+	ClaimsKey  []byte // kunci hmac claimsDigest
 	KeyID      string
 	PrivateKey ed25519.PrivateKey
-	// Issuers is the set of issuer MSPs this oracle will sign for.
+	// msp yang boleh dibikinin atestasi
 	Issuers []string
-	// Siakad maps an issuer MSP to its SIAKAD client; Default is used for
-	// issuers without an entry.
+	// client siakad per msp, yang ga ada pake Default
 	Siakad  map[string]siakad.Client
 	Default siakad.Client
 	Store   *store.Store
-	// TTL is how long an attestation stays valid (default 2 minutes).
+	// masa berlaku atestasi (default 2 menit)
 	TTL          time.Duration
 	MaxBodyBytes int64
-	Now          func() time.Time // nil means time.Now
-	Logger       *slog.Logger     // never receives NIM, names or request bodies
+	Now          func() time.Time // nil = time.Now
+	Logger       *slog.Logger     // jangan pernah dikasih nim, nama, atau body
 }
 
-// Server is the oracle HTTP service.
 type Server struct {
 	opt     Options
 	keyHash [32]byte
@@ -54,7 +50,6 @@ type Server struct {
 	log     *slog.Logger
 }
 
-// New validates opt and builds a Server.
 func New(opt Options) (*Server, error) {
 	switch {
 	case opt.APIKey == "":
@@ -102,7 +97,6 @@ func (s *Server) now() time.Time {
 	return time.Now()
 }
 
-// Handler returns the HTTP handler.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -121,8 +115,7 @@ type statusRecorder struct {
 
 func (r *statusRecorder) WriteHeader(c int) { r.code = c; r.ResponseWriter.WriteHeader(c) }
 
-// logged emits one line per request: route pattern, status, duration. The
-// concrete path and body are never logged.
+// satu baris per request: pola route, status, durasi. path asli sama body ga di-log
 func (s *Server) logged(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -158,11 +151,7 @@ func (s *Server) keys(w http.ResponseWriter, _ *http.Request) {
 
 var idPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
-// eraseHolder deletes the oracle's stored (issuer, diploma) -> NIM binding, for
-// the right to erasure. It is idempotent: 204 whether or not a binding existed.
-// Afterwards VERIFY for that diploma answers NO_RECORD. The path values are
-// matched against the same ID pattern as attestation requests; nothing from
-// the path is logged.
+// hapus binding ijazah -> nim. selalu 204 walaupun datanya ga ada. abis itu VERIFY jadi NO_RECORD
 func (s *Server) eraseHolder(w http.ResponseWriter, r *http.Request) {
 	issuer, id := r.PathValue("issuerMSP"), r.PathValue("diplomaId")
 	if !idPattern.MatchString(issuer) || !idPattern.MatchString(id) {
@@ -193,7 +182,7 @@ type attestResponse struct {
 	Reason         string          `json:"reason"`
 }
 
-// Unsigned reason hints.
+// alasan, ga ikut ditandatangani
 const (
 	reasonOK       = "OK"
 	reasonMismatch = "CLAIMS_MISMATCH"
@@ -305,7 +294,7 @@ func (s *Server) lookup(ctx context.Context, msp, nim string) (siakad.Record, er
 		return siakad.Record{}, fmt.Errorf("%w", siakad.ErrUnavailable)
 	}
 	if rec.NIM != nim {
-		// SIAKAD answered for a different student than we asked about.
+		// siakad jawab buat mahasiswa yang beda
 		return siakad.Record{}, siakad.ErrUnavailable
 	}
 	return rec, nil
@@ -320,9 +309,7 @@ func (s *Server) decideIssue(ctx context.Context, req attestation.Request, in *c
 	if err := claims.Validate(c); err != nil {
 		return "", "", none, &httpError{http.StatusBadRequest, "invalid claims"}
 	}
-	// The attestation format requires a binding on every ISSUE attestation,
-	// whatever the status. It is a keyed pseudonym of what the registrar
-	// submitted, so a negative answer reveals nothing new.
+	// atestasi ISSUE wajib ada binding apapun statusnya
 	bind := attestation.Binding{
 		HolderRef:    claims.HMACHex(s.opt.HolderKey, []byte(c.NIM)),
 		ClaimsDigest: claims.HMACHex(s.opt.ClaimsKey, claims.Canonical(c)),

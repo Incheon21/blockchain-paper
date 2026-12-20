@@ -1,16 +1,15 @@
-// Command ledger reads and decodes the REAL Fabric ledger of the native
-// network over a peer's Deliver service, with no Docker and no jq. It is the
-// engine behind native-fabric/inspect.sh.
+// command ledger baca dan decode ledger fabric asli lewat Deliver service punya peer. dipake
+// inspect.sh.
 //
-//	ledger blocks  -last N | -from A -to B   compact table of blocks and transactions
-//	ledger follow  [-replay N]               print every new block as it commits (Ctrl-C to stop)
-//	ledger tx      -id TXID                  one transaction in detail (read/write set, event, endorsers)
-//	ledger events  [-last N]                 chaincode events of the last N blocks
-//	ledger scan    -terms FILE | -term T...  privacy check: search every raw block for the given strings
-//	ledger pretty                            indent JSON read from stdin (no jq needed)
-//	ledger height                            current height and block hashes
+//	ledger blocks  -last N | -from A -to B   tabel ringkas blok sama transaksi
+//	ledger follow  [-replay N]               print tiap blok baru (ctrl-c buat berhenti)
+//	ledger tx      -id TXID                  satu transaksi lengkap
+//	ledger events  [-last N]                 event chaincode dari N blok terakhir
+//	ledger scan    -terms FILE | -term T...  cari teks di isi mentah semua blok
+//	ledger pretty                            rapiin json dari stdin
+//	ledger height                            tinggi sama hash blok
 //
-// Common flags: -peer, -tls-ca, -cert, -key, -mspid, -channel (inspect.sh fills them in).
+// flag umum: -peer, -tls-ca, -cert, -key, -mspid, -channel (diisiin inspect.sh).
 package main
 
 import (
@@ -93,7 +92,7 @@ func fail(f string, a ...any) {
 	os.Exit(1)
 }
 
-// ---------------------------------------------------------------- deliver ---
+// ambil blok
 
 type client struct {
 	c    *conn
@@ -147,16 +146,15 @@ func (c *conn) dial() *client {
 	return &client{c: c, cc: cc, id: id, sign: sign}
 }
 
-func seekPos(n int64) *orderer.SeekPosition { // n < 0: newest
+func seekPos(n int64) *orderer.SeekPosition { // n < 0: paling baru
 	if n < 0 {
 		return &orderer.SeekPosition{Type: &orderer.SeekPosition_Newest{Newest: &orderer.SeekNewest{}}}
 	}
 	return &orderer.SeekPosition{Type: &orderer.SeekPosition_Specified{Specified: &orderer.SeekSpecified{Number: uint64(n)}}}
 }
 
-// stream sends one signed seek request and calls fn for each block until the
-// stream ends (or fn returns false). stop < 0 means "newest"; stop == maxStop
-// waits forever for new blocks.
+// kirim satu seek request terus panggil fn tiap blok sampe abis atau fn balikin false. stop < 0 =
+// sampe yang terbaru, stop == maxStop = nunggu blok baru terus
 const maxStop = int64(math.MaxInt64)
 
 func (cl *client) stream(ctx context.Context, start, stop int64, fn func(*common.Block) bool) error {
@@ -216,7 +214,7 @@ func (cl *client) height(ctx context.Context) (uint64, *common.Block) {
 	return last.Header.Number + 1, last
 }
 
-// ----------------------------------------------------------------- decode ---
+// decode
 
 type endorser struct{ MSP, Name string }
 
@@ -230,7 +228,7 @@ type nsRW struct {
 	Namespace string   `json:"namespace"`
 	Reads     []string `json:"reads"`
 	Writes    []kvw    `json:"writes"`
-	// Hashed (private data) writes as they appear in the block: hashes only.
+	// private data di blok emang cuma hash
 	Collections []collRW `json:"collections,omitempty"`
 }
 
@@ -290,7 +288,7 @@ var argNames = map[string][]string{
 	"ApproveChaincodeDefinitionForMyOrg": nil,
 }
 
-// short keeps IDs readable and cuts only long hex digests (hashes, tx ids, keys).
+// motong digest hex yang panjang, id dibiarin utuh
 func short(s string) string {
 	if len(s) >= 44 {
 		return s[:12] + "..."
@@ -331,7 +329,7 @@ func parseIdentity(raw []byte) (mspID, cn, role string) {
 	}
 	cn = cert.Subject.CommonName
 	for _, e := range cert.Extensions {
-		if e.Id.String() == "1.2.3.4.5.6.7.8.1" { // Fabric CA attribute extension
+		if e.Id.String() == "1.2.3.4.5.6.7.8.1" { // ekstensi atribut fabric ca
 			var a struct {
 				Attrs map[string]string `json:"attrs"`
 			}
@@ -411,7 +409,7 @@ func decodeTx(num uint64, idx int, envBytes []byte) txInfo {
 				for _, a := range in.Args[1:] {
 					t.Args = append(t.Args, printable(a))
 				}
-				if t.Chaincode == "_lifecycle" { // protobuf arguments, not meaningful as text
+				if t.Chaincode == "_lifecycle" { // argumennya protobuf, ga kebaca kalo diprint
 					t.Args = nil
 				}
 			}
@@ -477,7 +475,7 @@ func clip(s string, n int) string {
 	return s
 }
 
-// ----------------------------------------------------------------- output ---
+// output
 
 type palette struct{ on bool }
 
@@ -571,7 +569,7 @@ func printRW(w io.Writer, t txInfo) {
 
 func unhex(s string) []byte { b, _ := hex.DecodeString(s); return b }
 
-// ----------------------------------------------------------------- commands -
+// perintah
 
 func ctxSig() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), os.Interrupt)
@@ -716,7 +714,7 @@ func cmdTx(args []string) {
 				fmt.Println("  read/write set")
 				for _, ns := range t.RW {
 					if ns.Namespace == "_lifecycle" {
-						continue // the chaincode-definition lookups every endorsement makes
+						continue // query definisi chaincode yang selalu ikut tiap endorsement
 					}
 					fmt.Printf("    namespace %s\n", ns.Namespace)
 					for _, r := range ns.Reads {
@@ -818,7 +816,7 @@ func cmdScan(args []string) {
 			fmt.Printf("  absent  %s\n", clip(term, 34))
 		}
 	}
-	// What the ledger does carry for the private collections: hashes.
+	// buat private data yang ada di ledger cuma hash-nya
 	colls := map[string]int{}
 	for _, b := range blocks {
 		for _, t := range b.Txs {
@@ -849,7 +847,7 @@ type multi []string
 func (m *multi) String() string     { return strings.Join(*m, ",") }
 func (m *multi) Set(s string) error { *m = append(*m, s); return nil }
 
-// cmdPretty indents the JSON on stdin; text that is not JSON is passed through.
+// rapiin json dari stdin, yang bukan json dilewatin apa adanya
 func cmdPretty() {
 	in, _ := io.ReadAll(os.Stdin)
 	var buf bytes.Buffer

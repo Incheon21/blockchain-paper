@@ -9,7 +9,7 @@ function yesNo(v: boolean | undefined, t: (k: Key) => string): string {
   return v ? t('check.yes') : t('check.no');
 }
 
-/** Expandable "detail pemeriksaan": every check separately, plus the point-in-time note. */
+// rincian tiap pengecekan, bisa dibuka tutup
 export function CheckDetails({ result, issuerMSP }: { result: VerifyResult; issuerMSP?: string }) {
   const { t, lang } = useI18n();
   const c = result.checks ?? {};
@@ -19,7 +19,10 @@ export function CheckDetails({ result, issuerMSP }: { result: VerifyResult; issu
     { label: 'check.registryStatus', value: c.registryStatus ? statusLabel(c.registryStatus, t) : t('check.na') },
     { label: 'check.issuerRegistered', value: yesNo(c.issuerRegistered, t) },
     { label: 'check.issuerEnabled', value: yesNo(c.issuerEnabled, t) },
-    { label: 'check.academicEvidence', value: c.academicEvidence ? evidenceLabel(c.academicEvidence, t) : t('check.na') },
+    {
+      label: 'check.academicEvidence',
+      value: c.academicEvidence ? evidenceLabel(c.academicEvidence, t) : t('check.na'),
+    },
     { label: 'check.academicStatus', value: c.academicStatus ? academicLabel(c.academicStatus, t) : t('check.na') },
     { label: 'check.version', value: c.version ?? t('check.na') },
     {
@@ -64,11 +67,19 @@ export function CheckDetails({ result, issuerMSP }: { result: VerifyResult; issu
 }
 
 function statusLabel(s: string, t: (k: Key) => string): string {
-  const map: Record<string, Key> = { ACTIVE: 'status.ACTIVE', REVOKED: 'status.REVOKED', SUPERSEDED: 'status.SUPERSEDED' };
+  const map: Record<string, Key> = {
+    ACTIVE: 'status.ACTIVE',
+    REVOKED: 'status.REVOKED',
+    SUPERSEDED: 'status.SUPERSEDED',
+  };
   return map[s] ? t(map[s]) : s;
 }
 function evidenceLabel(s: string, t: (k: Key) => string): string {
-  const map: Record<string, Key> = { VALID: 'evidence.VALID', UNAVAILABLE: 'evidence.UNAVAILABLE', EXPIRED: 'evidence.EXPIRED' };
+  const map: Record<string, Key> = {
+    VALID: 'evidence.VALID',
+    UNAVAILABLE: 'evidence.UNAVAILABLE',
+    EXPIRED: 'evidence.EXPIRED',
+  };
   return map[s] ? t(map[s]) : s;
 }
 function academicLabel(s: string, t: (k: Key) => string): string {

@@ -31,18 +31,18 @@ func TestHTTPClientAgainstSim(t *testing.T) {
 		t.Fatalf("attest: %+v %v", resp, err)
 	}
 
-	// Wrong API key: 401 is a RejectedError but not a "hard" error (operational).
+	// api key salah: 401 itu RejectedError tapi bukan hard error
 	_, err = oracle.NewHTTPClient(srv.URL, "wrong", time.Second).Attest(ctx, req)
 	var rej *oracle.RejectedError
 	if !errors.As(err, &rej) || rej.Status != 401 || oracle.IsHardError(err) {
 		t.Fatalf("401: %v", err)
 	}
-	// Malformed request: 400 is hard.
+	// request ngaco: 400 itu hard
 	req.Purpose = "BOGUS"
 	if _, err = good.Attest(ctx, req); !oracle.IsHardError(err) {
 		t.Fatalf("400: %v", err)
 	}
-	// Outage.
+	// oracle mati
 	sim.SetAvailable(false)
 	req.Purpose = "VERIFY"
 	if _, err = good.Attest(ctx, req); !errors.Is(err, oracle.ErrUnavailable) || oracle.IsHardError(err) {
@@ -88,7 +88,7 @@ func TestHTTPClientDeleteHolder(t *testing.T) {
 	if gotMethod != "DELETE" || gotPath != "/holders/ITBMSP/d-1" || gotAuth != "Bearer secret" {
 		t.Fatalf("%s %s %q", gotMethod, gotPath, gotAuth)
 	}
-	// Path values are escaped, never interpreted.
+	// path di-escape, ga ditafsirin
 	if err := c.DeleteHolder(context.Background(), "ITBMSP", "../x/y"); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestSimDeleteHolder(t *testing.T) {
 	srv := httptest.NewServer(sim.Handler("secret"))
 	defer srv.Close()
 	c := oracle.NewHTTPClient(srv.URL, "secret", time.Second)
-	if err := c.DeleteHolder(context.Background(), "ITBMSP", "never"); err != nil { // idempotent
+	if err := c.DeleteHolder(context.Background(), "ITBMSP", "never"); err != nil { // aman diulang
 		t.Fatal(err)
 	}
 	if err := oracle.NewHTTPClient(srv.URL, "wrong", time.Second).DeleteHolder(context.Background(), "ITBMSP", "d1"); err == nil {

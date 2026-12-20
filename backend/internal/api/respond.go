@@ -26,7 +26,7 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 	writeJSON(w, status, errorBody{Code: code, Message: msg})
 }
 
-// decodeJSON reads one JSON object, rejecting trailing data.
+// baca satu objek json, sisa di belakangnya ditolak
 func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	dec := json.NewDecoder(r.Body)
 	if err := dec.Decode(v); err != nil {
@@ -45,9 +45,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-// writeServiceError maps service errors to HTTP. issuance selects the 422
-// convention of POST /diplomas and replace: every refusal is a 422 with the
-// chaincode code and the oracle reason.
+// issuance = true berarti semua penolakan jadi 422 plus kode chaincode sama alasan oracle
 func (s *Server) writeServiceError(w http.ResponseWriter, err error, issuance bool) {
 	var (
 		bad  *service.ErrBadInput

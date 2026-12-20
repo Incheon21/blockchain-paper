@@ -12,7 +12,8 @@ export function validateClaims(c: Claims): ClaimErrors {
   else if (!/^[0-9A-Za-z-]{4,20}$/.test(c.nim.trim())) e.nim = 'form.nim.invalid';
   if (!c.program.trim()) e.program = 'form.required';
   if (!c.graduationDate) e.graduationDate = 'form.required';
-  else if (!/^\d{4}-\d{2}-\d{2}$/.test(c.graduationDate) || Number.isNaN(Date.parse(c.graduationDate))) e.graduationDate = 'form.date.invalid';
+  else if (!/^\d{4}-\d{2}-\d{2}$/.test(c.graduationDate) || Number.isNaN(Date.parse(c.graduationDate)))
+    e.graduationDate = 'form.date.invalid';
   if (!c.certificateNumber.trim()) e.certificateNumber = 'form.required';
   return e;
 }
@@ -25,7 +26,7 @@ interface Props {
   allowBackfill?: boolean;
   onSubmit: (claims: Claims, backfill: boolean) => void;
   extra?: ReactNode;
-  /** Demo only: offer a picker of this institution's graduated students taken from the SIAKAD demo panel. */
+  // demo doang: pilihan mahasiswa lulus dari panel siakad
   siakadMsp?: string;
 }
 
@@ -50,7 +51,10 @@ function SiakadPicker({ msp, onPick }: { msp: string; onPick: (s: SiakadStudent)
     let live = true;
     fetch(`${SIAKAD_URL}/demo/students`, { headers: { 'X-API-Key': SIAKAD_KEY } })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((j: { students: SiakadStudent[] }) => live && setList(j.students.filter((s) => s.institution === msp && s.status === 'GRADUATED')))
+      .then(
+        (j: { students: SiakadStudent[] }) =>
+          live && setList(j.students.filter((s) => s.institution === msp && s.status === 'GRADUATED')),
+      )
       .catch(() => live && setFailed(true));
     return () => {
       live = false;
@@ -99,7 +103,13 @@ export function ClaimsForm({ initial, idPrefix, submitLabel, busy, allowBackfill
     setErrors(errs);
     if (Object.keys(errs).length === 0) {
       onSubmit(
-        { name: c.name.trim(), nim: c.nim.trim(), program: c.program.trim(), graduationDate: c.graduationDate, certificateNumber: c.certificateNumber.trim() },
+        {
+          name: c.name.trim(),
+          nim: c.nim.trim(),
+          program: c.program.trim(),
+          graduationDate: c.graduationDate,
+          certificateNumber: c.certificateNumber.trim(),
+        },
         backfill,
       );
     }
@@ -135,7 +145,13 @@ export function ClaimsForm({ initial, idPrefix, submitLabel, busy, allowBackfill
           msp={siakadMsp}
           onPick={(s) => {
             setErrors({});
-            setC({ name: s.name, nim: s.nim, program: s.program, graduationDate: s.graduationDate ?? '', certificateNumber: s.certificateNumber ?? '' });
+            setC({
+              name: s.name,
+              nim: s.nim,
+              program: s.program,
+              graduationDate: s.graduationDate ?? '',
+              certificateNumber: s.certificateNumber ?? '',
+            });
           }}
         />
       )}
@@ -148,7 +164,8 @@ export function ClaimsForm({ initial, idPrefix, submitLabel, busy, allowBackfill
       </div>
       {allowBackfill && (
         <label className="check">
-          <input type="checkbox" checked={backfill} onChange={(e) => setBackfill(e.target.checked)} /> {t('claims.backfill')}
+          <input type="checkbox" checked={backfill} onChange={(e) => setBackfill(e.target.checked)} />{' '}
+          {t('claims.backfill')}
         </label>
       )}
       {extra}

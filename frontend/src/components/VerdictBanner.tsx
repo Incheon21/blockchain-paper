@@ -3,7 +3,7 @@ import type { Verdict } from '../api/types';
 import { verdictUi } from '../lib/verdict';
 import { useI18n } from '../i18n';
 
-/** Big, plain-language status. Colour is never the only signal: icon, text and border style differ per verdict. */
+// bedain putusan jangan dari warna doang, ikon sama teksnya juga beda
 export function VerdictBanner({ verdict, focus = false }: { verdict: Verdict; focus?: boolean }) {
   const { t } = useI18n();
   const ui = verdictUi(verdict);

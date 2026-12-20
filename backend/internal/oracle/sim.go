@@ -18,12 +18,9 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/model"
 )
 
-// Sim is an in-process stand-in for the real oracle service. It holds a tiny
-// synthetic SIAKAD table, signs real attestation v2 envelopes and can be taken
-// offline. It is for tests and ORACLE_MOCK=1 development only; the production
-// oracle lives in oracle/ (WS2).
+// oracle simulasi buat tes sama ORACLE_MOCK=1. punya tabel siakad kecil dan tanda tangannya beneran
 type Sim struct {
-	// Now is the oracle clock (nil = time.Now).
+	// nil = time.Now
 	Now      func() time.Time
 	Validity time.Duration
 	KeyID    string
@@ -33,14 +30,13 @@ type Sim struct {
 	pub        ed25519.PublicKey
 	holderKey  []byte
 	claimsKey  []byte
-	students   map[string]model.Claims // synthetic SIAKAD by NIM (graduated)
+	students   map[string]model.Claims // siakad bohongan per nim, semuanya lulus
 	diplomaNIM map[string]string
 	available  bool
-	// Calls counts /attest calls by purpose.
+	// jumlah panggilan /attest per tujuan
 	Calls map[string]int
 }
 
-// NewSim creates a simulated oracle with a fresh random key.
 func NewSim(keyID string) *Sim {
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	hk, ck := make([]byte, 32), make([]byte, 32)
@@ -52,21 +48,19 @@ func NewSim(keyID string) *Sim {
 	}
 }
 
-// AddStudent adds a graduated synthetic student.
 func (s *Sim) AddStudent(c model.Claims) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.students[c.NIM] = c
 }
 
-// SetAvailable simulates an outage when false.
+// false = pura pura mati
 func (s *Sim) SetAvailable(up bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.available = up
 }
 
-// PublicKey returns the signing public key (base64) for registration.
 func (s *Sim) PublicKey() string { return base64.StdEncoding.EncodeToString(s.pub) }
 
 func (s *Sim) now() time.Time {
@@ -84,8 +78,7 @@ func (s *Sim) hmacHex(key []byte, msg string) string {
 
 func bindingKey(issuerMSP, diplomaID string) string { return issuerMSP + "/" + diplomaID }
 
-// DeleteHolder implements Client: it forgets the diploma -> NIM binding, so a
-// later VERIFY is signed NO_RECORD. Idempotent; counted in Calls["DELETE_HOLDER"].
+// lupain binding ijazah -> nim, jadi VERIFY berikutnya NO_RECORD
 func (s *Sim) DeleteHolder(_ context.Context, issuerMSP, diplomaID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -97,7 +90,7 @@ func (s *Sim) DeleteHolder(_ context.Context, issuerMSP, diplomaID string) error
 	return nil
 }
 
-// HasBinding is a test helper: does the oracle still hold a binding?
+// buat tes: binding-nya masih ada ga
 func (s *Sim) HasBinding(issuerMSP, diplomaID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -105,12 +98,10 @@ func (s *Sim) HasBinding(issuerMSP, diplomaID string) bool {
 	return ok
 }
 
-// Keys implements Client.
 func (s *Sim) Keys(context.Context) ([]Key, error) {
 	return []Key{{KeyID: s.KeyID, PublicKey: s.PublicKey()}}, nil
 }
 
-// Attest implements Client.
 func (s *Sim) Attest(_ context.Context, r Request) (*Response, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -160,7 +151,7 @@ func (s *Sim) Attest(_ context.Context, r Request) (*Response, error) {
 	return &Response{Envelope: raw, AcademicStatus: string(status), Reason: reason}, nil
 }
 
-// Handler exposes the simulation over the oracle REST contract (for httptest).
+// versi http-nya, buat httptest
 func (s *Sim) Handler(apiKey string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
@@ -203,8 +194,7 @@ func (s *Sim) Handler(apiKey string) http.Handler {
 	return mux
 }
 
-// RemoveStudent deletes a student from the synthetic SIAKAD, so later VERIFY
-// attestations for diplomas of that NIM are signed NO_RECORD.
+// hapus mahasiswa, jadi VERIFY berikutnya NO_RECORD
 func (s *Sim) RemoveStudent(nim string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -4,8 +4,10 @@ export const en: Record<Key, string> = {
   'app.name': 'Diploma Verification',
   'footer.note': 'This check is valid only at the moment it was made. Your PDF is never uploaded.',
   'dev.banner': 'DEVELOPMENT MODE: sample data and fake login. Do not use for real data.',
-  'dev.bannerReal': 'DEMO MODE: REAL Hyperledger Fabric ledger (local, no Docker) and sign-in without passwords (DEV_AUTH). No Keycloak. Do not use for real data.',
-  'dev.bannerNative': 'NATIVE DEMO MODE: simulated in-memory ledger and sign-in without passwords (DEV_AUTH). No Keycloak. Do not use for real data.',
+  'dev.bannerReal':
+    'DEMO MODE: REAL Hyperledger Fabric ledger (local, no Docker) and sign-in without passwords (DEV_AUTH). No Keycloak. Do not use for real data.',
+  'dev.bannerNative':
+    'NATIVE DEMO MODE: simulated in-memory ledger and sign-in without passwords (DEV_AUTH). No Keycloak. Do not use for real data.',
   'nav.skip': 'Skip to main content',
   'nav.main': 'Main navigation',
   'nav.language': 'Language',
@@ -31,8 +33,10 @@ export const en: Record<Key, string> = {
   'login.error': 'Could not sign in. Please try again.',
   'login.retry': 'Try signing in again',
   'login.mock': 'Fake development login: pick the role you want to try. This is not Keycloak.',
-  'login.dev': 'Password-less demo sign-in: pick the role you want to try. The token is a real one signed by the local backend (DEV_AUTH), but this is NOT Keycloak and tests nothing about real sign-in.',
-  'login.devError': 'Could not get a token from the backend. Make sure make demo-native is running (backend on port 8080).',
+  'login.dev':
+    'Password-less demo sign-in: pick the role you want to try. The token is a real one signed by the local backend (DEV_AUTH), but this is NOT Keycloak and tests nothing about real sign-in.',
+  'login.devError':
+    'Could not get a token from the backend. Make sure make demo-native is running (backend on port 8080).',
   'login.persona': 'Sign in as',
   'login.submit': 'Sign in',
 
@@ -43,40 +47,50 @@ export const en: Record<Key, string> = {
   'verify.issuer': 'Issuer code',
   'verify.issuer.help': 'Printed on the diploma or in the QR code, for example ITBMSP.',
   'verify.diplomaId': 'Certificate number',
-  'verify.diplomaId.help': 'The certificate number as printed, for example ITB/2024/IJZ/000101. For a replacement diploma, enter the "ID:" line (ending in -v2).',
+  'verify.diplomaId.help':
+    'The certificate number as printed, for example ITB/2024/IJZ/000101. For a replacement diploma, enter the "ID:" line (ending in -v2).',
   'verify.file.label': 'Diploma PDF file',
-  'verify.file.privacy': 'The file is checked on your device and is never sent. Only a short fingerprint of it is sent.',
+  'verify.file.privacy':
+    'The file is checked on your device and is never sent. Only a short fingerprint of it is sent.',
   'verify.file.notPdf': 'This is not a PDF. Choose a diploma file in PDF format.',
   'verify.file.tooBig': 'The file is too large (25 MB maximum).',
   'verify.submit': 'Check diploma',
   'verify.hashing': 'Reading file...',
   'verify.checking': 'Checking...',
   'verify.err.generic': 'The check cannot be done right now. Please try again in a moment.',
-  'verify.err.badId': 'The certificate number or issuer code is not valid. Enter the certificate number as printed (for example ITB/2024/IJZ/000101) and the issuer code (for example ITBMSP).',
+  'verify.err.badId':
+    'The certificate number or issuer code is not valid. Enter the certificate number as printed (for example ITB/2024/IJZ/000101) and the issuer code (for example ITBMSP).',
   'verify.err.rate': 'Too many checks in a short time. Wait a moment and try again.',
 
   'verdict.VALID.title': 'Diploma is GENUINE and in force',
-  'verdict.VALID.summary': 'This file is exactly what the institution issued, the diploma is still in force, and the holder is recorded as graduated.',
+  'verdict.VALID.summary':
+    'This file is exactly what the institution issued, the diploma is still in force, and the holder is recorded as graduated.',
   'verdict.VALID.next': 'No further action is needed.',
   'verdict.INVALID.title': 'Diploma is NOT VALID',
-  'verdict.INVALID.summary': 'This file differs from what was issued, or its academic details do not match the institution records. It may have been altered or forged.',
-  'verdict.INVALID.next': 'Do not trust this file. Ask the holder for the original file or contact the issuing institution.',
+  'verdict.INVALID.summary':
+    'This file differs from what was issued, or its academic details do not match the institution records. It may have been altered or forged.',
+  'verdict.INVALID.next':
+    'Do not trust this file. Ask the holder for the original file or contact the issuing institution.',
   'verdict.REVOKED.title': 'Diploma has been WITHDRAWN',
   'verdict.REVOKED.summary': 'The issuing institution has withdrawn this diploma. It is no longer valid.',
   'verdict.REVOKED.next': 'Contact the issuing institution for the reason and the current status.',
   'verdict.SUPERSEDED.title': 'Diploma has been REPLACED',
-  'verdict.SUPERSEDED.summary': 'This diploma was replaced by a newer version (for example after a correction). The old version is no longer used.',
+  'verdict.SUPERSEDED.summary':
+    'This diploma was replaced by a newer version (for example after a correction). The old version is no longer used.',
   'verdict.SUPERSEDED.next': 'Ask the holder for the latest version of the file and check that one.',
   'verdict.NOT_FOUND.title': 'Diploma NOT FOUND',
   'verdict.NOT_FOUND.summary': 'There is no diploma with this reference number at the issuer given.',
-  'verdict.NOT_FOUND.next': 'Check the issuer code and reference number again. If they are correct, contact the issuing institution.',
+  'verdict.NOT_FOUND.next':
+    'Check the issuer code and reference number again. If they are correct, contact the issuing institution.',
   'verdict.INCONCLUSIVE.title': 'Cannot be confirmed yet',
-  'verdict.INCONCLUSIVE.summary': 'The check could not be completed because the academic records service is unreachable. This does NOT mean the diploma is fake.',
+  'verdict.INCONCLUSIVE.summary':
+    'The check could not be completed because the academic records service is unreachable. This does NOT mean the diploma is fake.',
   'verdict.INCONCLUSIVE.next': 'Try again in a few minutes. If it stays the same, contact the issuing institution.',
 
   'details.summary': 'Check details',
   'details.systemMessage': 'System note:',
-  'details.pointInTime': 'This is a point-in-time check (see the time of check). A diploma status can change later, for example by being withdrawn or replaced, so check again when it matters.',
+  'details.pointInTime':
+    'This is a point-in-time check (see the time of check). A diploma status can change later, for example by being withdrawn or replaced, so check again when it matters.',
   'check.found': 'Diploma found in the issuer records',
   'check.documentMatch': 'File matches what was issued',
   'check.registryStatus': 'Diploma status in the records',
@@ -111,7 +125,8 @@ export const en: Record<Key, string> = {
   'share.expires': 'This link is valid until',
   'share.pdf': 'Open the diploma file (PDF)',
   'share.gone.title': 'This link cannot be used',
-  'share.gone.body': 'This link is unknown, has expired, or was withdrawn by the holder. Ask the holder for a new link.',
+  'share.gone.body':
+    'This link is unknown, has expired, or was withdrawn by the holder. Ask the holder for a new link.',
 
   'col.diplomaId': 'Reference',
   'col.certificate': 'Certificate no.',
@@ -130,7 +145,8 @@ export const en: Record<Key, string> = {
   'claims.graduationDate': 'Graduation date',
   'claims.certificateNumber': 'Certificate number',
   'claims.backfill': 'Older graduate (back-filling earlier records)',
-  'claims.siakadHint': 'Enter exactly what SIAKAD holds (name, NIM, program, graduation date, certificate number). Data that differs is refused by the oracle. In the demo: see http://localhost:8091/demo.',
+  'claims.siakadHint':
+    'Enter exactly what SIAKAD holds (name, NIM, program, graduation date, certificate number). Data that differs is refused by the oracle. In the demo: see http://localhost:8091/demo.',
   'claims.pick': 'Fill from SIAKAD (demo only)',
   'claims.pick.placeholder': '- pick a graduate -',
   'claims.pick.help': "Your institution's graduates from SIAKAD. Add new students at http://localhost:8091/demo.",
@@ -153,7 +169,8 @@ export const en: Record<Key, string> = {
   'inst.download.failed': 'The PDF could not be downloaded.',
   'inst.replace': 'Correct',
   'inst.replace.title': 'Correct a diploma',
-  'inst.replace.help': 'Enter the correct details. The old diploma is marked as replaced and a new one is issued as the next version.',
+  'inst.replace.help':
+    'Enter the correct details. The old diploma is marked as replaced and a new one is issued as the next version.',
   'inst.replace.submit': 'Issue corrected version',
   'inst.revoke': 'Withdraw',
   'inst.revoke.title': 'Withdraw a diploma',
@@ -163,7 +180,8 @@ export const en: Record<Key, string> = {
   'inst.revoke.confirm': 'Withdraw diploma',
   'inst.erase': 'Erase personal data',
   'inst.erase.title': 'Erase holder personal data',
-  'inst.erase.body': 'The holder personal data in the institution system will be erased. The diploma record itself stays. This cannot be undone.',
+  'inst.erase.body':
+    'The holder personal data in the institution system will be erased. The diploma record itself stays. This cannot be undone.',
   'inst.erase.confirm': 'Erase personal data',
   'op.issue': 'Issuance',
   'op.revoke': 'Withdrawal',
@@ -185,7 +203,8 @@ export const en: Record<Key, string> = {
   'err.409': 'This action conflicts with the current state of the data.',
   'err.422': 'The request was rejected.',
   'err.429': 'Too many requests. Wait a moment and try again.',
-  'err.502': 'The recording service or the academic records service is unavailable. Your request is saved and will be retried automatically; reload the list later to see the result.',
+  'err.502':
+    'The recording service or the academic records service is unavailable. Your request is saved and will be retried automatically; reload the list later to see the result.',
   'err.5xx': 'The server had a problem. Try again later.',
   'err.E_UNAUTHORIZED': 'Your identity is not allowed to do this.',
   'err.E_ISSUER_DISABLED': 'The issuing institution is currently disabled by the Regulator.',
@@ -193,14 +212,18 @@ export const en: Record<Key, string> = {
   'err.E_BAD_ARGUMENT': 'Some of the input is invalid.',
   'err.E_EXISTS': 'A record with this number already exists.',
   'err.E_NOT_FOUND': 'The diploma was not found.',
-  'err.E_INVALID_STATE': 'The diploma is not in a state that allows this action (for example it is already withdrawn or replaced).',
+  'err.E_INVALID_STATE':
+    'The diploma is not in a state that allows this action (for example it is already withdrawn or replaced).',
   'err.E_HOLDER_HAS_ACTIVE': 'This holder already has a diploma that is still in force.',
   'err.E_ATTESTATION_BAD_SIGNATURE': 'The proof from the academic records service is not valid (signature mismatch).',
-  'err.E_ATTESTATION_NOT_GRADUATED': 'The academic records service says the holder is not recorded as graduated, or the details do not match.',
+  'err.E_ATTESTATION_NOT_GRADUATED':
+    'The academic records service says the holder is not recorded as graduated, or the details do not match.',
   'err.E_ATTESTATION_NO_RECORD': 'The academic records service found no student with this ID.',
-  'err.E_ATTESTATION_CHALLENGE_REUSED': 'The proof from the academic records service was already used. Repeat the request.',
+  'err.E_ATTESTATION_CHALLENGE_REUSED':
+    'The proof from the academic records service was already used. Repeat the request.',
   'err.E_ATTESTATION_OTHER': 'The proof from the academic records service was rejected.',
-  'reason.CLAIMS_MISMATCH': 'The details entered differ from the academic records (name, student ID, program, graduation date or certificate number).',
+  'reason.CLAIMS_MISMATCH':
+    'The details entered differ from the academic records (name, student ID, program, graduation date or certificate number).',
   'reason.UNKNOWN_STUDENT': 'The student ID is not known in the academic records.',
   'reason.NOT_YET_GRADUATED': 'The student is not yet recorded as graduated.',
 
@@ -226,7 +249,8 @@ export const en: Record<Key, string> = {
   'student.share.revoked': 'Link withdrawn. Nobody can open it any more.',
 
   'reg.title': 'Regulator dashboard',
-  'reg.lead': 'Manage registered issuers and academic service keys, and review the audit trail. This page shows no personal data.',
+  'reg.lead':
+    'Manage registered issuers and academic service keys, and review the audit trail. This page shows no personal data.',
   'reg.tab.issuers': 'Issuers',
   'reg.tab.keys': 'Academic service keys',
   'reg.tab.audit': 'Audit trail',
@@ -252,7 +276,8 @@ export const en: Record<Key, string> = {
   'reg.key.revoke': 'Revoke key',
   'reg.key.revoke.confirm': 'Yes, revoke key',
   'reg.key.nowRevoked': 'Key revoked.',
-  'reg.audit.noPii': 'The audit trail holds the actor (pseudonym), reference number, result and time. No names or student IDs.',
+  'reg.audit.noPii':
+    'The audit trail holds the actor (pseudonym), reference number, result and time. No names or student IDs.',
   'reg.audit.verify': 'Verify audit chain',
   'reg.audit.verifying': 'Checking...',
   'reg.audit.chainOk': 'The audit chain is intact and matches the anchors on the ledger.',
@@ -268,9 +293,11 @@ export const en: Record<Key, string> = {
   'reg.audit.hash': 'Entry fingerprint',
   'reg.audit.anchors': 'Anchors on the ledger',
   'reg.audit.history': 'Ledger transaction history',
-  'reg.audit.historyNote': 'This is the GetDiplomaHistory result for the filtered reference number. In demo mode the ledger is an in-memory simulation: transaction IDs are simulated and there are no blocks.',
+  'reg.audit.historyNote':
+    'This is the GetDiplomaHistory result for the filtered reference number. In demo mode the ledger is an in-memory simulation: transaction IDs are simulated and there are no blocks.',
   'reg.audit.historyEmpty': 'The ledger has no transactions for this reference number.',
-  'reg.audit.noHistory': 'No ledger history is available for this reference number (unknown to the system). Only audit entries are shown.',
+  'reg.audit.noHistory':
+    'No ledger history is available for this reference number (unknown to the system). Only audit entries are shown.',
   'reg.audit.tx': 'Transaction ID',
   'reg.audit.version': 'Version',
   'reg.audit.deleted': 'deleted',

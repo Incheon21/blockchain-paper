@@ -52,7 +52,7 @@ func TestAnchorAuditLogIsSequentialAndAppendOnly(t *testing.T) {
 	if err != nil || a2.Seq != 2 {
 		t.Fatalf("a2: %+v, %v", a2, err)
 	}
-	for i := 3; i <= 12; i++ { // crosses a digit boundary: ordering must stay numeric
+	for i := 3; i <= 12; i++ { // lewat dari 9 ke 10, urutannya harus tetep angka
 		if _, err := e.c.AnchorAuditLog(e.ctx(RegulatorMSP, RoleGovernanceAdmin), digestOf("c"), 30+i); err != nil {
 			t.Fatal(err)
 		}

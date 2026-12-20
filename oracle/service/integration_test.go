@@ -37,7 +37,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	e := &env{t: t, siakadHT: map[string]*httptest.Server{}, now: time.Now()}
 	clients := map[string]siakad.Client{}
-	// One SIAKAD instance per institution, as the oracle supports per-issuer endpoints.
+	// satu siakad per institusi
 	for _, inst := range []string{"ITBMSP", "UnivBMSP"} {
 		m, err := mockserver.New(mockserver.Config{APIKey: siakadKey, SeedPath: seedFile, Institution: inst})
 		if err != nil {
@@ -184,12 +184,12 @@ func TestIntegrationVerifyLifecycle(t *testing.T) {
 	if r := e.attest("VERIFY", "ITBMSP", "d-life", nil); r.status != "GRADUATED" || r.res.HolderRef != "" {
 		t.Fatalf("verify: %+v", r)
 	}
-	// Registrar annuls the degree in SIAKAD: later verification must fail.
+	// gelarnya dibatalin di siakad, verifikasi berikutnya harus gagal
 	e.adminPut("ITBMSP", "13520001", `{"status":"WITHDRAWN"}`)
 	if r := e.attest("VERIFY", "ITBMSP", "d-life", nil); r.status != "NOT_GRADUATED" {
 		t.Fatalf("after flip: %+v", r)
 	}
-	// Late graduation: an active student graduates, then can be issued a diploma.
+	// lulus belakangan, abis itu baru bisa diterbitin
 	late := &claimsIn{Name: "Andi Wijaya", NIM: "13521003", Program: "Teknik Informatika", GraduationDate: "2026-12-01", CertificateNumber: "ITB/2026/IJZ/000900"}
 	if r := e.attest("ISSUE", "ITBMSP", "d-late", late); r.status != "NOT_GRADUATED" {
 		t.Fatalf("before graduation: %+v", r)
@@ -215,14 +215,14 @@ func TestIntegrationSiakadDown(t *testing.T) {
 	if r := e.attest("VERIFY", "ITBMSP", "d-down", nil); r.code != 503 {
 		t.Fatalf("verify while down: %d", r.code)
 	}
-	// UnivB's SIAKAD is a separate instance and keeps working.
+	// siakad UnivB kepisah dan tetep jalan
 	if r := e.attest("ISSUE", "UnivBMSP", "d-maya", mayaClaims); r.status != "GRADUATED" {
 		t.Fatalf("univb: %+v", r)
 	}
 }
 
 func TestIntegrationSiakadWrongAPIKey(t *testing.T) {
-	// A SIAKAD that rejects the oracle's key is an outage, never "not graduated".
+	// siakad nolak key oracle itu dianggap gangguan, bukan "belum lulus"
 	m, _ := mockserver.New(mockserver.Config{APIKey: "different", SeedPath: seedFile})
 	ts := httptest.NewServer(m.Handler())
 	defer ts.Close()

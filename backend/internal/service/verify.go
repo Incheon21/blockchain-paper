@@ -19,51 +19,44 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/store"
 )
 
-// ErrLedgerUnavailable is returned when the ledger cannot answer a
-// verification. The API maps it to 503; no verdict is made up.
+// ledger ga bisa jawab, api balikin 503 tanpa ngarang putusan
 var ErrLedgerUnavailable = errors.New("ledger unavailable")
 
-// OracleRejectedError is returned when the oracle refuses a VERIFY request with
-// a hard 4xx (for example 409, the diploma id is bound to another holder). It
-// is an error, not a verdict.
+// oracle nolak VERIFY pake 4xx (misalnya 409), ini error bukan putusan
 type OracleRejectedError struct{ Status int }
 
 func (e *OracleRejectedError) Error() string {
 	return fmt.Sprintf("oracle rejected the request (%d)", e.Status)
 }
 
-// ErrBadInput marks a request the caller must fix.
 type ErrBadInput struct{ Msg string }
 
 func (e *ErrBadInput) Error() string { return e.Msg }
 
-// Verification runs the public verification flow.
 type Verification struct {
 	Ledger     fabric.Client
 	Oracle     oracle.Client
 	Store      store.Store
 	Challenges *attestation.ChallengeBook
 	Policy     attestation.Policy
-	// Now overrides the clock used for freshness checks (nil = time.Now).
+	// jam buat cek umur atestasi (nil = time.Now)
 	Now func() time.Time
-	// OracleTimeout bounds the oracle call.
+	// batas waktu panggilan oracle
 	OracleTimeout time.Duration
-	// Salt keys the actor pseudonyms.
+	// buat nyamarin pelaku
 	Salt []byte
 	Log  *slog.Logger
 }
 
-// Input describes one verification.
 type VerifyInput struct {
 	IssuerMSP string
 	DiplomaID string
 	Digest    string
-	// Actor is the pseudonymous actor label for the audit log.
+	// label pelaku yang udah disamarin buat log audit
 	Actor string
 }
 
-// Pseudonym returns a stable, non-reversible actor label for a Keycloak
-// subject, or "anonymous".
+// label tetap dari subject keycloak yang ga bisa dibalikin, atau "anonymous"
 func (v *Verification) Pseudonym(sub string) string {
 	if sub == "" {
 		return "anonymous"
@@ -80,7 +73,6 @@ func (v *Verification) now() time.Time {
 	return time.Now()
 }
 
-// Verify checks a document digest and returns the verdict with its breakdown.
 func (v *Verification) Verify(ctx context.Context, in VerifyInput) (model.VerifyResult, error) {
 	if !model.IDPattern.MatchString(in.IssuerMSP) || !model.IDPattern.MatchString(in.DiplomaID) {
 		return model.VerifyResult{}, &ErrBadInput{"issuerMSP and diplomaId must be 1-128 characters of letters, digits, '-' or '_'"}
@@ -97,7 +89,7 @@ func (v *Verification) Verify(ctx context.Context, in VerifyInput) (model.Verify
 		return model.VerifyResult{}, fmt.Errorf("%w: %v", ErrLedgerUnavailable, err)
 	}
 	req := attestation.Request{Purpose: attestation.PurposeVerify, IssuerMSP: in.IssuerMSP, DiplomaID: in.DiplomaID, DocumentDigest: in.Digest}
-	// Only consult the oracle when the answer can depend on it.
+	// oracle ditanya cuma kalo jawabannya ngaruh
 	evidence := attestation.Result{}
 	if reg.Found && reg.Status == "ACTIVE" && reg.DocumentMatch {
 		var herr error
@@ -117,7 +109,7 @@ func (v *Verification) Verify(ctx context.Context, in VerifyInput) (model.Verify
 		actor = "anonymous"
 	}
 	if _, err := v.Store.AppendAudit(ctx, actor, in.DiplomaID, in.IssuerMSP, verdict, v.now()); err != nil {
-		// Fail open: the verifier still gets an answer, but the gap is loud.
+		// verifikator tetep dapet jawaban walaupun log-nya gagal, tapi errornya dicatet
 		v.log().Error("audit append failed", "err", err)
 	}
 	return res, nil
@@ -153,9 +145,7 @@ func buildResult(verdict string, r attestation.Report, reg fabric.Registry, netw
 	return model.VerifyResult{Verdict: verdict, Checks: c, Message: Message(verdict, r), VerifiedAt: at.UTC().Format(time.RFC3339), Network: network}
 }
 
-// fetchEvidence asks the oracle for a fresh VERIFY attestation and checks it
-// with keys read from the ledger. Any failure yields a non-VALID status, never
-// a claim about the holder.
+// minta atestasi VERIFY baru terus dicek pake kunci dari ledger. gagal apapun hasilnya bukan VALID
 func (v *Verification) fetchEvidence(ctx context.Context, req *attestation.Request) (attestation.Result, error) {
 	ch, err := v.Challenges.Issue()
 	if err != nil {
@@ -197,7 +187,7 @@ func (v *Verification) oracleTimeout() time.Duration {
 	return 10 * time.Second
 }
 
-// TrustKeys loads the non-revoked ledger keys of an issuer into a verifier.
+// masukin kunci penerbit yang belum dicabut dari ledger ke verifier
 func TrustKeys(ver *attestation.Verifier, issuerMSP string, keys []fabric.OracleKey) {
 	for _, k := range keys {
 		if k.RevokedAt != "" {

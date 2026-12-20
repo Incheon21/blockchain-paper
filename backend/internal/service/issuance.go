@@ -19,28 +19,27 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/store"
 )
 
-// Caller identifies an institution user (from JWT claims).
+// user institusi dari token
 type Caller struct {
 	Sub string
 	MSP string
 }
 
-// Issuance runs issue, replace and revoke with the outbox state machine
-// DRAFT -> ATTESTED -> SUBMITTED -> COMMITTED | FAILED.
+// ngurus terbit, ganti, cabut. outbox-nya jalan DRAFT -> ATTESTED -> SUBMITTED -> COMMITTED | FAILED
 type Issuance struct {
 	Ledger      fabric.Client
 	Oracle      oracle.Client
 	Store       store.Store
 	FrontendURL string
-	// IssuerLabel names an issuer on the printed diploma (MSP -> label).
+	// nama penerbit yang dicetak di ijazah (msp -> label)
 	IssuerLabel func(msp string) string
 	Now         func() time.Time
-	// GiveUpAfter is how long a stuck row is retried before it is failed.
+	// berapa lama baris nyangkut dicoba terus sebelum dianggap gagal
 	GiveUpAfter   time.Duration
 	OracleTimeout time.Duration
 	Log           *slog.Logger
 
-	active sync.Map // diplomaID -> struct{}: rows driven by a request goroutine
+	active sync.Map // diplomaID -> struct{}, baris yang lagi dikerjain request
 }
 
 var validReasons = map[string]bool{"ADMIN_ERROR": true, "FRAUD_CONFIRMED": true, "DOCUMENT_REISSUED": true}
@@ -66,11 +65,9 @@ func (s *Issuance) giveUp() time.Duration {
 	return 15 * time.Minute
 }
 
-// diplomaIDFor derives the ledger ID from the printed certificate number, so the number on the diploma is the
-// number a verifier types ("ITB/2024/IJZ/000101" becomes "ITB-2024-IJZ-000101"). Version 1 uses it as is; a
-// replacement is "<number>-v<version>" because the replacement keeps the certificate number but needs its own key.
-// The ledger only ever sees this ID and hashes, never the claims. It falls back to a random ID if the number has
-// no usable characters.
+// id di ledger diambil dari nomor ijazah ("ITB/2024/IJZ/000101" jadi "ITB-2024-IJZ-000101") biar
+// yang dicetak sama kaya yang diketik verifikator. versi 2 ke atas ditambahin "-v<versi>". kalo
+// nomornya ga ada karakter yang bisa dipake, id-nya acak
 func diplomaIDFor(certificateNumber string, version int) (string, error) {
 	id := model.SanitizeDiplomaID(certificateNumber)
 	if id == "" {
@@ -94,7 +91,6 @@ func newDiplomaID() (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
-// Issue creates a new diploma (version 1).
 func (s *Issuance) Issue(ctx context.Context, c Caller, claims model.Claims, backfill bool) (*model.DiplomaView, error) {
 	if !model.ValidMSP(c.MSP) {
 		return nil, ErrForbidden
@@ -105,7 +101,6 @@ func (s *Issuance) Issue(ctx context.Context, c Caller, claims model.Claims, bac
 	return s.start(ctx, c, claims, store.OpIssue, "", 1, "", backfill)
 }
 
-// Replace issues a corrected version replacing an ACTIVE diploma.
 func (s *Issuance) Replace(ctx context.Context, c Caller, oldID string, claims model.Claims, reason string) (*model.DiplomaView, error) {
 	if !model.ValidMSP(c.MSP) {
 		return nil, ErrForbidden
@@ -182,9 +177,8 @@ func (s *Issuance) start(ctx context.Context, c Caller, claims model.Claims, op,
 	return &v, nil
 }
 
-// drive advances an outbox row as far as it can. It returns nil when the row is
-// COMMITTED, *Rejection when it ended FAILED by a refusal, and *ErrUnavailable
-// when a dependency is down (the row stays recoverable).
+// majuin baris outbox sejauh mungkin. nil = COMMITTED, *Rejection = ditolak dan FAILED,
+// *ErrUnavailable = ada yang mati tapi masih bisa dilanjut
 func (s *Issuance) drive(ctx context.Context, row store.OutboxRow) error {
 	rec, err := s.Store.GetDiploma(ctx, row.DiplomaID)
 	if err != nil {
@@ -207,7 +201,7 @@ func (s *Issuance) drive(ctx context.Context, row store.OutboxRow) error {
 func (s *Issuance) classifyOracle(ctx context.Context, row store.OutboxRow, err error) error {
 	var rej *oracle.RejectedError
 	if oracle.IsHardError(err) && errors.As(err, &rej) {
-		// A hard refusal (400, 409 id bound elsewhere, 413, ...) will not heal by retrying.
+		// penolakan kaya gini (400, 409, 413) dicoba lagi juga percuma
 		s.fail(ctx, row.DiplomaID, fmt.Sprintf("oracle rejected request (%d)", rej.Status))
 		return &Rejection{Code: "E_ORACLE_REJECTED", Reason: fmt.Sprintf("ORACLE_%d", rej.Status), Message: "the academic oracle rejected the request"}
 	}
@@ -253,7 +247,7 @@ func (s *Issuance) identity(row store.OutboxRow) fabric.Identity {
 	return fabric.Identity{Role: fabric.RoleRegistrar, MSP: row.IssuerMSP}
 }
 
-// reattestable chaincode outcomes: the evidence was fine but too old.
+// buktinya bener cuma kelamaan, tinggal minta atestasi baru
 func reattestable(code string) bool {
 	switch code {
 	case fabric.CodeAttPrefix + "EXPIRED", fabric.CodeAttPrefix + "STALE", fabric.CodeAttPrefix + "NOT_YET_VALID":
@@ -265,7 +259,7 @@ func reattestable(code string) bool {
 func (s *Issuance) submitLoop(ctx context.Context, row store.OutboxRow, rec *store.DiplomaRecord, hint string) error {
 	reattested := false
 	for {
-		// On a resumed row the transaction may already be on the ledger.
+		// bisa jadi transaksinya udah masuk ledger
 		if row.State == store.StateSubmitted || row.Attempts > 0 {
 			if tx, ok := s.onLedger(ctx, row, rec); ok {
 				return s.commit(ctx, row, tx)
@@ -312,8 +306,7 @@ func (s *Issuance) submit(ctx context.Context, row store.OutboxRow, rec *store.D
 	return s.Ledger.SubmitIssue(ctx, id, row.DiplomaID, rec.DocumentHash, row.Attestation)
 }
 
-// onLedger reports whether the diploma of this row is already committed with
-// the expected hash, returning the transaction id.
+// cek ijazah baris ini udah commit dengan hash yang sama, sekalian balikin tx id
 func (s *Issuance) onLedger(ctx context.Context, row store.OutboxRow, rec *store.DiplomaRecord) (string, bool) {
 	d, err := s.Ledger.ReadDiploma(ctx, rec.IssuerMSP, row.DiplomaID)
 	if err != nil || d.DocumentHash != rec.DocumentHash {
@@ -330,8 +323,8 @@ func (s *Issuance) onLedger(ctx context.Context, row store.OutboxRow, rec *store
 }
 
 func (s *Issuance) commit(ctx context.Context, row store.OutboxRow, txID string) error {
-	// The ledger accepted it; use a detached context so a cancelled request
-	// cannot leave the row half-finished.
+	// udah diterima ledger, pake context lepas biar request yang dibatalin ga bikin barisnya
+	// setengah jadi
 	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	if err := s.Store.MarkCommitted(cctx, row.DiplomaID, txID, s.now()); err != nil {
@@ -340,9 +333,8 @@ func (s *Issuance) commit(ctx context.Context, row store.OutboxRow, txID string)
 	return nil
 }
 
-// Reconcile makes one pass over stuck rows: it finishes rows whose transaction
-// reached the ledger, resumes rows that can still be completed, and fails rows
-// that have been stuck longer than GiveUpAfter. It is safe to call repeatedly.
+// beresin baris yang nyangkut: yang udah di ledger diselesaiin, yang masih bisa dilanjutin, yang
+// kelamaan digagalin. aman dipanggil berkali kali
 func (s *Issuance) Reconcile(ctx context.Context, stuckAfter time.Duration) (finished, failed, pending int, err error) {
 	rows, err := s.Store.ListInFlight(ctx, s.now().Add(-stuckAfter))
 	if err != nil {
@@ -356,7 +348,7 @@ func (s *Issuance) Reconcile(ctx context.Context, stuckAfter time.Duration) (fin
 		if err != nil {
 			continue
 		}
-		// Ledger first: a transaction may have committed before a crash.
+		// cek ledger dulu, siapa tau udah commit sebelum crash
 		if tx, ok := s.onLedger(ctx, row, rec); ok {
 			if err := s.commit(ctx, row, tx); err == nil {
 				finished++
@@ -383,7 +375,6 @@ func (s *Issuance) Reconcile(ctx context.Context, stuckAfter time.Duration) (fin
 	return finished, failed, pending, nil
 }
 
-// Revoke revokes an ACTIVE diploma of the caller's issuer.
 func (s *Issuance) Revoke(ctx context.Context, c Caller, id, reason string) error {
 	if !validReasons[reason] {
 		return &ErrBadInput{"reasonCode must be one of ADMIN_ERROR, FRAUD_CONFIRMED, DOCUMENT_REISSUED"}
@@ -399,7 +390,7 @@ func (s *Issuance) Revoke(ctx context.Context, c Caller, id, reason string) erro
 	if err != nil {
 		ce, isCC := fabric.AsError(err)
 		if isCC && ce.Code == fabric.CodeInvalidState {
-			// Maybe an earlier call committed but the local update was lost.
+			// mungkin tadi udah commit tapi update lokalnya ilang
 			if d, rerr := s.Ledger.ReadDiploma(ctx, c.MSP, id); rerr == nil && d.Status == "REVOKED" {
 				return s.Store.SetStatus(ctx, id, store.StatusRevoked)
 			}
@@ -413,7 +404,6 @@ func (s *Issuance) Revoke(ctx context.Context, c Caller, id, reason string) erro
 	return s.Store.SetStatus(ctx, id, store.StatusRevoked)
 }
 
-// ViewOf converts a stored record to the API view.
 func ViewOf(r store.DiplomaRecord) model.DiplomaView {
 	v := model.DiplomaView{
 		DiplomaID: r.DiplomaID, IssuerMSP: r.IssuerMSP, Version: r.Version, Status: r.Status,

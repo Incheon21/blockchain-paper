@@ -39,9 +39,8 @@ func TestTLSFromEnv(t *testing.T) {
 	}
 }
 
-// TestCollectionsConfig checks the private data collection definitions: members,
-// member-only access, and the collection-level endorsement policy that requires
-// the issuer's own peer and the Regulator's peer.
+// cek definisi private data: anggotanya, cuma anggota yang bisa akses, dan endorsement-nya butuh
+// peer penerbit sama regulator
 func TestCollectionsConfig(t *testing.T) {
 	raw, err := os.ReadFile("collections_config.json")
 	if err != nil {

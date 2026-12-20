@@ -12,7 +12,7 @@ export function CallbackPage() {
   const started = useRef(false);
 
   useEffect(() => {
-    if (started.current) return; // the code can be exchanged only once (StrictMode runs effects twice in dev)
+    if (started.current) return; // code cuma bisa dituker sekali, StrictMode jalanin effect dua kali
     started.current = true;
     completeLogin()
       .then((to) => navigate(to, { replace: true }))

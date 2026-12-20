@@ -8,10 +8,8 @@ import (
 	"github.com/hyperledger/fabric-contract-api-go/v2/contractapi"
 )
 
-// RegisterOracleKey registers an Ed25519 public key for an issuer's academic
-// oracle. Only RegulatorMSP governanceAdmin may call it, the issuer must
-// already be registered, and key IDs are unique per issuer. Registering the key
-// is what makes attestations signed with it acceptable to every endorser.
+// daftarin kunci Ed25519 oracle buat satu penerbit. cuma governanceAdmin regulator, penerbitnya
+// harus udah ada, key id ga boleh dobel
 func (s *SmartContract) RegisterOracleKey(ctx contractapi.TransactionContextInterface, issuerMSP, keyID, publicKeyB64 string) (*OracleKey, error) {
 	if err := requireGovernance(ctx); err != nil {
 		return nil, err
@@ -48,9 +46,7 @@ func (s *SmartContract) RegisterOracleKey(ctx contractapi.TransactionContextInte
 	return k, nil
 }
 
-// RevokeOracleKey stamps the key with the transaction time. A revoked key never
-// verifies again, including attestations it signed earlier. Revoking twice is an
-// invalid-state error.
+// kunci yang dicabut ga berlaku lagi termasuk atestasi lamanya. nyabut dua kali error
 func (s *SmartContract) RevokeOracleKey(ctx contractapi.TransactionContextInterface, issuerMSP, keyID string) (*OracleKey, error) {
 	if err := requireGovernance(ctx); err != nil {
 		return nil, err
@@ -80,9 +76,7 @@ func (s *SmartContract) RevokeOracleKey(ctx contractapi.TransactionContextInterf
 	return k, nil
 }
 
-// ReadOracleKeys lists every key registered for an issuer, revoked ones
-// included (with revokedAt set), ordered by key ID. Verifiers must skip revoked
-// keys.
+// yang udah dicabut ikut dibalikin (ada revokedAt), jadi yang make harus nge-skip sendiri
 func (s *SmartContract) ReadOracleKeys(ctx contractapi.TransactionContextInterface, issuerMSP string) ([]*OracleKey, error) {
 	if !idPattern.MatchString(issuerMSP) {
 		return nil, coded(CodeBadArgument, "issuerMSP must contain 1-128 ASCII letters, digits, underscores, or hyphens")

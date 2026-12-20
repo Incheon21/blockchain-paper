@@ -37,7 +37,7 @@ var (
 	t0        = time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 )
 
-// fakeSiakad is a controllable siakad.Client.
+// siakad palsu yang bisa diatur
 type fakeSiakad struct {
 	mu   sync.Mutex
 	recs map[string]siakad.Record
@@ -180,7 +180,7 @@ func reqOf(in attestIn) attestation.Request {
 
 func chal(n int) string { return strings.Repeat(hex.EncodeToString([]byte{byte(n)}), 32) }
 
-// mustAttest posts and verifies the returned envelope with the attestation Verifier.
+// kirim terus langsung verifikasi envelope-nya
 func (h *harness) mustAttest(in attestIn, wantStatus, wantReason string) attestation.Result {
 	h.t.Helper()
 	code, out, body := h.attest(in)
@@ -244,7 +244,7 @@ func TestIssueClaimsComparison(t *testing.T) {
 			c := goodClaims()
 			tc.mutate(&c)
 			res := h.mustAttest(issueBody(chal(2), c), tc.wantStatus, tc.wantReason)
-			// Negative answers must never be usable as a successful graduation.
+			// jawaban negatif ga boleh bisa dipake jadi lulus
 			if tc.wantStatus != "GRADUATED" && res.AcademicStatus == attestation.Graduated {
 				t.Fatal("signed GRADUATED")
 			}
@@ -291,7 +291,7 @@ func TestSiakadFailures(t *testing.T) {
 	for _, purpose := range []string{"ISSUE", "VERIFY"} {
 		t.Run(purpose, func(t *testing.T) {
 			h := newHarness(t, nil)
-			// VERIFY needs an existing binding first.
+			// VERIFY butuh binding dulu
 			h.mustAttest(issueBody(chal(5), goodClaims()), "GRADUATED", "OK")
 			h.fake.fail(siakad.ErrUnavailable)
 			in := issueBody(chal(6), goodClaims())
@@ -301,7 +301,7 @@ func TestSiakadFailures(t *testing.T) {
 			if code, _, body := h.attest(in); code != 503 {
 				t.Fatalf("code %d: %s", code, body)
 			}
-			// A SIAKAD that answers for the wrong student is not trusted.
+			// siakad yang jawab mahasiswa lain ga dipercaya
 			h.fake.fail(nil)
 			h.fake.set(siakad.Record{NIM: "somebody-else", Name: budi.Name, Program: budi.Program, Status: siakad.StatusGraduated,
 				GraduationDate: budi.GraduationDate, CertificateNumber: budi.CertificateNumber})
@@ -323,32 +323,32 @@ func TestVerifyAfterIssueAndStatusFlip(t *testing.T) {
 	}
 	_ = issue
 
-	// SIAKAD later withdraws the student (degree annulled).
+	// gelarnya dibatalin di siakad
 	h.fake.set(siakad.Record{NIM: budi.NIM, Name: budi.Name, Program: budi.Program, Status: siakad.StatusWithdrawn})
 	h.mustAttest(verifyBody(chal(9)), "NOT_GRADUATED", "NOT_YET_GRADUATED")
 
-	// And flips back.
+	// terus dibalikin lagi
 	h.fake.set(budi)
 	h.mustAttest(verifyBody(chal(10)), "GRADUATED", "OK")
 
-	// Student erased from SIAKAD.
+	// mahasiswanya dihapus dari siakad
 	delete(h.fake.recs, budi.NIM)
 	h.mustAttest(verifyBody(chal(11)), "NO_RECORD", "UNKNOWN_STUDENT")
 }
 
 func TestVerifyUnknownDiplomaAndWrongIssuer(t *testing.T) {
 	h := newHarness(t, nil)
-	h.mustAttest(verifyBody(chal(12)), "NO_RECORD", "UNKNOWN_STUDENT") // never issued
+	h.mustAttest(verifyBody(chal(12)), "NO_RECORD", "UNKNOWN_STUDENT") // ga pernah diterbitin
 	h.mustAttest(issueBody(chal(13), goodClaims()), "GRADUATED", "OK")
 	in := verifyBody(chal(14))
-	in["issuerMSP"] = "UnivBMSP" // issued by ITB, asked as UnivB
+	in["issuerMSP"] = "UnivBMSP" // punya itb, ditanya atas nama UnivB
 	h.mustAttest(in, "NO_RECORD", "UNKNOWN_STUDENT")
 }
 
 func TestPurposeSeparation(t *testing.T) {
 	h := newHarness(t, nil)
 	_, out, _ := h.attest(issueBody(chal(15), goodClaims()))
-	// An ISSUE attestation must not verify as VERIFY evidence, and vice versa.
+	// atestasi ISSUE ga boleh lolos jadi VERIFY, sebaliknya juga
 	r := reqOf(verifyBody(chal(15)))
 	if res := h.verifier.Verify(out.Envelope, r); res.Status == attestation.Valid {
 		t.Fatal("ISSUE attestation accepted for VERIFY")
@@ -364,7 +364,7 @@ func TestStorePersistsAcrossRestart(t *testing.T) {
 	h := newHarness(t, nil)
 	h.mustAttest(issueBody(chal(17), goodClaims()), "GRADUATED", "OK")
 	h.srv.Close()
-	// Fresh process: reopen the store from disk.
+	// proses baru, store dibuka lagi dari disk
 	st2, err := store.Open(h.storePath(), holderKey)
 	if err != nil {
 		t.Fatal(err)
@@ -375,14 +375,14 @@ func TestStorePersistsAcrossRestart(t *testing.T) {
 }
 
 func (h *harness) storePath() string {
-	// The store was opened in a temp dir created by newHarness.
+	// store-nya dibuka di folder temp dari newHarness
 	return h.store.Path()
 }
 
 func TestDiplomaIDConflictAndIdempotency(t *testing.T) {
 	h := newHarness(t, nil)
 	h.mustAttest(issueBody(chal(19), goodClaims()), "GRADUATED", "OK")
-	h.mustAttest(issueBody(chal(20), goodClaims()), "GRADUATED", "OK") // same holder: idempotent
+	h.mustAttest(issueBody(chal(20), goodClaims()), "GRADUATED", "OK") // pemegang sama, aman diulang
 
 	other := siakad.Record{NIM: "13520002", Name: "Siti Rahmawati", Program: "Teknik Elektro", Status: siakad.StatusGraduated,
 		GraduationDate: "2024-07-20", CertificateNumber: "ITB/2024/IJZ/000102"}
@@ -391,7 +391,7 @@ func TestDiplomaIDConflictAndIdempotency(t *testing.T) {
 	if code, _, body := h.attest(issueBody(chal(21), c)); code != 409 {
 		t.Fatalf("code %d: %s", code, body)
 	}
-	// The original binding is untouched.
+	// binding aslinya ga berubah
 	h.mustAttest(verifyBody(chal(22)), "GRADUATED", "OK")
 }
 
@@ -417,7 +417,7 @@ func TestAuth(t *testing.T) {
 	if _, found, _ := h.store.Get(issuer, diplomaID); found {
 		t.Fatal("unauthenticated request changed state")
 	}
-	// Open endpoints.
+	// endpoint tanpa auth
 	for _, p := range []string{"/healthz", "/keys"} {
 		resp, err := http.Get(h.srv.URL + p)
 		if err != nil || resp.StatusCode != 200 {
@@ -425,7 +425,7 @@ func TestAuth(t *testing.T) {
 		}
 		resp.Body.Close()
 	}
-	// Auth is checked before the body is read: garbage with no key is 401, not 400.
+	// auth dicek sebelum body dibaca, jadi sampah tanpa key itu 401 bukan 400
 	if code, _ := h.rawPost("", []byte("garbage")); code != 401 {
 		t.Fatalf("garbage unauth code %d", code)
 	}
@@ -446,7 +446,7 @@ func TestKeysEndpoint(t *testing.T) {
 	if err != nil || ks[0].KeyID != keyID || !ed25519.PublicKey(pub).Equal(h.pub) {
 		t.Fatalf("unexpected key %+v", ks[0])
 	}
-	// The advertised key verifies a live attestation.
+	// kunci yang diumumin bisa verifikasi atestasi beneran
 	v := attestation.NewVerifier(attestation.Policy{MaxAge: 5 * time.Minute, ClockSkew: time.Minute, Now: func() time.Time { return t0 }})
 	v.TrustKey(issuer, ks[0].KeyID, pub)
 	h.verifier = v
@@ -542,12 +542,13 @@ func TestMethodNotAllowed(t *testing.T) {
 	}
 }
 
-// secrets that must never appear in logs, responses' signed payloads, or errors.
+// rahasia yang ga boleh muncul di log, payload, atau error
 var piiNeedles = []string{budi.NIM, budi.Name, "Budi", "Santoso", budi.Program, budi.CertificateNumber, budi.GraduationDate}
 
 func TestNoPIIInLogsOrSignedPayload(t *testing.T) {
 	h := newHarness(t, nil)
-	// Exercise success, mismatch, unknown, SIAKAD failure, bad request, auth failure, verify.
+	// coba semua jalur: berhasil, ga cocok, ga dikenal, siakad gagal, request ngaco, auth gagal,
+	// verify
 	h.attest(issueBody(chal(30), goodClaims()))
 	bad := goodClaims()
 	bad.Name = "Budi Santosa"
@@ -571,7 +572,7 @@ func TestNoPIIInLogsOrSignedPayload(t *testing.T) {
 		}
 	}
 
-	// Signed payloads.
+	// payload yang ditandatangani
 	h.fake.set(budi)
 	for _, in := range []attestIn{issueBody(chal(35), goodClaims()), verifyBody(chal(36))} {
 		_, out, _ := h.attest(in)
@@ -627,13 +628,13 @@ func TestSameDiplomaIDAtAnotherIssuerCannotBlockOrBeBlocked(t *testing.T) {
 	h.fake.set(other)
 	oc := claims.Claims{Name: other.Name, NIM: other.NIM, Program: other.Program,
 		GraduationDate: other.GraduationDate, CertificateNumber: other.CertificateNumber}
-	// UnivB binds the ID first, with a different holder.
+	// UnivB duluan pake id ini, pemegangnya beda
 	in := issueBody(chal(30), oc)
 	in["issuerMSP"] = "UnivBMSP"
 	h.mustAttest(in, "GRADUATED", "OK")
-	// ITB can still bind the same ID to its own holder.
+	// itb tetep bisa pake id yang sama buat pemegangnya sendiri
 	h.mustAttest(issueBody(chal(31), goodClaims()), "GRADUATED", "OK")
-	// And each issuer's VERIFY resolves its own binding.
+	// VERIFY tiap penerbit dapet binding-nya masing masing
 	h.mustAttest(verifyBody(chal(32)), "GRADUATED", "OK")
 	v := verifyBody(chal(33))
 	v["issuerMSP"] = "UnivBMSP"
@@ -657,7 +658,7 @@ func (h *harness) erase(auth, issuerMSP, id string) int {
 func TestEraseHolder(t *testing.T) {
 	h := newHarness(t, nil)
 	h.mustAttest(issueBody(chal(34), goodClaims()), "GRADUATED", "OK")
-	// Another issuer's binding under the same ID must survive.
+	// binding penerbit lain dengan id yang sama harus tetep ada
 	h.fake.set(siakad.Record{NIM: "13520002", Name: "Siti Rahmawati", Program: "Teknik Elektro", Status: siakad.StatusGraduated,
 		GraduationDate: "2024-07-20", CertificateNumber: "ITB/2024/IJZ/000102"})
 	in := issueBody(chal(35), claims.Claims{Name: "Siti Rahmawati", NIM: "13520002", Program: "Teknik Elektro",
@@ -683,7 +684,7 @@ func TestEraseHolder(t *testing.T) {
 	if code := h.erase(bearer, issuer, diplomaID); code != 204 {
 		t.Fatalf("erase: %d", code)
 	}
-	if code := h.erase(bearer, issuer, diplomaID); code != 204 { // idempotent
+	if code := h.erase(bearer, issuer, diplomaID); code != 204 { // aman diulang
 		t.Fatalf("second erase: %d", code)
 	}
 	if code := h.erase(bearer, issuer, "never-issued"); code != 204 {
@@ -708,7 +709,7 @@ func TestIssueNameLookalikesAndBadNIM(t *testing.T) {
 	h.fake.set(ken)
 	c := claims.Claims{Name: ken.Name, NIM: ken.NIM, Program: ken.Program, GraduationDate: ken.GraduationDate, CertificateNumber: ken.CertificateNumber}
 	h.mustAttest(issueBody(chal(40), c), "GRADUATED", "OK")
-	for _, name := range []string{"\u212Aenneth Sasmito", "Kenneth Sa\u017Fmito"} { // Kelvin sign, long s
+	for _, name := range []string{"\u212Aenneth Sasmito", "Kenneth Sa\u017Fmito"} { // kelvin sign, long s
 		c.Name = name
 		h.mustAttest(issueBody(chal(41), c), "NOT_GRADUATED", "CLAIMS_MISMATCH")
 	}

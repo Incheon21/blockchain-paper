@@ -59,7 +59,7 @@ func TestGovernanceRejections(t *testing.T) {
 	}
 	for name, call := range calls {
 		for _, who := range []struct{ msp, role string }{
-			{itb, RoleGovernanceAdmin}, // right role, wrong organization
+			{itb, RoleGovernanceAdmin}, // role bener, organisasinya salah
 			{RegulatorMSP, RoleRegistrar},
 			{RegulatorMSP, RoleIssuerAdmin},
 			{RegulatorMSP, ""},
@@ -94,10 +94,10 @@ func TestOracleKeyRegistry(t *testing.T) {
 		string(evs[0].payload) != `{"issuerMSP":"ITBMSP","keyId":"key-2","revoked":false}` {
 		t.Fatalf("events: %+v", evs)
 	}
-	// Same key ID again, even for the same key: refused.
+	// key id sama ditolak walaupun kuncinya sama
 	_, err = e.c.RegisterOracleKey(e.ctx(RegulatorMSP, RoleGovernanceAdmin), itb, "key-2", b64)
 	wantCode(t, err, CodeExists)
-	// The same key ID for another issuer is a different registry entry.
+	// key id yang sama di penerbit lain boleh
 	if _, err := e.c.RegisterOracleKey(e.ctx(RegulatorMSP, RoleGovernanceAdmin), univB, "key-2", b64); err != nil {
 		t.Fatal(err)
 	}

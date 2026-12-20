@@ -1,17 +1,14 @@
-# Chaincode-as-a-Service image for the diploma registry.
-#
-# Build context is the REPOSITORY ROOT, because the chaincode module depends on
-# ../attestation through a go.mod replace directive:
+# image chaincode (ccaas). context-nya ROOT REPO soalnya go.mod pake replace ke ../attestation:
 #
 #   docker build -f chaincode/Dockerfile -t diploma-registry-cc:dev .
 #
-# Runtime configuration (all environment variables):
-#   CHAINCODE_SERVER_ADDRESS  listen address, normally 0.0.0.0:9999
-#   CHAINCODE_ID              package ID from `peer lifecycle chaincode queryinstalled`
-#   CHAINCODE_TLS_DISABLED    true for a local test; otherwise
+# env pas jalan:
+#   CHAINCODE_SERVER_ADDRESS  biasanya 0.0.0.0:9999
+#   CHAINCODE_ID              package id dari `peer lifecycle chaincode queryinstalled`
+#   CHAINCODE_TLS_DISABLED    true buat tes lokal, kalo engga isi
 #   CHAINCODE_TLS_KEY_FILE, CHAINCODE_TLS_CERT_FILE, CHAINCODE_CLIENT_CA_CERT_FILE
 #
-# Keep the Go version equal to the `go` line in chaincode/go.mod and attestation/go.mod.
+# versi go-nya samain sama go.mod
 FROM golang:1.26 AS build
 WORKDIR /src
 COPY attestation/ attestation/

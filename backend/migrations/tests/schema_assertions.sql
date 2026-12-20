@@ -1,6 +1,6 @@
--- Schema assertions. Run on a THROWAWAY database after all up migrations (+ optionally the seed):
+-- tes skema, jalanin di database BUANGAN yang udah dimigrasi:
 --   psql -v ON_ERROR_STOP=1 -f backend/migrations/tests/schema_assertions.sql <db>
--- Everything runs inside one transaction that is rolled back. Raises on the first failed assertion.
+-- semuanya di dalem satu transaksi yang di-rollback
 BEGIN;
 
 CREATE OR REPLACE FUNCTION pg_temp.expect_fail(stmt text, expected_state text) RETURNS void LANGUAGE plpgsql AS $$
@@ -18,45 +18,45 @@ INSERT INTO graduates (nim, name, program, graduation_date, certificate_number, 
 VALUES ('T0000001', 'Test Holder', 'Test Program', DATE '2025-01-01', 'T/1', 'ITBMSP'),
        ('T0000002', 'Test Holder Two', 'Test Program', DATE '2025-01-01', 'T/2', 'ITBMSP');
 
--- nim unique
+-- nim harus unik
 SELECT pg_temp.expect_fail($$INSERT INTO graduates (nim,name,program,graduation_date,certificate_number,issuer_msp) VALUES ('T0000001','x','x',now(),'T/9','ITBMSP')$$, '23505');
 
 INSERT INTO diplomas_offchain (diploma_id, issuer_msp, nim, certificate_number, document_hash)
 VALUES ('dip-aaaaaaaa', 'ITBMSP', 'T0000001', 'T/1', repeat('a', 64)),
        ('dip-bbbbbbbb', 'ITBMSP', 'T0000002', 'T/2', repeat('b', 64));
 
--- FK: unknown nim rejected; bad status rejected; bad hash rejected; version chain enforced
+-- nim asing, status ngaco, hash ngaco, sama versi yang ga nyambung ditolak
 SELECT pg_temp.expect_fail($$INSERT INTO diplomas_offchain (diploma_id,issuer_msp,nim,certificate_number,document_hash) VALUES ('dip-cccccccc','ITBMSP','NOPE0001','T/3',repeat('c',64))$$, '23503');
 SELECT pg_temp.expect_fail($$UPDATE diplomas_offchain SET status='WEIRD' WHERE diploma_id='dip-aaaaaaaa'$$, '23514');
 SELECT pg_temp.expect_fail($$UPDATE diplomas_offchain SET document_hash='XYZ' WHERE diploma_id='dip-aaaaaaaa'$$, '23514');
 SELECT pg_temp.expect_fail($$UPDATE diplomas_offchain SET version=2 WHERE diploma_id='dip-aaaaaaaa'$$, '23514');
-SELECT pg_temp.expect_fail($$UPDATE diplomas_offchain SET status='ACTIVE' WHERE diploma_id='dip-aaaaaaaa'$$, '23514');  -- needs issued_tx_id
-SELECT pg_temp.expect_fail($$UPDATE diplomas_offchain SET status='SUPERSEDED', issued_tx_id='tx' WHERE diploma_id='dip-aaaaaaaa'$$, '23514'); -- needs replaced_by
+SELECT pg_temp.expect_fail($$UPDATE diplomas_offchain SET status='ACTIVE' WHERE diploma_id='dip-aaaaaaaa'$$, '23514');  -- butuh issued_tx_id
+SELECT pg_temp.expect_fail($$UPDATE diplomas_offchain SET status='SUPERSEDED', issued_tx_id='tx' WHERE diploma_id='dip-aaaaaaaa'$$, '23514'); -- butuh replaced_by
 
--- pdf_blobs: sha256 must match bytes
+-- sha256 harus cocok sama isi pdf
 SELECT pg_temp.expect_fail($$INSERT INTO pdf_blobs (diploma_id, bytes, sha256) VALUES ('dip-aaaaaaaa', '\x25504446'::bytea, repeat('0',64))$$, '23514');
 INSERT INTO pdf_blobs (diploma_id, bytes, sha256) VALUES ('dip-aaaaaaaa', '\x25504446'::bytea, encode(sha256('\x25504446'::bytea),'hex'));
 
--- outbox: state CHECK, attestation required, one in-flight per diploma, challenge unique
+-- outbox: status, atestasi wajib, satu yang jalan per ijazah, challenge unik
 INSERT INTO issuance_outbox (diploma_id, challenge) VALUES ('dip-aaaaaaaa', 'ch-1');
 SELECT pg_temp.expect_fail($$UPDATE issuance_outbox SET state='BOGUS'$$, '23514');
 SELECT pg_temp.expect_fail($$UPDATE issuance_outbox SET state='ATTESTED'$$, '23514');
 SELECT pg_temp.expect_fail($$INSERT INTO issuance_outbox (diploma_id, challenge) VALUES ('dip-aaaaaaaa', 'ch-2')$$, '23505');
 SELECT pg_temp.expect_fail($$INSERT INTO issuance_outbox (diploma_id, challenge) VALUES ('dip-bbbbbbbb', 'ch-1')$$, '23505');
 UPDATE issuance_outbox SET state='ATTESTED', attestation='{"keyId":"k","payload":"p","signature":"s"}';
-SELECT pg_temp.expect_fail($$UPDATE issuance_outbox SET state='COMMITTED'$$, '23514'); -- needs tx_id
+SELECT pg_temp.expect_fail($$UPDATE issuance_outbox SET state='COMMITTED'$$, '23514'); -- butuh tx_id
 UPDATE issuance_outbox SET state='COMMITTED', tx_id='tx1';
--- after COMMITTED a new in-flight row is allowed again
+-- abis COMMITTED boleh ada operasi baru
 INSERT INTO issuance_outbox (diploma_id, challenge, operation) VALUES ('dip-aaaaaaaa', 'ch-3', 'REPLACE');
 
--- share tokens
+-- link berbagi
 SELECT pg_temp.expect_fail($$INSERT INTO share_tokens (token_hash, diploma_id, created_by_sub, expires_at) VALUES (decode(repeat('11',32),'hex'),'dip-aaaaaaaa','sub', now() - interval '1 hour')$$, '23514');
 SELECT pg_temp.expect_fail($$INSERT INTO share_tokens (token_hash, diploma_id, created_by_sub, expires_at) VALUES (decode(repeat('11',32),'hex'),'dip-aaaaaaaa','sub', now() + interval '800 hours')$$, '23514');
 SELECT pg_temp.expect_fail($$INSERT INTO share_tokens (token_hash, diploma_id, created_by_sub, expires_at) VALUES (decode('11','hex'),'dip-aaaaaaaa','sub', now() + interval '1 hour')$$, '23514');
 INSERT INTO share_tokens (token_hash, diploma_id, created_by_sub, expires_at) VALUES (decode(repeat('11',32),'hex'),'dip-aaaaaaaa','sub', now() + interval '1 hour');
 SELECT pg_temp.expect_fail($$INSERT INTO share_tokens (token_hash, diploma_id, created_by_sub, expires_at) VALUES (decode(repeat('11',32),'hex'),'dip-bbbbbbbb','sub', now() + interval '1 hour')$$, '23505');
 
--- audit: append via function, chain verifies, append-only enforced
+-- audit: nambah lewat fungsi, rantai valid, append-only
 SELECT append_verification_audit('anonymous', 'dip-aaaaaaaa', 'ITBMSP', 'VALID');
 SELECT append_verification_audit('a1b2c3d4e5f60718', 'dip-aaaaaaaa', 'ITBMSP', 'REVOKED');
 SELECT append_verification_audit('anonymous', 'unknown-id-1', 'ITBMSP', 'NOT_FOUND');
@@ -69,9 +69,9 @@ END $$;
 SELECT pg_temp.expect_fail($$UPDATE verification_audit SET verdict='VALID'$$, '23001');
 SELECT pg_temp.expect_fail($$DELETE FROM verification_audit$$, '23001');
 SELECT pg_temp.expect_fail($$TRUNCATE verification_audit CASCADE$$, '23001');
-SELECT pg_temp.expect_fail($$SELECT append_verification_audit('someone@example.com', 'dip-aaaaaaaa', 'ITBMSP', 'VALID')$$, '23514'); -- no e-mail-like actor
+SELECT pg_temp.expect_fail($$SELECT append_verification_audit('someone@example.com', 'dip-aaaaaaaa', 'ITBMSP', 'VALID')$$, '23514'); -- pelaku ga boleh mirip email
 SELECT pg_temp.expect_fail($$SELECT append_verification_audit('anonymous', 'dip-aaaaaaaa', 'ITBMSP', 'MAYBE')$$, '23514');
--- tampering (bypassing the trigger as superuser) is detected
+-- diubah diam diam (trigger dilewatin pake superuser) tetep ketauan
 ALTER TABLE verification_audit DISABLE TRIGGER verification_audit_append_only;
 UPDATE verification_audit SET verdict='INVALID' WHERE seq = (SELECT min(seq)+1 FROM verification_audit);
 ALTER TABLE verification_audit ENABLE TRIGGER verification_audit_append_only;
@@ -79,17 +79,18 @@ DO $$ BEGIN
     IF verify_audit_chain() IS DISTINCT FROM (SELECT min(seq)+1 FROM verification_audit) THEN RAISE EXCEPTION 'tamper not detected, got %', verify_audit_chain(); END IF;
 END $$;
 
--- anchors
+-- anchor
 INSERT INTO audit_anchors (seq, head_hash, count, tx_id) SELECT max(seq), (SELECT hash FROM verification_audit ORDER BY seq DESC LIMIT 1), count(*), 'txA' FROM verification_audit;
 SELECT pg_temp.expect_fail($$UPDATE audit_anchors SET tx_id='x'$$, '23001');
 SELECT pg_temp.expect_fail($$DELETE FROM audit_anchors$$, '23001');
 SELECT pg_temp.expect_fail($$INSERT INTO audit_anchors (seq, head_hash, count, tx_id) VALUES (999999, decode(repeat('00',32),'hex'), 1, 'x')$$, '23503');
 
--- erasure: blocked while in flight, then clears personal data but keeps the diploma record
+-- hapus data: ditahan kalo masih ada yang jalan, abis itu data pribadinya ilang tapi ijazahnya tetep
+-- ada
 INSERT INTO erasure_requests (diploma_id, requested_by_sub, requested_by_role) VALUES ('dip-aaaaaaaa', 'admin-sub', 'regulator-admin');
 SELECT pg_temp.expect_fail($$INSERT INTO erasure_requests (diploma_id, requested_by_sub, requested_by_role) VALUES ('dip-aaaaaaaa', 's', 'regulator-admin')$$, '23505');
 SELECT pg_temp.expect_fail($$UPDATE erasure_requests SET state='COMPLETED'$$, '23514');
-SELECT pg_temp.expect_fail($$SELECT erase_holder_offchain('dip-aaaaaaaa')$$, '55006'); -- REPLACE outbox row still DRAFT
+SELECT pg_temp.expect_fail($$SELECT erase_holder_offchain('dip-aaaaaaaa')$$, '55006'); -- outbox REPLACE masih DRAFT
 UPDATE issuance_outbox SET state='FAILED' WHERE state='DRAFT';
 DO $$ BEGIN
     IF erase_holder_offchain('dip-aaaaaaaa') <> 1 THEN RAISE EXCEPTION 'erase count'; END IF;

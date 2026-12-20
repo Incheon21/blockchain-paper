@@ -10,11 +10,7 @@ import (
 	"github.com/hyperledger/fabric-contract-api-go/v2/contractapi"
 )
 
-// RegulatorMSP is the governance organization. Only its identities with
-// role=governanceAdmin may register issuers and oracle keys, change the issuer
-// enabled flag, and anchor the audit log. It is a bootstrap constant that must
-// match the deployed network, so there is no "first caller becomes admin"
-// initializer to race for.
+// msp regulator ditulis langsung di kode biar ga ada celah "yang manggil duluan jadi admin"
 const RegulatorMSP = "RegulatorMSP"
 
 var (
@@ -22,32 +18,23 @@ var (
 	hashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
-// Application roles are custom CA-issued certificate attributes named "role".
-// They are separate from Fabric's infrastructure admin role.
+// isi atribut "role" di sertifikat, beda sama admin infrastruktur fabric
 const (
 	RoleRegistrar       = "registrar"
 	RoleIssuerAdmin     = "issuerAdmin"
 	RoleGovernanceAdmin = "governanceAdmin"
 )
 
-// AttestationTransientKey is the transient-map entry that carries the attestation
-// envelope JSON for IssueDiploma and ReplaceDiploma. Transient data is not part
-// of the transaction written to the ledger.
+// nama field transient buat atestasi. data transient ga ikut ditulis ke ledger
 const AttestationTransientKey = "attestation"
 
-// SmartContract exposes issuer governance, oracle keys, issuance, lifecycle,
-// read, verification, history and audit-anchor transactions.
 type SmartContract struct {
 	contractapi.Contract
 }
 
-// IssueDiploma records the hash of a finalized PDF. The caller must hold
-// role=registrar and belong to a registered, enabled issuer; it cannot choose
-// its issuer MSP. The transient map must carry an ISSUE attestation bound to
-// (caller MSP, diplomaID, documentHash) that says GRADUATED, was signed by one
-// of the issuer's registered, non-revoked oracle keys, is fresh against the
-// transaction timestamp, and uses a challenge not seen before. The holder
-// pseudonym in the attestation must not already own an ACTIVE diploma.
+// nyatet hash ijazah. yang manggil harus registrar dari penerbit aktif, msp-nya diambil dari
+// identitas. atestasinya harus ISSUE buat ijazah ini, GRADUATED, kuncinya terdaftar, masih baru,
+// challenge belum kepake, dan pemegangnya belum punya ijazah aktif
 func (s *SmartContract) IssueDiploma(ctx contractapi.TransactionContextInterface, diplomaID, documentHash string) (*Diploma, error) {
 	mspID, err := requireEnabledIssuer(ctx, RoleRegistrar)
 	if err != nil {
@@ -94,13 +81,9 @@ func (s *SmartContract) IssueDiploma(ctx contractapi.TransactionContextInterface
 	return diploma, nil
 }
 
-// RevokeDiploma marks one of the caller's own active diplomas as revoked and
-// frees its holder slot. The issuer is derived from the caller's identity; a
-// university cannot revoke another issuer's records. The reason must come from
-// the allowlist; detailed explanations stay off-chain.
+// nyabut ijazah sendiri sekaligus ngosongin slot pemegangnya. alasan detail disimpen off-chain
 func (s *SmartContract) RevokeDiploma(ctx contractapi.TransactionContextInterface, diplomaID, reasonCode string) (*Diploma, error) {
-	// Revocation stays available to a disabled issuer: disabling stops new
-	// issuance but must not stop an organization from withdrawing its records.
+	// penerbit nonaktif tetep boleh nyabut, yang dilarang cuma nerbitin baru
 	mspID, err := requireRole(ctx, RoleIssuerAdmin)
 	if err != nil {
 		return nil, err
@@ -142,15 +125,10 @@ func (s *SmartContract) RevokeDiploma(ctx contractapi.TransactionContextInterfac
 	return diploma, nil
 }
 
-// ReplaceDiploma atomically supersedes one of the caller's active diplomas and
-// creates its replacement. Both records are linked and the new one has
-// version old+1. Only ACTIVE originals can be replaced; a revoked diploma needs
-// a fresh issuance under the university's own approval process. The transient
-// map must carry an ISSUE attestation for (newDiplomaID, newDocumentHash) whose
-// holderRef equals the old record's holder, so a replacement cannot move a
-// diploma to another person.
+// ganti ijazah aktif sama versi baru, dua record-nya saling nunjuk. holderRef di atestasi baru harus
+// sama kaya pemegang lama biar ijazahnya ga pindah orang
 func (s *SmartContract) ReplaceDiploma(ctx contractapi.TransactionContextInterface, oldDiplomaID, newDiplomaID, newDocumentHash, reasonCode string) (*Diploma, error) {
-	// Replacement creates a new active diploma, so the issuer must be enabled.
+	// ganti ijazah itu nerbitin baru juga, jadi penerbitnya harus aktif
 	mspID, err := requireEnabledIssuer(ctx, RoleIssuerAdmin)
 	if err != nil {
 		return nil, err
@@ -230,18 +208,13 @@ func (s *SmartContract) ReplaceDiploma(ctx contractapi.TransactionContextInterfa
 	return replacement, nil
 }
 
-// ReadDiploma returns a record to a caller allowed to query this Fabric channel.
-// A public website will need a backend with a Fabric identity.
 func (s *SmartContract) ReadDiploma(ctx contractapi.TransactionContextInterface, issuerMSP, diplomaID string) (*Diploma, error) {
 	_, diploma, err := getDiploma(ctx, issuerMSP, diplomaID)
 	return diploma, err
 }
 
-// VerifyDiploma reports what the registry knows about a presented file, as
-// separate facts. It does not return an overall "valid" verdict: whether the
-// holder actually graduated is outside the ledger and is the job of the signed
-// attestation. An unknown record returns found=false rather than an error;
-// malformed input returns an error.
+// balikin fakta satu satu, bukan putusan "valid". lulus atau engganya itu urusan atestasi. kalo ga
+// ketemu balikin found=false, bukan error
 func (s *SmartContract) VerifyDiploma(ctx contractapi.TransactionContextInterface, issuerMSP, diplomaID, candidateHash string) (*RegistryVerification, error) {
 	if !hashPattern.MatchString(candidateHash) {
 		return nil, coded(CodeBadArgument, "candidateHash must be a lowercase SHA-256 hex digest")
@@ -272,9 +245,7 @@ func (s *SmartContract) VerifyDiploma(ctx contractapi.TransactionContextInterfac
 	return result, nil
 }
 
-// GetDiplomaHistory returns every committed modification of one diploma record,
-// oldest first. It uses Fabric's key history, which the peer must have enabled
-// (the default). Run it as an evaluate, not as a submitted transaction.
+// riwayat dari yang paling lama, pake key history fabric. panggil lewat evaluate aja
 func (s *SmartContract) GetDiplomaHistory(ctx contractapi.TransactionContextInterface, issuerMSP, diplomaID string) ([]*HistoryEntry, error) {
 	key, err := diplomaKey(ctx, issuerMSP, diplomaID)
 	if err != nil {
@@ -321,7 +292,7 @@ func diplomaKey(ctx contractapi.TransactionContextInterface, issuerMSP, diplomaI
 	return key, nil
 }
 
-// requireRole returns the caller's MSP ID after checking its role attribute.
+// cek role, terus balikin msp pemanggil
 func requireRole(ctx contractapi.TransactionContextInterface, role string) (string, error) {
 	mspID, err := ctx.GetClientIdentity().GetMSPID()
 	if err != nil {
@@ -342,10 +313,8 @@ func parseReasonCode(value string) (ReasonCode, error) {
 	}
 }
 
-// txTime returns the transaction timestamp. It is proposal metadata supplied by
-// the client and endorsed identically by every endorser, which is what makes it
-// usable as a deterministic clock. It is not a trusted time source: a client can
-// pick any timestamp, which is why attestations are also single-use.
+// timestamp transaksi sama di semua endorser jadi aman dipake buat jam. tapi yang ngisi client,
+// makanya challenge juga harus sekali pake
 func txTime(ctx contractapi.TransactionContextInterface) (time.Time, error) {
 	timestamp, err := ctx.GetStub().GetTxTimestamp()
 	if err != nil {
@@ -360,8 +329,6 @@ func txTime(ctx contractapi.TransactionContextInterface) (time.Time, error) {
 	return timestamp.AsTime().UTC(), nil
 }
 
-// txMetadata returns the transaction timestamp in UTC RFC3339 and the
-// transaction ID.
 func txMetadata(ctx contractapi.TransactionContextInterface) (string, string, error) {
 	t, err := txTime(ctx)
 	if err != nil {
@@ -410,9 +377,8 @@ func putDiploma(ctx contractapi.TransactionContextInterface, key string, diploma
 	return nil
 }
 
-// putNewDiploma writes a freshly created diploma and pins its state-based
-// endorsement policy to AND(issuer peer, Regulator peer). The policy applies to
-// every later write of the key (revoke, replace).
+// simpen ijazah baru plus policy per key: AND(peer penerbit, peer regulator), berlaku juga pas cabut
+// atau ganti
 func putNewDiploma(ctx contractapi.TransactionContextInterface, key string, diploma *Diploma) error {
 	if err := putDiploma(ctx, key, diploma); err != nil {
 		return err

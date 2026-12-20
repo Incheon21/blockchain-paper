@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Register the oracle's public key(s) on the ledger for an issuer, as the Regulator
-# (identity regulator-governanceAdmin, endorsed by the Regulator and the issuer's peers).
-# The keys come from the running oracle's GET /keys; also registers the issuer if needed.
+# daftarin kunci publik oracle ke ledger sebagai regulator. kuncinya diambil dari GET /keys,
+# penerbitnya sekalian didaftarin kalo belum ada.
 #
-# Usage: native-fabric/register-oracle-key.sh [issuerMSP ...]      (default: ITBMSP UnivBMSP)
-#   ORACLE_URL  oracle base URL (default http://localhost:8090)
+# cara pake: native-fabric/register-oracle-key.sh [issuerMSP ...]      (default: ITBMSP UnivBMSP)
+#   ORACLE_URL  alamat oracle (default http://localhost:8090)
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
@@ -21,8 +20,8 @@ for msp in "$@"; do
   org="$(org_of_msp "$msp")"
   if ! cc_query regulator regulator-governanceAdmin "$(ctor ReadIssuer "$msp")" 2>&1 | grep -q '"mspId"'; then
     log "registering issuer $msp"
-    cc_invoke regulator regulator-governanceAdmin "regulator $org" "$(ctor RegisterIssuer "$msp")" >/dev/null \
-      || die "RegisterIssuer $msp failed"
+    cc_invoke regulator regulator-governanceAdmin "regulator $org" "$(ctor RegisterIssuer "$msp")" >/dev/null ||
+      die "RegisterIssuer $msp failed"
   fi
   while read -r keyid pub; do
     [ -n "$keyid" ] || continue
@@ -31,8 +30,11 @@ for msp in "$@"; do
       continue
     fi
     log "registering oracle key $keyid for $msp (Regulator governanceAdmin)"
-    out="$(cc_invoke regulator regulator-governanceAdmin "regulator $org" "$(ctor RegisterOracleKey "$msp" "$keyid" "$pub")")" \
-      || { printf '%s\n' "$out" | sed 's/^/    /' >&2; die "RegisterOracleKey $msp/$keyid failed"; }
+    out="$(cc_invoke regulator regulator-governanceAdmin "regulator $org" "$(ctor RegisterOracleKey "$msp" "$keyid" "$pub")")" ||
+      {
+        printf '%s\n' "$out" | sed 's/^/    /' >&2
+        die "RegisterOracleKey $msp/$keyid failed"
+      }
     info "registered; check: make native-fabric-inspect ARGS=blocks"
-  done <<< "$pairs"
+  done <<<"$pairs"
 done

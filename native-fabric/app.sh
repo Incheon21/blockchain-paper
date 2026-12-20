@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Run the off-chain services of the demo as native processes next to the native Fabric network:
-# siakad-mock (8091), the real oracle (8090), the throwaway JWKS/token helper (8180) and the Go backend (8080).
-# The backend uses the REAL Fabric Gateway client (FABRIC_MOCK unset) against native-fabric/run/organizations.
+# jalanin service di luar ledger: siakad-mock (8091), oracle (8090), pembuat token (8180), backend (8080).
+# backend-nya pake fabric gateway asli, sertifikatnya dari native-fabric/run/organizations.
 #
-#   app.sh up      build, start, wait for health, register the oracle key on the ledger (as the Regulator)
-#   app.sh down    stop exactly the processes started here
+#   app.sh up      build, nyalain, tunggu sehat, daftarin kunci oracle ke ledger
+#   app.sh down    matiin proses yang dinyalain dari sini
 #   app.sh status
+#   app.sh token <role> [msp] [nim]   print token buat tes
+#                  (role: regulator-admin institution-registrar institution-admin student)
 #
-# DEV_AUTH_DEMO=1 app.sh up   (used by native-fabric/demo.sh) skips the token helper and runs the backend with
-#   DEV_AUTH=1 (passwordless persona login) in front of the REAL ledger, on loopback only, plus the SIAKAD /demo panel.
-#   app.sh token <role> [msp] [nim]   print a test bearer token (roles: regulator-admin institution-registrar institution-admin student)
+# DEV_AUTH_DEMO=1 app.sh up (dipake demo.sh): login tanpa password plus panel siakad, tanpa pembuat token
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
@@ -19,7 +18,7 @@ SVC="siakad oracle tokens backend"
 SIAKAD_KEY=dev-siakad-key-change-me
 DEV_AUTH_DEMO="${DEV_AUTH_DEMO:-}"
 FRONTEND_PORT="${FRONTEND_PORT:-5173}"
-build() { # NAME DIR PKG
+build() { # NAMA FOLDER PACKAGE
   if [ ! -x "$BIN_DIR/$1" ] || [ -n "$(find "$REPO_DIR/$2" -name '*.go' -newer "$BIN_DIR/$1" 2>/dev/null | head -1)" ]; then
     log "building $1"
     (cd "$REPO_DIR/$2" && go build -o "$BIN_DIR/$1" "$3") || die "build of $1 failed"
@@ -46,7 +45,10 @@ cmd_up() {
   [ -n "$DEV_AUTH_DEMO" ] || wait_for tokens 20 http_ok http://127.0.0.1:8180/jwks || die "token helper did not start"
   ORACLE_URL=http://127.0.0.1:8090 bash "$NF_DIR/register-oracle-key.sh" ITBMSP UnivBMSP
   # shellcheck disable=SC1091
-  ( set -a; . "$NF_DIR/backend.env.example"; set +a
+  (
+    set -a
+    . "$NF_DIR/backend.env.example"
+    set +a
     export LISTEN_ADDR=127.0.0.1:8080
     if [ -n "$DEV_AUTH_DEMO" ]; then
       unset OIDC_ISSUER OIDC_AUDIENCE OIDC_JWKS_URL
@@ -55,7 +57,8 @@ cmd_up() {
       export RATE_LIMIT_PER_MINUTE=600 AUDIT_ANCHOR_INTERVAL=5m
     fi
     cd "$REPO_DIR/backend"
-    start_proc backend GOMEMLIMIT=192MiB -- "$BIN_DIR/backend" )
+    start_proc backend GOMEMLIMIT=192MiB -- "$BIN_DIR/backend"
+  )
   wait_for backend 30 http_ok http://127.0.0.1:8080/healthz || die "backend did not become healthy (see $LOG_DIR/backend.log)"
   cat >&2 <<DONE
 
@@ -68,7 +71,10 @@ DONE
 
 cmd_down() {
   local n
-  for n in backend tokens oracle siakad; do stop_proc "$n"; info "stopped $n"; done
+  for n in backend tokens oracle siakad; do
+    stop_proc "$n"
+    info "stopped $n"
+  done
 }
 
 cmd_status() { mem_report; }
@@ -83,6 +89,9 @@ case "${1:-}" in
   up) cmd_up ;;
   down) cmd_down ;;
   status) cmd_status ;;
-  token) shift; cmd_token "$@" ;;
-  *) sed -n '2,11p' "${BASH_SOURCE[0]}" ;;
+  token)
+    shift
+    cmd_token "$@"
+    ;;
+  *) sed -n '2,/^set /{/^#/p;}' "${BASH_SOURCE[0]}" ;;
 esac

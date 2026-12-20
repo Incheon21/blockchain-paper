@@ -40,7 +40,11 @@ describe('RequireRole', () => {
   });
 
   it('shows a loading state, not the page, while the session is being restored', () => {
-    renderApp(guarded, { path: '/regulator', route: '/regulator', auth: fakeAuth(['regulator-admin'], { status: 'loading', user: null }) });
+    renderApp(guarded, {
+      path: '/regulator',
+      route: '/regulator',
+      auth: fakeAuth(['regulator-admin'], { status: 'loading', user: null }),
+    });
     expect(screen.getByRole('status')).toBeInTheDocument();
     expect(screen.queryByText('SECRET REGULATOR PAGE')).not.toBeInTheDocument();
   });

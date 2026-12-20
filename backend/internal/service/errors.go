@@ -5,9 +5,7 @@ import (
 	"fmt"
 )
 
-// Rejection is a business-rule refusal by the oracle pipeline or the
-// chaincode. Code is a chaincode code (E_*) when the chaincode refused;
-// Reason is the oracle's unsigned hint (OK, CLAIMS_MISMATCH, ...), if any.
+// ditolak oracle atau chaincode. Code diisi kalo chaincode yang nolak, Reason dari oracle
 type Rejection struct {
 	Code    string
 	Reason  string
@@ -16,8 +14,7 @@ type Rejection struct {
 
 func (e *Rejection) Error() string { return fmt.Sprintf("%s: %s", e.Code, e.Message) }
 
-// ErrUnavailable means the ledger or oracle could not be reached; the work is
-// recoverable from the outbox.
+// ledger atau oracle ga bisa diakses, kerjaannya masih bisa dilanjut dari outbox
 type ErrUnavailable struct {
 	Dependency string
 	DiplomaID  string
@@ -27,14 +24,14 @@ type ErrUnavailable struct {
 func (e *ErrUnavailable) Error() string { return e.Dependency + " unavailable: " + e.Err.Error() }
 func (e *ErrUnavailable) Unwrap() error { return e.Err }
 
-// Sentinel errors mapped to HTTP statuses by the API layer.
+// dipetain ke status http di api
 var (
 	ErrForbidden = errors.New("forbidden")
 	ErrNotFound  = errors.New("not found")
 	ErrConflict  = errors.New("conflict")
 )
 
-// ConflictError carries a message for 409 responses.
+// buat respon 409
 type ConflictError struct{ Msg string }
 
 func (e *ConflictError) Error() string   { return e.Msg }

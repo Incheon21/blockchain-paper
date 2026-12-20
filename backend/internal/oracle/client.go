@@ -1,6 +1,4 @@
-// Package oracle is the backend's REST client for the academic oracle
-// (contracts/oracle.openapi.yaml) plus an in-process simulation used by
-// ORACLE_MOCK=1 and tests.
+// package oracle itu client ke oracle akademik, plus versi simulasinya buat ORACLE_MOCK=1 sama tes.
 package oracle
 
 import (
@@ -18,11 +16,9 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/model"
 )
 
-// ErrUnavailable means the oracle (or SIAKAD behind it) could not answer.
-// Callers must never turn this into "not graduated".
+// oracle atau siakad-nya ga bisa jawab, jangan pernah dianggap "belum lulus"
 var ErrUnavailable = errors.New("oracle unavailable")
 
-// RejectedError is a 4xx from the oracle (bad request, bad API key).
 type RejectedError struct {
 	Status int
 	Msg    string
@@ -32,23 +28,18 @@ func (e *RejectedError) Error() string {
 	return fmt.Sprintf("oracle rejected request (%d): %s", e.Status, e.Msg)
 }
 
-// IsHardError reports whether err is an oracle answer that must not be
-// mistaken for an outage: any 4xx except 401 (409 diplomaId bound to another
-// holder or issuer, 413 body too large, 400/422 malformed). A 401 means the
-// backend's API key is wrong, which is operational, so it is treated like an
-// outage (never a verdict about the holder).
+// 4xx yang bukan gangguan sementara (409, 413, 400, 422). 401 ga termasuk soalnya itu api key kita
+// yang salah, jadi dianggap oracle mati
 func IsHardError(err error) bool {
 	var rej *RejectedError
 	return errors.As(err, &rej) && rej.Status != http.StatusUnauthorized
 }
 
-// Purposes.
 const (
 	PurposeIssue  = "ISSUE"
 	PurposeVerify = "VERIFY"
 )
 
-// Request is the POST /attest body.
 type Request struct {
 	Purpose        string        `json:"purpose"`
 	IssuerMSP      string        `json:"issuerMSP"`
@@ -58,40 +49,33 @@ type Request struct {
 	Claims         *model.Claims `json:"claims,omitempty"`
 }
 
-// Response is the POST /attest answer. Envelope holds the raw signed envelope
-// JSON, to be checked by attestation.Verifier. AcademicStatus and Reason are
-// unsigned hints and must not be trusted.
+// Envelope harus dicek pake attestation.Verifier. AcademicStatus sama Reason ga ditandatangani,
+// jangan dipercaya
 type Response struct {
 	Envelope       json.RawMessage `json:"envelope"`
 	AcademicStatus string          `json:"academicStatus"`
 	Reason         string          `json:"reason,omitempty"`
 }
 
-// Key is one entry of GET /keys.
 type Key struct {
 	KeyID     string `json:"keyId"`
 	PublicKey string `json:"publicKey"`
 }
 
-// Client talks to the oracle.
 type Client interface {
 	Attest(ctx context.Context, req Request) (*Response, error)
 	Keys(ctx context.Context) ([]Key, error)
-	// DeleteHolder erases the oracle's stored binding for (issuerMSP, diplomaID)
-	// (DELETE /holders/{issuerMSP}/{diplomaId}). It is idempotent. This
-	// endpoint is an extension that contracts/oracle.openapi.yaml does not
-	// list yet.
+	// hapus binding yang disimpen oracle, aman diulang. endpoint ini belum ada di
+	// contracts/oracle.openapi.yaml
 	DeleteHolder(ctx context.Context, issuerMSP, diplomaID string) error
 }
 
-// HTTPClient is the REST implementation.
 type HTTPClient struct {
 	BaseURL string
 	APIKey  string
 	HTTP    *http.Client
 }
 
-// NewHTTPClient builds a client with a bounded timeout.
 func NewHTTPClient(baseURL, apiKey string, timeout time.Duration) *HTTPClient {
 	return &HTTPClient{BaseURL: strings.TrimRight(baseURL, "/"), APIKey: apiKey, HTTP: &http.Client{Timeout: timeout}}
 }
@@ -146,7 +130,6 @@ func truncate(s string, n int) string {
 	return s
 }
 
-// Attest implements Client.
 func (c *HTTPClient) Attest(ctx context.Context, req Request) (*Response, error) {
 	var out Response
 	if err := c.do(ctx, http.MethodPost, "/attest", req, true, &out); err != nil {
@@ -158,12 +141,10 @@ func (c *HTTPClient) Attest(ctx context.Context, req Request) (*Response, error)
 	return &out, nil
 }
 
-// DeleteHolder implements Client.
 func (c *HTTPClient) DeleteHolder(ctx context.Context, issuerMSP, diplomaID string) error {
 	return c.do(ctx, http.MethodDelete, "/holders/"+url.PathEscape(issuerMSP)+"/"+url.PathEscape(diplomaID), nil, true, nil)
 }
 
-// Keys implements Client.
 func (c *HTTPClient) Keys(ctx context.Context) ([]Key, error) {
 	var out []Key
 	if err := c.do(ctx, http.MethodGet, "/keys", nil, false, &out); err != nil {

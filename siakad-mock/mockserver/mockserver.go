@@ -1,8 +1,7 @@
-// Package mockserver is a synthetic SIAKAD (academic information system) used
-// for the diploma-verification prototype. It implements the REST contract in
-// contracts/siakad.openapi.yaml plus a small admin API for demos.
+// package mockserver itu siakad tiruan sesuai contracts/siakad.openapi.yaml, plus api admin kecil
+// buat demo.
 //
-// All data is synthetic. NIM and names are never written to logs.
+// datanya sintetis semua. nim sama nama ga pernah masuk log.
 package mockserver
 
 import (
@@ -20,15 +19,13 @@ import (
 	"time"
 )
 
-// Student statuses defined by the SIAKAD contract.
 const (
 	StatusGraduated = "GRADUATED"
 	StatusActive    = "ACTIVE_STUDENT"
 	StatusWithdrawn = "WITHDRAWN"
 )
 
-// Student is one seed record. Institution and Note are not part of the API
-// response.
+// Institution sama Note ga ikut di respon api
 type Student struct {
 	Institution       string  `json:"institution"`
 	NIM               string  `json:"nim"`
@@ -40,7 +37,7 @@ type Student struct {
 	Note              string  `json:"note,omitempty"`
 }
 
-// graduation is the response body of GET /students/{nim}/graduation.
+// isi respon GET /students/{nim}/graduation
 type graduation struct {
 	NIM               string  `json:"nim"`
 	Name              string  `json:"name"`
@@ -56,26 +53,19 @@ type seedFile struct {
 
 var nimPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,32}$`)
 
-// Config configures a Server.
 type Config struct {
-	APIKey string // required
-	// SeedPath is the JSON seed file reloaded by POST /admin/reload.
+	APIKey string // wajib
+	// file json, dibaca ulang pas POST /admin/reload
 	SeedPath string
-	// Institution, when non-empty, restricts this instance to the students of
-	// one institution (for example ITBMSP), so two instances can play two
-	// separate institutions. Empty serves every institution.
+	// kalo diisi cuma layanin mahasiswa satu institusi, jadi bisa jalanin dua instance
 	Institution string
-	// DemoPanel serves the control panel at GET /demo and the student list at
-	// GET /demo/students. DEMO ONLY: the page embeds the API key, so this must
-	// never be enabled outside a throwaway demo stack (cmd gate: SIAKAD_DEMO_PANEL=1).
+	// buka GET /demo sama /demo/students. halamannya ada api key-nya, jangan dinyalain di luar demo
 	DemoPanel bool
-	// DemoOrigins are browser origins (for example http://localhost:5173) allowed to read GET /demo/students with
-	// the API key, so the demo frontend can offer "fill the form from SIAKAD". Demo panel only.
+	// origin yang boleh baca /demo/students, buat fitur "isi dari siakad"
 	DemoOrigins []string
 	Logger      *slog.Logger
 }
 
-// Server holds the in-memory student table.
 type Server struct {
 	cfg     Config
 	keyHash [32]byte
@@ -83,11 +73,10 @@ type Server struct {
 
 	mu       sync.RWMutex
 	students map[string]Student
-	seed     map[string]Student   // as loaded; used by the demo panel to restore graduation data
-	refs     map[string][]DemoRef // demo panel only: sample diplomas per NIM, pushed by the demo seed; survives /admin/reload
+	seed     map[string]Student   // data awal, buat balikin data kelulusan dari panel
+	refs     map[string][]DemoRef // ijazah contoh per nim dari demo-seed, ga ilang pas reload
 }
 
-// New builds a server from the seed file at cfg.SeedPath.
 func New(cfg Config) (*Server, error) {
 	if cfg.APIKey == "" {
 		return nil, errors.New("mockserver: API key is required")
@@ -102,7 +91,7 @@ func New(cfg Config) (*Server, error) {
 	return s, nil
 }
 
-// NewFromStudents builds a server from in-memory records (tests).
+// buat tes
 func NewFromStudents(apiKey string, students []Student) (*Server, error) {
 	if apiKey == "" {
 		return nil, errors.New("mockserver: API key is required")
@@ -115,7 +104,7 @@ func NewFromStudents(apiKey string, students []Student) (*Server, error) {
 	return s, nil
 }
 
-// Reload re-reads the seed file, discarding admin changes.
+// baca ulang seed, perubahan dari admin ilang
 func (s *Server) Reload() error {
 	raw, err := os.ReadFile(s.cfg.SeedPath)
 	if err != nil {
@@ -158,7 +147,6 @@ func (s *Server) load(list []Student) error {
 	return nil
 }
 
-// Handler returns the HTTP handler.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -195,7 +183,7 @@ type statusRecorder struct {
 
 func (r *statusRecorder) WriteHeader(c int) { r.code = c; r.ResponseWriter.WriteHeader(c) }
 
-// logging logs the route pattern (never the concrete path, which holds a NIM).
+// yang di-log cuma pola route, path aslinya ada nim
 func (s *Server) logging(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -255,7 +243,7 @@ func (s *Server) putStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	st.Status = u.Status
 	if u.Status == StatusGraduated {
-		// Keep existing graduation data unless the caller supplies new values.
+		// data kelulusan lama dipertahanin kecuali dikasih yang baru
 		if u.GraduationDate != nil {
 			st.GraduationDate = u.GraduationDate
 		}

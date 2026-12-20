@@ -1,15 +1,15 @@
--- 0007_erasure_requests: right-to-erasure workflow (UU PDP). Holds NO personal data (no NIM, no name).
---   REQUESTED -> CHAIN_PURGED -> COMPLETED      (REJECTED / FAILED are terminal-ish; FAILED may be retried by the backend)
+-- permintaan hapus data (uu pdp), ga nyimpen nim atau nama
+--   REQUESTED -> CHAIN_PURGED -> COMPLETED   (bisa juga REJECTED / FAILED, yang FAILED boleh diulang)
 
 CREATE TABLE erasure_requests (
     id                bigserial   PRIMARY KEY,
     diploma_id        text        NOT NULL REFERENCES diplomas_offchain (diploma_id),
-    requested_by_sub  text        NOT NULL,   -- Keycloak sub of the regulator/institution admin
+    requested_by_sub  text        NOT NULL,   -- sub keycloak admin regulator/institusi
     requested_by_role text        NOT NULL,
-    reason            text,                    -- free text must not contain personal data; UI should warn
+    reason            text,                    -- jangan diisi data pribadi
     state             text        NOT NULL DEFAULT 'REQUESTED',
-    purge_tx_id       text,                    -- PurgeHolder transaction id
-    reject_reason     text,                    -- e.g. legal retention obligation
+    purge_tx_id       text,                    -- tx id PurgeHolder
+    reject_reason     text,                    -- misalnya kewajiban nyimpen arsip
     last_error        text,
     requested_at      timestamptz NOT NULL DEFAULT now(),
     completed_at      timestamptz,
@@ -26,12 +26,9 @@ CREATE INDEX erasure_requests_state_idx ON erasure_requests (state, requested_at
 CREATE TRIGGER erasure_requests_set_updated_at BEFORE UPDATE ON erasure_requests
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- Atomic off-chain erasure for the holder of a diploma. Call AFTER the on-chain PurgeHolder committed
--- (or in the same unit of work as the state change to CHAIN_PURGED/COMPLETED).
--- Effects: delete PDFs and share tokens of every diploma of that holder, delete finished outbox rows,
--- delete the graduates row (diplomas_offchain.nim becomes NULL via FK), stamp erased_at.
--- Diploma records themselves (hash, status, tx ids, versions) are kept so verification keeps working.
--- Returns the number of diplomas affected. Raises if an issuance is still in flight.
+-- hapus semua data off-chain satu pemegang, panggil ABIS PurgeHolder commit.
+-- pdf, link berbagi, outbox, sama data lulusannya dihapus. catatan ijazahnya tetep ada biar masih bisa diverifikasi.
+-- balikin jumlah ijazah yang kena, error kalo masih ada penerbitan yang jalan
 CREATE OR REPLACE FUNCTION erase_holder_offchain(p_diploma_id text) RETURNS integer
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -43,7 +40,7 @@ BEGIN
         RAISE EXCEPTION 'diploma % not found', p_diploma_id USING ERRCODE = 'no_data_found';
     END IF;
     IF v_nim IS NULL THEN
-        -- already erased: idempotent
+        -- udah pernah dihapus
         UPDATE diplomas_offchain SET erased_at = COALESCE(erased_at, now()) WHERE diploma_id = p_diploma_id;
         RETURN 0;
     END IF;
@@ -55,7 +52,7 @@ BEGIN
     DELETE FROM share_tokens WHERE diploma_id = ANY (v_ids);
     DELETE FROM issuance_outbox WHERE diploma_id = ANY (v_ids);
     UPDATE diplomas_offchain SET erased_at = now() WHERE diploma_id = ANY (v_ids);
-    DELETE FROM graduates WHERE nim = v_nim;   -- FK sets diplomas_offchain.nim to NULL
+    DELETE FROM graduates WHERE nim = v_nim;   -- fk bikin diplomas_offchain.nim jadi NULL
     RETURN COALESCE(array_length(v_ids, 1), 0);
 END;
 $$;

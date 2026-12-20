@@ -1,9 +1,7 @@
-// Command diploma-registry runs the diploma registry chaincode.
+// command diploma-registry jalanin chaincode ijazah.
 //
-// With CHAINCODE_SERVER_ADDRESS and CHAINCODE_ID set it runs as an external
-// chaincode server (Chaincode-as-a-Service): the peer dials this process. With
-// neither set it starts the classic way, where the peer launches it and passes
-// CORE_PEER_* settings.
+// kalo CHAINCODE_SERVER_ADDRESS sama CHAINCODE_ID diisi, jalannya jadi server sendiri (ccaas) dan
+// peer yang nyambung ke sini. kalo dua duanya kosong, dijalanin peer kaya biasa.
 package main
 
 import (
@@ -43,12 +41,8 @@ func main() {
 	}
 }
 
-// tlsFromEnv reads the chaincode server's TLS settings. TLS is on unless
-// CHAINCODE_TLS_DISABLED=true. When on, CHAINCODE_TLS_KEY_FILE and
-// CHAINCODE_TLS_CERT_FILE are required; CHAINCODE_CLIENT_CA_CERT_FILE, when
-// set, makes the server require a client certificate signed by that CA (the
-// peer's), which is the recommended setup. The matching connection.json
-// fields are in ccaas/.
+// tls nyala kecuali CHAINCODE_TLS_DISABLED=true. kalo nyala, file key sama cert wajib ada.
+// CHAINCODE_CLIENT_CA_CERT_FILE opsional, kalo diisi peer-nya harus pake sertifikat client
 func tlsFromEnv(getenv func(string) string) (shim.TLSProperties, error) {
 	if strings.EqualFold(getenv("CHAINCODE_TLS_DISABLED"), "true") {
 		return shim.TLSProperties{Disabled: true}, nil

@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: SIAKAD graduation lookup (the REST contract an institution must expose, FR-11 / NFR-09)
+  title: SIAKAD graduation lookup (the REST contract an institution must expose)
   version: "1.0"
 servers: [{url: "http://localhost:8091"}]
 security: [{apiKey: []}]

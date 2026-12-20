@@ -9,36 +9,26 @@ import (
 	"github.com/hyperledger/fabric-contract-api-go/v2/contractapi"
 )
 
-// Freshness policy applied against the transaction timestamp. Same numbers as
-// attestation.DefaultPolicy (MaxAge 5m, ClockSkew 1m), fixed here so a change to
-// a library default cannot silently change endorsement behavior.
+// umur atestasi dihitung dari timestamp transaksi. angkanya ditulis di sini biar perubahan default
+// library ga diem diem ngubah endorsement
 const (
 	attestationMaxAge    = 5 * time.Minute
 	attestationClockSkew = time.Minute
 )
 
-// verifiedAttestation is what an accepted ISSUE attestation contributes to a
-// transaction. holderRef is used for the PDC only and must never be written to
-// public state or events.
+// hasil atestasi ISSUE yang lolos. holderRef cuma buat private data, jangan ditulis ke state publik
+// atau event
 type verifiedAttestation struct {
 	holderRef string
 	digest    string
 	challenge string
 }
 
-// verifyIssueAttestation checks the attestation in the transient map against
-// (mspID, diplomaID, documentHash) and returns its holder pseudonym and digest.
+// cek atestasi dari transient map. kunci dari ledger, waktu dari timestamp transaksi, challenge
+// harus belum pernah dipake. fungsi ini ga nulis apa apa.
 //
-// Keys come from the ledger, time from the transaction timestamp, and the
-// challenge must not have been stored by an earlier transaction. It writes
-// nothing; the caller stores the challenge with consumeChallenge once every
-// other check has passed.
-//
-// The chaincode did not choose the challenge, so it reads the claimed value
-// from the envelope (attestation.PeekChallenge) to build the request.
-// attestation.Verify then authenticates the payload, and single use is enforced
-// through the stored challenge. That the oracle echoed a challenge the backend
-// generated for this request is the backend's check, not the chaincode's.
+// challenge-nya bukan chaincode yang milih, jadi nilainya diintip dari envelope dulu baru dicek
+// sama attestation.Verify.
 func verifyIssueAttestation(ctx contractapi.TransactionContextInterface, mspID, diplomaID, documentHash string) (*verifiedAttestation, error) {
 	transient, err := ctx.GetStub().GetTransient()
 	if err != nil {
@@ -88,9 +78,7 @@ func verifyIssueAttestation(ctx contractapi.TransactionContextInterface, mspID, 
 	return &verifiedAttestation{holderRef: res.HolderRef, digest: res.PayloadDigest, challenge: challenge}, nil
 }
 
-// consumeChallenge records the challenge as used, with the transaction ID as
-// value, so later transactions (and Fabric's MVCC check for concurrent ones)
-// reject it.
+// catet challenge udah kepake. transaksi barengan juga ketahan sama mvcc
 func (a *verifiedAttestation) consumeChallenge(ctx contractapi.TransactionContextInterface, txID string) error {
 	if err := ctx.GetStub().PutState(challengeKey(ctx, a.challenge), []byte(txID)); err != nil {
 		return internal("write challenge: %w", err)
@@ -99,8 +87,7 @@ func (a *verifiedAttestation) consumeChallenge(ctx contractapi.TransactionContex
 }
 
 func challengeKey(ctx contractapi.TransactionContextInterface, challenge string) string {
-	// The challenge is validated hex before this is called, so key creation
-	// cannot fail on content; a failure would be a stub fault.
+	// challenge udah dicek hex, jadi harusnya key-nya ga mungkin gagal dibikin
 	key, err := ctx.GetStub().CreateCompositeKey("challenge", []string{challenge})
 	if err != nil {
 		panic("create challenge key: " + err.Error())
@@ -108,7 +95,6 @@ func challengeKey(ctx contractapi.TransactionContextInterface, challenge string)
 	return key
 }
 
-// trustLedgerKeys loads the issuer's registered, non-revoked oracle keys.
 func trustLedgerKeys(ctx contractapi.TransactionContextInterface, v *attestation.Verifier, issuerMSP string) error {
 	keys, err := listOracleKeys(ctx, issuerMSP)
 	if err != nil {

@@ -41,7 +41,7 @@ paths:
                   properties: {name: {type: string}, nim: {type: string}, program: {type: string}, graduationDate: {type: string, format: date}, certificateNumber: {type: string}}
       responses:
         "200":
-          description: Signed envelope (see contracts/attestation-v2.md). Unknown student / mismatch still returns 200 with a signed NO_RECORD or NOT_GRADUATED status; only transport or SIAKAD failures are errors.
+          description: Signed envelope (see README.md). Unknown student / mismatch still returns 200 with a signed NO_RECORD or NOT_GRADUATED status; only transport or SIAKAD failures are errors.
           content:
             application/json:
               schema:

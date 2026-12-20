@@ -21,9 +21,8 @@ func TestContractCanBeRegistered(t *testing.T) {
 	}
 }
 
-// The exported methods of SmartContract are exactly the transactions in
-// contracts/chaincode-api.md; a stray exported helper would become a callable
-// transaction.
+// method yang diekspor harus persis daftar transaksi di README.md, kalo ada helper ikut keekspor
+// jadinya bisa dipanggil dari luar
 func TestTransactionSet(t *testing.T) {
 	want := []string{"AnchorAuditLog", "GetDiplomaHistory", "IssueDiploma", "PurgeHolder", "ReadAuditAnchors",
 		"ReadDiploma", "ReadIssuer", "ReadOracleKeys", "RegisterIssuer", "RegisterOracleKey", "ReplaceDiploma",
@@ -43,8 +42,7 @@ func TestTransactionSet(t *testing.T) {
 	}
 }
 
-// Fabric validates return values against generated schemas; fields that are
-// absent on a new record must be optional there.
+// fabric ngecek return value pake schema, jadi field yang bisa kosong harus optional
 func TestSchemasAllowAbsentFields(t *testing.T) {
 	for _, tc := range []struct {
 		typ      reflect.Type
@@ -103,7 +101,7 @@ func TestIssueReadVerify(t *testing.T) {
 			t.Fatalf("verify = %+v, %v", v, err)
 		}
 	}
-	// Duplicate ID.
+	// id dobel
 	raw2 := e.attest(att{id: "diploma-001", hash: digestOf("c"), nim: "NIM-2"})
 	_, err = e.c.IssueDiploma(e.withAttestation(itb, RoleRegistrar, raw2), "diploma-001", digestOf("c"))
 	wantCode(t, err, CodeExists)
@@ -133,7 +131,7 @@ func TestIssueEmitsEventAndSetsStateBasedEndorsement(t *testing.T) {
 	if len(orgs) != 2 || !((orgs[0] == itb && orgs[1] == RegulatorMSP) || (orgs[1] == itb && orgs[0] == RegulatorMSP)) {
 		t.Fatalf("policy orgs %v, want ITBMSP and RegulatorMSP", orgs)
 	}
-	// Revoke and replace must not rewrite the policy.
+	// cabut sama ganti jangan nulis ulang policy-nya
 	e.issue("d2", digestOf("b"), "NIM-2")
 	if _, err := e.c.RevokeDiploma(e.ctx(itb, RoleIssuerAdmin), "d1", "ADMIN_ERROR"); err != nil {
 		t.Fatal(err)
@@ -185,7 +183,7 @@ func TestDisabledIssuerCannotIssueOrReplaceButCanRevoke(t *testing.T) {
 	if _, err := e.c.RevokeDiploma(e.ctx(itb, RoleIssuerAdmin), "d2", "ADMIN_ERROR"); err != nil {
 		t.Fatalf("disabled issuer must still revoke: %v", err)
 	}
-	// Existing records still read and verify, with the issuer flag reported.
+	// record lama masih bisa dibaca dan diverifikasi
 	v, err := e.c.VerifyDiploma(e.ctx(itb, "reader"), itb, "d1", digestOf("a"))
 	if err != nil || !v.Found || v.Status != StatusActive || !v.IssuerRegistered || v.IssuerEnabled {
 		t.Fatalf("verify: %+v, %v", v, err)
@@ -195,7 +193,7 @@ func TestDisabledIssuerCannotIssueOrReplaceButCanRevoke(t *testing.T) {
 func TestIssuersAreIsolated(t *testing.T) {
 	e := newEnv(t)
 	e.issue("d1", digestOf("a"), "NIM-1")
-	// The same ID is free at another issuer, and a record is invisible there.
+	// id yang sama di penerbit lain boleh, dan record-nya ga keliatan dari sana
 	raw := e.attest(att{msp: univB, id: "d1", hash: digestOf("b")})
 	if _, err := e.c.IssueDiploma(e.withAttestation(univB, RoleRegistrar, raw), "d1", digestOf("b")); err != nil {
 		t.Fatal(err)
@@ -205,8 +203,8 @@ func TestIssuersAreIsolated(t *testing.T) {
 	if a.DocumentHash == b.DocumentHash || a.IssuerMSP != itb || b.IssuerMSP != univB {
 		t.Fatalf("records mixed up: %+v %+v", a, b)
 	}
-	// NIM-1 holds ACTIVE diplomas at both issuers (the two issuances above and
-	// in e.issue): holder slots are per issuer. A second one at UnivB is refused.
+	// slot pemegang itu per penerbit. NIM-1 udah aktif di dua duanya, jadi yang kedua di UnivB
+	// ditolak
 	raw = e.attest(att{msp: univB, id: "d9", hash: digestOf("e"), nim: "NIM-1"})
 	_, err := e.c.IssueDiploma(e.withAttestation(univB, RoleRegistrar, raw), "d9", digestOf("e"))
 	wantCode(t, err, CodeHolderHasActive)
@@ -219,9 +217,8 @@ func TestRegulatorPeerIsNeverAnIssuerIdentity(t *testing.T) {
 	wantCode(t, err, CodeIssuerUnknown)
 }
 
-// Freshness is judged against the transaction timestamp, not the wall clock: an
-// attestation made in the year 2031 verifies when the transaction says it is
-// 2031, which also proves the contract does not call time.Now.
+// umur atestasi dihitung dari timestamp transaksi. atestasi tahun 2031 lolos kalo transaksinya juga
+// 2031
 func TestFreshnessUsesTransactionTimestamp(t *testing.T) {
 	e := newEnv(t)
 	e.now = time.Date(2031, 5, 1, 8, 0, 0, 0, time.UTC)

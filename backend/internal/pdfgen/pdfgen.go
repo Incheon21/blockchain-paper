@@ -1,7 +1,5 @@
-// Package pdfgen renders the diploma PDF with an embedded QR code. The QR
-// encodes only <FRONTEND_URL>/v/<issuerMSP>/<diplomaId>; the document hash is
-// never placed in the QR (it cannot be, because the hash covers the final
-// bytes that include the QR).
+// package pdfgen bikin pdf ijazah plus qr. qr cuma isi link verifikasi, hash ga mungkin ditaro di
+// situ soalnya hash dihitung dari pdf yang udah ada qr-nya.
 package pdfgen
 
 import (
@@ -19,10 +17,8 @@ import (
 	"github.com/skip2/go-qrcode"
 )
 
-// Claims are the printed fields.
 type Claims = model.Claims
 
-// Spec describes one diploma to render.
 type Spec struct {
 	IssuerMSP   string
 	DiplomaID   string
@@ -33,12 +29,12 @@ type Spec struct {
 	IssuedAt    time.Time
 }
 
-// VerifyURL is the QR payload.
+// isi qr
 func VerifyURL(frontendURL, issuerMSP, diplomaID string) string {
 	return strings.TrimRight(frontendURL, "/") + "/v/" + issuerMSP + "/" + diplomaID
 }
 
-// Render returns the final PDF bytes and their lowercase hex SHA-256.
+// balikin pdf final sama sha-256-nya
 func Render(s Spec) ([]byte, string, error) {
 	if s.IssuerMSP == "" || s.DiplomaID == "" || s.FrontendURL == "" {
 		return nil, "", errors.New("pdfgen: issuer, diploma id and frontend url are required")
@@ -104,9 +100,7 @@ func Render(s Spec) ([]byte, string, error) {
 	return buf.Bytes(), hex.EncodeToString(sum[:]), nil
 }
 
-// sanitize drops control characters and invalid UTF-8; the core PDF fonts can
-// only print Latin-1 characters, so others are replaced by '?' by the
-// translator.
+// buang karakter kontrol sama utf-8 rusak. font bawaan pdf cuma bisa latin-1, sisanya jadi '?'
 func sanitize(v string) string {
 	if !utf8.ValidString(v) {
 		v = strings.ToValidUTF8(v, "?")

@@ -1,10 +1,7 @@
-// Package attestation implements signed academic-status attestations and the
-// verifier-side checks around them. It is a separate module from the
-// chaincode: external academic queries run outside the ledger, and the
-// chaincode never fetches or trusts off-chain data.
+// package attestation isinya atestasi status akademik yang ditandatangani plus pengecekannya.
+// dipisah dari chaincode soalnya query ke siakad jalan di luar ledger.
 //
-// The protocol follows the specification in the paper draft. It has no formal
-// security analysis and should not be described as proven secure.
+// protokolnya belum ada analisis keamanan formal.
 package attestation
 
 import (
@@ -18,25 +15,21 @@ import (
 	"time"
 )
 
-// Version is the payload format version.
 const Version = 2
 
-// signatureContext domain-separates these signatures from any other use of the
-// same key (RFC 8032, Ed25519ctx). The signed message is still the exact
-// payload bytes.
+// biar tanda tangan ini ga bisa dipake di protokol lain yang kuncinya sama (RFC 8032, Ed25519ctx)
 const signatureContext = "diploma-attestation-v2"
 
 var signOptions = &ed25519.Options{Context: signatureContext}
 
-// AcademicStatus is what the issuer's academic system says about the person.
+// status orangnya menurut sistem akademik penerbit
 type AcademicStatus string
 
 const (
 	Graduated    AcademicStatus = "GRADUATED"
 	NotGraduated AcademicStatus = "NOT_GRADUATED"
 	NoRecord     AcademicStatus = "NO_RECORD"
-	// Inconclusive is never signed. A report uses it when there is no valid
-	// evidence to read an academic status from.
+	// Inconclusive ga pernah ditandatangani, cuma dipake di laporan kalo buktinya ga valid
 	Inconclusive AcademicStatus = "INCONCLUSIVE"
 )
 
@@ -49,36 +42,29 @@ var (
 	digestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
-// Purpose says what an attestation may be used for. An attestation signed for
-// one purpose is rejected for the other, so evidence gathered while verifying a
-// document cannot be replayed to issue one.
+// atestasi buat satu tujuan ditolak buat tujuan lain, jadi bukti pas verifikasi ga bisa dipake buat
+// nerbitin
 type Purpose string
 
 const (
-	// PurposeIssue attestations authorize creating or replacing a registry
-	// record. They carry the holder pseudonym and the claims digest.
+	// buat nerbitin atau ganti ijazah, bawa pseudonim pemegang sama digest klaim
 	PurposeIssue Purpose = "ISSUE"
-	// PurposeVerify attestations answer a public verification request. They
-	// carry no holder-related field.
+	// buat jawab verifikasi publik, ga bawa data pemegang
 	PurposeVerify Purpose = "VERIFY"
 )
 
 func (p Purpose) valid() bool { return p == PurposeIssue || p == PurposeVerify }
 
-// Binding is the oracle-computed, pseudonymous data an ISSUE attestation
-// carries. Both fields are lowercase hex SHA-256-sized HMAC outputs. The
-// registrar can neither compute nor choose them: the HMAC keys stay with the
-// oracle. For VERIFY attestations the binding must be empty.
+// data pseudonim yang dihitung oracle buat atestasi ISSUE. registrar ga bisa ngitung atau milih
+// sendiri soalnya kunci hmac-nya cuma ada di oracle. buat VERIFY harus kosong
 type Binding struct {
-	// HolderRef is hex(HMAC-SHA256(oracleHolderKey, NIM)).
+	// hex(HMAC-SHA256(oracleHolderKey, NIM))
 	HolderRef string
-	// ClaimsDigest is hex(HMAC-SHA256(oracleClaimsKey, canonicalClaims)).
+	// hex(HMAC-SHA256(oracleClaimsKey, canonicalClaims))
 	ClaimsDigest string
 }
 
-// Payload is the signed content. Every field a verifier relies on is inside it.
-// It holds no name, NIM, program or graduation date; HolderRef and ClaimsDigest
-// are keyed pseudonyms that cannot be reversed without the oracle's keys.
+// isi yang ditandatangani. ga ada nama, nim, prodi, atau tanggal lulus di sini
 type Payload struct {
 	Version        int            `json:"version"`
 	Purpose        Purpose        `json:"purpose"`
@@ -94,16 +80,14 @@ type Payload struct {
 	KeyID          string         `json:"keyId"`
 }
 
-// Envelope carries the exact signed bytes. KeyID is an unauthenticated lookup
-// hint; the verifier requires the signed payload to repeat it.
+// KeyID di luar cuma petunjuk nyari kunci, payload-nya harus nyebut key id yang sama
 type Envelope struct {
 	KeyID     string `json:"keyId"`
 	Payload   []byte `json:"payload"`
 	Signature []byte `json:"signature"`
 }
 
-// Request identifies what a verifier asks the oracle about. Challenge must be
-// fresh for each request.
+// yang ditanyain verifier ke oracle. Challenge harus baru tiap request
 type Request struct {
 	Purpose        Purpose
 	IssuerMSP      string
@@ -112,7 +96,6 @@ type Request struct {
 	Challenge      string
 }
 
-// Validate checks request syntax.
 func (r Request) Validate() error {
 	switch {
 	case !r.Purpose.valid():
@@ -129,8 +112,7 @@ func (r Request) Validate() error {
 	return nil
 }
 
-// NewChallenge returns a 256-bit random challenge as 64 lowercase hex digits.
-// Generate one per verification request and never reuse it.
+// challenge acak 256 bit, bikin baru tiap request
 func NewChallenge() (string, error) {
 	var b [32]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -139,15 +121,13 @@ func NewChallenge() (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
-// Signer produces attestations for one issuer with one key. In a deployment the
-// private key lives with the issuer's academic system, never in this repository.
+// bikin atestasi buat satu penerbit pake satu kunci. kunci privatnya jangan disimpen di repo
 type Signer struct {
 	IssuerMSP string
 	KeyID     string
 	key       ed25519.PrivateKey
 }
 
-// NewSigner wraps an Ed25519 private key.
 func NewSigner(issuerMSP, keyID string, key ed25519.PrivateKey) (*Signer, error) {
 	if !idPattern.MatchString(issuerMSP) || !idPattern.MatchString(keyID) {
 		return nil, errors.New("invalid issuer MSP or key ID")
@@ -158,13 +138,11 @@ func NewSigner(issuerMSP, keyID string, key ed25519.PrivateKey) (*Signer, error)
 	return &Signer{IssuerMSP: issuerMSP, KeyID: keyID, key: key}, nil
 }
 
-// PublicKey returns the verification key to register with verifiers.
 func (s *Signer) PublicKey() ed25519.PublicKey {
 	return s.key.Public().(ed25519.PublicKey)
 }
 
-// validate checks that the binding fits the purpose: required and well formed
-// for ISSUE, empty for VERIFY.
+// ISSUE wajib ada binding, VERIFY harus kosong
 func (b Binding) validate(p Purpose) error {
 	if p == PurposeVerify {
 		if b.HolderRef != "" || b.ClaimsDigest != "" {
@@ -181,9 +159,7 @@ func (b Binding) validate(p Purpose) error {
 	return nil
 }
 
-// Sign signs an attestation answering req. The signer fills in version, issuer
-// and key ID itself, so a payload cannot claim another issuer's identity. b
-// must be set for ISSUE and empty for VERIFY.
+// versi, penerbit, sama key id diisi signer sendiri jadi payload ga bisa ngaku ngaku penerbit lain
 func (s *Signer) Sign(req Request, status AcademicStatus, observedAt, expiresAt time.Time, b Binding) ([]byte, error) {
 	if err := req.Validate(); err != nil {
 		return nil, err

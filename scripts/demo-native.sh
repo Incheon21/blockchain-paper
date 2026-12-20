@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# NATIVE DEMO (no Docker, no Keycloak, no PostgreSQL). Runs the REAL siakad-mock, oracle and backend
-# (simulated in-memory ledger, FABRIC_MOCK=1, DEV_AUTH=1) plus the Vite dev server as plain processes.
+# demo tanpa docker, keycloak, atau postgres. siakad-mock, oracle, sama backend jalan beneran,
+# ledgernya simulasi.
 #
 #   scripts/demo-native.sh start|stop|status|logs [service]|oracle-stop|oracle-start|reset|ledger [id]
-#   (normally through make: make demo-native, demo-native-stop, demo-native-status, ...)
+#   (biasanya lewat make: make demo-native, demo-native-stop, demo-native-status, ...)
 #
-# Needs only Go (version of backend/go.mod) and Node 20.19+. Works with the bash 3.2 of macOS: no
-# associative arrays, no mapfile. DEMO ONLY: every key below is public. Never expose these ports.
+# butuh go sama node 20.19+. harus aman di bash 3.2, jadi jangan pake associative array atau mapfile.
+# semua key di bawah publik, port-nya jangan dibuka ke luar
 set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -17,26 +17,28 @@ PIDS="$STATE/pids"
 ORACLE_DATA="$STATE/oracle-data"
 SAMPLES="$ROOT/demo/samples"
 
-# Services in start order. Ports are fixed on purpose: the frontend bundle and CORS rules name them.
+# urutan nyala. port-nya tetap soalnya dipake di bundle frontend sama cors
 SERVICES="siakad-mock oracle backend frontend"
 PORT_siakad_mock=8091
 PORT_oracle=8090
 PORT_backend=8080
-# 5173 unless it is taken: DEMO_FRONTEND_PORT=5180 make demo-native (remembered in .demo-native/frontend.port
-# so status, stop and the other subcommands use the same port).
+# 5173 kecuali udah kepake: DEMO_FRONTEND_PORT=5180 make demo-native
+# (disimpen di .demo-native/frontend.port biar stop sama status pake port yang sama)
 PORT_frontend="${DEMO_FRONTEND_PORT:-$(cat "$STATE/frontend.port" 2>/dev/null || echo 5173)}"
 
-# DEV ONLY values, public in this repository.
+# nilai dev, publik
 SIAKAD_KEY="dev-siakad-key-native-not-a-secret"
 ORACLE_KEY="dev-oracle-key-native-not-a-secret"
 
 say() { printf '%s\n' "$*"; }
 err() { printf '%s\n' "$*" >&2; }
-die() { err "GAGAL: $*"; exit 1; }
+die() {
+  err "GAGAL: $*"; exit 1
+}
 
 port_of() { eval "printf '%s' \"\$PORT_$(printf '%s' "$1" | tr '-' '_')\""; }
 
-# ---------- process helpers ----------
+# proses
 
 pidfile() { printf '%s/%s.pid' "$PIDS" "$1"; }
 logfile() { printf '%s/%s.log' "$LOGS" "$1"; }
@@ -45,7 +47,7 @@ read_pid() { [ -f "$(pidfile "$1")" ] && cat "$(pidfile "$1")" 2>/dev/null; }
 
 pid_alive() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
 
-# Substring the command line of the recorded pid must contain; protects against a reused PID.
+# teks yang harus ada di command line pid-nya, biar ga salah matiin proses lain
 expect_cmd() {
   case "$1" in
     siakad-mock) printf '%s' "$BIN/siakad-mock" ;;
@@ -55,7 +57,7 @@ expect_cmd() {
   esac
 }
 
-# Is the process recorded for the service alive and really ours?
+# prosesnya masih idup dan emang punya kita?
 is_ours() {
   local pid
   pid="$(read_pid "$1")"
@@ -67,7 +69,7 @@ children_of() {
   if command -v pgrep >/dev/null 2>&1; then pgrep -P "$1" 2>/dev/null || true; fi
 }
 
-# Signal a process and its descendants (the Vite dev server may spawn helpers).
+# matiin proses plus anak anaknya (vite suka bikin proses lagi)
 kill_tree() {
   local sig="$1" pid="$2" c
   for c in $(children_of "$pid"); do kill_tree "$sig" "$c"; done
@@ -85,8 +87,14 @@ stop_service() {
   fi
   kill_tree TERM "$pid"
   i=0
-  while pid_alive "$pid" && [ "$i" -lt 50 ]; do sleep 0.2; i=$((i + 1)); done
-  if pid_alive "$pid"; then kill_tree KILL "$pid"; sleep 0.3; fi
+  while pid_alive "$pid" && [ "$i" -lt 50 ]; do
+    sleep 0.2
+    i=$((i + 1))
+  done
+  if pid_alive "$pid"; then
+    kill_tree KILL "$pid"
+    sleep 0.3
+  fi
   rm -f "$(pidfile "$svc")"
   say "  $svc: dihentikan (pid $pid)"
 }
@@ -97,18 +105,22 @@ stop_all() {
   for svc in frontend backend oracle siakad-mock; do stop_service "$svc"; done
 }
 
-# ---------- ports ----------
+# port
 
-# Who listens on a TCP port? Prints "name (pid N)" or nothing.
+# siapa yang pake port ini? print "nama (pid N)" atau kosong
 port_holder() {
   local p="$1" line
   if command -v lsof >/dev/null 2>&1; then
     line="$(lsof -nP -iTCP:"$p" -sTCP:LISTEN 2>/dev/null | awk 'NR==2 {print $1 " (pid " $2 ")"}')"
-    [ -n "$line" ] && { printf '%s' "$line"; return 0; }
+    [ -n "$line" ] && {
+      printf '%s' "$line"; return 0
+    }
   fi
   if command -v ss >/dev/null 2>&1; then
     line="$(ss -ltnpH "sport = :$p" 2>/dev/null | sed -n '1s/.*users:(("\([^"]*\)",pid=\([0-9]*\).*/\1 (pid \2)/p')"
-    [ -n "$line" ] && { printf '%s' "$line"; return 0; }
+    [ -n "$line" ] && {
+      printf '%s' "$line"; return 0
+    }
   fi
   return 1
 }
@@ -116,12 +128,12 @@ port_holder() {
 port_busy() {
   local p="$1"
   port_holder "$p" >/dev/null && return 0
-  # last resort without lsof/ss: try to connect (bash /dev/tcp)
-  ( exec 3<>"/dev/tcp/127.0.0.1/$p" ) 2>/dev/null && return 0
+  # kalo ga ada lsof/ss, coba konek langsung
+  (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null && return 0
   return 1
 }
 
-# ---------- http ----------
+# http
 
 http_ok() {
   if command -v curl >/dev/null 2>&1; then
@@ -138,7 +150,7 @@ health_url() {
   esac
 }
 
-# wait_healthy service timeout_seconds
+# wait_healthy service timeout_detik
 wait_healthy() {
   local svc="$1" limit="$2" i=0 n
   n=$((limit * 2))
@@ -163,9 +175,9 @@ wait_healthy() {
   return 1
 }
 
-# ---------- preflight ----------
+# persiapan
 
-# compare "A.B.C" >= "X.Y.Z" using awk (bash 3.2 safe)
+# bandingin versi "A.B.C" >= "X.Y.Z"
 semver_ge() {
   awk -v have="$1" -v want="$2" 'BEGIN {
     n = split(have, h, "."); m = split(want, w, ".");
@@ -209,27 +221,27 @@ check_ports_free() {
 ensure_frontend_deps() {
   if [ -x "$ROOT/frontend/node_modules/.bin/vite" ]; then return 0; fi
   say "frontend/node_modules belum ada: menjalankan npm ci (butuh internet, sekali saja) ..."
-  ( cd "$ROOT/frontend" && npm ci --no-audit --no-fund ) || die "npm ci gagal. Periksa koneksi internet lalu ulangi."
+  (cd "$ROOT/frontend" && npm ci --no-audit --no-fund) || die "npm ci gagal. Periksa koneksi internet lalu ulangi."
 }
 
 build_binaries() {
   mkdir -p "$BIN"
   say "Membangun program Go ke .demo-native/bin (pertama kali butuh internet untuk mengunduh modul) ..."
-  ( cd "$ROOT/siakad-mock" && go build -trimpath -o "$BIN/siakad-mock" ./cmd/siakad-mock ) || die "build siakad-mock gagal"
-  ( cd "$ROOT/oracle" && go build -trimpath -o "$BIN/oracle" ./cmd/oracle ) || die "build oracle gagal"
-  ( cd "$ROOT/backend" && go build -trimpath -o "$BIN/backend" ./cmd/server && go build -trimpath -o "$BIN/demoseed" ./cmd/demoseed ) || die "build backend/demoseed gagal"
+  (cd "$ROOT/siakad-mock" && go build -trimpath -o "$BIN/siakad-mock" ./cmd/siakad-mock) || die "build siakad-mock gagal"
+  (cd "$ROOT/oracle" && go build -trimpath -o "$BIN/oracle" ./cmd/oracle) || die "build oracle gagal"
+  (cd "$ROOT/backend" && go build -trimpath -o "$BIN/backend" ./cmd/server && go build -trimpath -o "$BIN/demoseed" ./cmd/demoseed) || die "build backend/demoseed gagal"
 }
 
-# ---------- starting services ----------
+# nyalain service
 
-# launch NAME DIR COMMAND [ENV=VALUE ...]   (clean environment: only PATH, HOME and the listed variables)
+# launch NAMA FOLDER COMMAND [ENV=NILAI ...]   (env-nya bersih, cuma PATH, HOME, sama yang disebut)
 launch() {
   local svc="$1" dir="$2" cmd="$3"
   shift 3
   mkdir -p "$PIDS" "$LOGS"
   : >"$(logfile "$svc")"
-  # LAUNCH_ARGS (no spaces inside an argument) is set by the caller for one launch only
-  ( cd "$dir" && exec nohup env -i PATH="$PATH" HOME="${HOME:-/tmp}" "$@" "$cmd" ${LAUNCH_ARGS:-} ) \
+  # LAUNCH_ARGS cuma buat sekali launch, argumennya jangan ada spasi
+  (cd "$dir" && exec nohup env -i PATH="$PATH" HOME="${HOME:-/tmp}" "$@" "$cmd" ${LAUNCH_ARGS:-}) \
     </dev/null >>"$(logfile "$svc")" 2>&1 &
   echo $! >"$(pidfile "$svc")"
 }
@@ -264,8 +276,8 @@ start_one() {
         RATE_LIMIT_PER_MINUTE=600 AUDIT_SALT="native-demo-audit-salt-not-a-secret" AUDIT_ANCHOR_INTERVAL=20s
       ;;
     frontend)
-      # --bypass-lock: Vite 8 refuses a second dev server for the same project even on another port
-      # (for example a leftover `npm run dev`). The ports were checked above, so that guard is redundant here.
+      # --bypass-lock: vite 8 ga mau nyala dua kali di project yang sama walaupun port-nya beda.
+      # port-nya udah dicek di atas jadi aman
       LAUNCH_ARGS="--bypass-lock" launch frontend "$ROOT/frontend" "$ROOT/frontend/node_modules/.bin/vite" \
         VITE_DEV_AUTH=1 VITE_PORT="$PORT_frontend" VITE_API_URL="http://localhost:8080/api/v1"
       ;;
@@ -295,7 +307,9 @@ cmd_start() {
     fi
     say "  $svc: siap ($(health_url "$svc"))"
   done
-  seed || { err "Data contoh gagal dibuat. Layanan tetap berjalan; lihat pesan di atas. Mulai dari nol: make demo-native-reset"; exit 1; }
+  seed || {
+    err "Data contoh gagal dibuat. Layanan tetap berjalan; lihat pesan di atas. Mulai dari nol: make demo-native-reset"; exit 1
+  }
   banner
 }
 
@@ -339,7 +353,7 @@ banner() {
 EOF
 }
 
-# ---------- other subcommands ----------
+# perintah lain
 
 cmd_stop() {
   mkdir -p "$PIDS"
@@ -382,14 +396,18 @@ cmd_logs() {
 }
 
 cmd_oracle_stop() {
-  is_ours oracle || { say "oracle tidak sedang berjalan"; return 0; }
+  is_ours oracle || {
+    say "oracle tidak sedang berjalan"; return 0
+  }
   stop_service oracle
   say "Oracle berhenti: verifikasi ijazah ACTIVE kini menghasilkan INCONCLUSIVE. Nyalakan lagi: make demo-native-oracle-start"
 }
 
 cmd_oracle_start() {
   if is_ours backend || is_ours siakad-mock; then :; else die "layanan lain belum berjalan; jalankan make demo-native dulu."; fi
-  if is_ours oracle; then say "oracle sudah berjalan"; return 0; fi
+  if is_ours oracle; then
+    say "oracle sudah berjalan"; return 0
+  fi
   if port_busy "$(port_of oracle)"; then die "port $(port_of oracle) dipakai: $(port_holder "$(port_of oracle)" || echo tidak dikenal)"; fi
   start_one oracle
   wait_healthy oracle 30 || exit 1

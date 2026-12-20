@@ -18,8 +18,8 @@ check:
 	@$(MAKE) --no-print-directory check-docker
 	@$(MAKE) --no-print-directory check-native
 
-# Static Dockerfile checks, no Docker needed: COPY/ADD sources exist in the build context and
-# survive .dockerignore (scripts/dockercheck). The demo realm is compared with its generator when jq exists.
+# cek Dockerfile tanpa docker: semua sumber COPY/ADD harus ada dan ga kebuang .dockerignore.
+# realm demo dibandingin sama generatornya kalo ada jq
 check-docker:
 	@files="$$(gofmt -l scripts/dockercheck)"; \
 	if [ -n "$$files" ]; then printf 'Run gofmt -w; unformatted: %s\n' "$$files"; exit 1; fi
@@ -31,13 +31,13 @@ check-docker:
 	@go run scripts/dockercheck/main.go -dockerfile frontend/Dockerfile -context frontend || exit 1
 	@sh scripts/check-demo-realm.sh
 
-# Native demo scripts: syntax only, nothing is started and nothing needs Docker (node is optional here).
+# cuma cek syntax, ga ada yang dijalanin
 check-native:
 	@echo "== native demo scripts"
 	@bash -n scripts/demo-native.sh && sh -n scripts/demo-native-ledger.sh
 	@if command -v node >/dev/null 2>&1; then node --check scripts/demo-native-ledger.mjs; fi
 
-# Fabric network (needs Docker; not run by `make check`)
+# jaringan fabric (butuh docker, ga ikut make check)
 network-up:
 	@bash network/network.sh up
 
@@ -50,7 +50,7 @@ cc-deploy:
 smoke:
 	@bash scripts/smoke.sh
 
-# Application stack (needs Docker; not run by `make check`)
+# stack aplikasi (butuh docker, ga ikut make check)
 INFRA_COMPOSE := docker compose -f infra/docker-compose.app.yml --env-file infra/.env
 
 app-up:
@@ -73,15 +73,12 @@ db-migrate:
 db-seed:
 	$(INFRA_COMPOSE) --profile seed run --rm db-seed
 
-# ---- Demo package (needs Docker; not run by `make check`). See DEMO.md. ----
-# Separate compose project "ijazah-demo": own volumes, own tmpfs PostgreSQL, FABRIC_MOCK=1 (simulated ledger).
-# The browser must run on the same machine as Docker (URLs are http://localhost:...).
+# demo pake docker, project compose-nya sendiri (ijazah-demo) dan ledgernya simulasi.
+# browser harus di mesin yang sama kaya docker soalnya url-nya localhost
 DEMO_DC := DEMO_UID=$$(id -u) DEMO_GID=$$(id -g) COMPOSE_PARALLEL_LIMIT=2 docker compose -f infra/docker-compose.demo.yml
 
-# build + start everything, wait until healthy, seed, print URLs and accounts.
-# Why not `up --wait`: migrate is a one-shot service that exits 0 and `--wait` handling of exited
-# one-shots differs between Compose versions. Instead the seed's depends_on waits for healthy
-# backend/keycloak/siakad, and scripts/demo-wait.sh then waits for the rest.
+# build, nyalain semua, tunggu sehat, isi data, terus print url sama akun.
+# ga pake `up --wait` soalnya migrate langsung exit dan tiap versi compose beda nanganinnya
 demo:
 	@sh scripts/demo-preflight.sh
 	@mkdir -p demo/samples
@@ -90,34 +87,34 @@ demo:
 	@sh scripts/demo-wait.sh frontend oracle siakad-mock backend keycloak postgres
 	@cat demo/BANNER.txt
 
-# re-run the seed only (idempotent: it reports "already seeded" or a stale state, and changes nothing)
+# isi data aja, aman diulang
 demo-seed:
 	@mkdir -p demo/samples
 	$(DEMO_DC) --profile seed run --rm demo-seed
 
-# stop and remove containers. PostgreSQL is on tmpfs, so its data and the in-memory ledger are gone.
+# matiin dan hapus container. postgres di tmpfs jadi datanya ikut ilang
 demo-down:
 	$(DEMO_DC) --profile seed down --remove-orphans
 
-# full reset: containers, volumes (oracle key and store) and the generated sample files
+# reset total: container, volume, sama file contoh
 demo-reset:
 	$(DEMO_DC) --profile seed down -v --remove-orphans
 	@mkdir -p demo/samples
 	@find demo/samples -mindepth 1 -maxdepth 1 ! -name .gitkeep -delete
 	@echo "demo reset: containers, volumes and demo/samples cleared"
 
-# follow logs; limit to one service with: make demo-logs SERVICE=backend
+# satu service aja: make demo-logs SERVICE=backend
 demo-logs:
 	$(DEMO_DC) --profile seed logs -f --tail=100 $(SERVICE)
 
 demo-status:
 	$(DEMO_DC) --profile seed ps -a
 
-# validate the compose file without starting anything
+# validasi file compose, ga nyalain apa apa
 demo-config:
 	$(DEMO_DC) --profile seed config -q && echo "demo compose file is valid"
 
-# INCONCLUSIVE demo: with the oracle stopped a verification cannot be confirmed academically
+# buat demo INCONCLUSIVE: oracle mati jadi status akademik ga bisa dipastiin
 demo-oracle-stop:
 	$(DEMO_DC) stop oracle
 
@@ -125,9 +122,8 @@ demo-oracle-start:
 	$(DEMO_DC) start oracle
 	@sh scripts/demo-wait.sh oracle
 
-# ---- Native demo (NO Docker, NO Keycloak, NO PostgreSQL; needs only Go and Node; not run by `make check`). ----
-# Real siakad-mock, oracle and backend (simulated in-memory ledger, DEV_AUTH login without passwords) and
-# the Vite dev server as plain processes. State, logs and binaries live in .demo-native/ (git-ignored).
+# demo tanpa docker, cuma butuh go sama node. ledgernya simulasi, login tanpa password.
+# state, log, sama binary ada di .demo-native/
 demo-native:
 	@bash scripts/demo-native.sh start
 
@@ -137,22 +133,22 @@ demo-native-stop:
 demo-native-status:
 	@bash scripts/demo-native.sh status
 
-# follow logs; limit to one service with: make demo-native-logs SERVICE=backend
+# satu service aja: make demo-native-logs SERVICE=backend
 demo-native-logs:
 	@bash scripts/demo-native.sh logs $(SERVICE)
 
-# stop, delete .demo-native/ and demo/samples, start from scratch (node_modules is kept)
+# stop, hapus .demo-native/ sama demo/samples, mulai dari nol (node_modules aman)
 demo-native-reset:
 	@bash scripts/demo-native.sh reset
 
-# INCONCLUSIVE demo: with the oracle stopped a verification cannot be confirmed academically
+# buat demo INCONCLUSIVE
 demo-native-oracle-stop:
 	@bash scripts/demo-native.sh oracle-stop
 
 demo-native-oracle-start:
 	@bash scripts/demo-native.sh oracle-start
 
-# simulated ledger history, audit anchors and chain check; ID is the diploma reference number (optional)
+# riwayat ledger simulasi sama cek rantai audit, ID itu nomor ijazah (opsional)
 demo-native-ledger:
 	@sh scripts/demo-native-ledger.sh $(ID)
 

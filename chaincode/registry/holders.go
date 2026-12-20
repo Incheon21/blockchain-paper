@@ -7,25 +7,21 @@ import (
 	"github.com/hyperledger/fabric-contract-api-go/v2/contractapi"
 )
 
-// Holder pseudonyms live only in per-issuer private data collections
-// holders_<issuerMSP> (members: that issuer and the Regulator):
+// pseudonim pemegang cuma ada di private data holders_<issuerMSP>, anggotanya penerbit itu sama
+// regulator:
 //
-//	holder~<holderRef>    -> active diplomaId   (uniqueness: one ACTIVE diploma per holder)
-//	byDiploma~<diplomaId> -> holderRef          (kept after revoke, for replace and erasure)
+// 	holder~<holderRef>    -> diplomaId aktif   (satu orang satu ijazah aktif)
+// 	byDiploma~<diplomaId> -> holderRef         (tetep ada abis dicabut, buat ganti sama hapus data)
 //
-// Nothing here is written to public state or to events. Private data is shared
-// with collection members and only its hashes go to non-members' ledgers, so a
-// holderRef is still personal data in the GDPR/PDP sense: it is a pseudonym of
-// the NIM, keyed by an oracle secret.
+// ga ada yang ditulis ke state publik atau event. holderRef tetep dihitung data pribadi soalnya
+// turunan dari nim.
 
 func holdersCollection(issuerMSP string) string { return "holders_" + issuerMSP }
 
 func holderKey(holderRef string) string    { return "holder~" + holderRef }
 func byDiplomaKey(diplomaID string) string { return "byDiploma~" + diplomaID }
 
-// requireHolderFree rejects issuance when the holder already owns an ACTIVE
-// diploma at this issuer. A holder entry pointing at a diploma that is no longer
-// ACTIVE (which the revoke and replace paths do not produce) does not block.
+// tolak kalo orangnya masih punya ijazah aktif di penerbit ini
 func requireHolderFree(ctx contractapi.TransactionContextInterface, issuerMSP, holderRef string) error {
 	mapped, err := ctx.GetStub().GetPrivateData(holdersCollection(issuerMSP), holderKey(holderRef))
 	if err != nil {
@@ -43,7 +39,6 @@ func requireHolderFree(ctx contractapi.TransactionContextInterface, issuerMSP, h
 	return nil
 }
 
-// requireHolderMaps checks that holder~<ref> points at the given diploma.
 func requireHolderMaps(ctx contractapi.TransactionContextInterface, issuerMSP, holderRef, diplomaID string) error {
 	mapped, err := ctx.GetStub().GetPrivateData(holdersCollection(issuerMSP), holderKey(holderRef))
 	if err != nil {
@@ -55,8 +50,7 @@ func requireHolderMaps(ctx contractapi.TransactionContextInterface, issuerMSP, h
 	return nil
 }
 
-// getHolderOf returns the holderRef recorded for a diploma, or "" when the
-// entry is absent (never created or purged).
+// "" kalo ga ada (belum pernah dibikin atau udah dihapus)
 func getHolderOf(ctx contractapi.TransactionContextInterface, issuerMSP, diplomaID string) (string, error) {
 	ref, err := ctx.GetStub().GetPrivateData(holdersCollection(issuerMSP), byDiplomaKey(diplomaID))
 	if err != nil {
@@ -65,7 +59,6 @@ func getHolderOf(ctx contractapi.TransactionContextInterface, issuerMSP, diploma
 	return string(ref), nil
 }
 
-// putHolder points the holder slot at diplomaID and records the reverse entry.
 func putHolder(ctx contractapi.TransactionContextInterface, issuerMSP, holderRef, diplomaID string) error {
 	coll := holdersCollection(issuerMSP)
 	if err := ctx.GetStub().PutPrivateData(coll, holderKey(holderRef), []byte(diplomaID)); err != nil {
@@ -77,8 +70,7 @@ func putHolder(ctx contractapi.TransactionContextInterface, issuerMSP, holderRef
 	return nil
 }
 
-// releaseHolder frees the holder slot if it still points at diplomaID. The
-// byDiploma~ entry stays.
+// kosongin slot kalo masih nunjuk ke ijazah ini, entri byDiploma~ dibiarin
 func releaseHolder(ctx contractapi.TransactionContextInterface, issuerMSP, holderRef, diplomaID string) error {
 	coll := holdersCollection(issuerMSP)
 	mapped, err := ctx.GetStub().GetPrivateData(coll, holderKey(holderRef))
@@ -94,27 +86,14 @@ func releaseHolder(ctx contractapi.TransactionContextInterface, issuerMSP, holde
 	return nil
 }
 
-// PurgeHolder erases the holder pseudonym entries tied to a diploma (right to
-// erasure) with PurgePrivateData, which removes the values from the peers'
-// private state rather than just marking them deleted. The diploma record on the
-// public ledger is untouched; it holds no personal data.
+// hapus pseudonim pemegang dari private data pake PurgePrivateData. record ijazah di ledger publik
+// ga diubah.
 //
-// Callers: a RegulatorMSP governanceAdmin (any issuer) or an issuerAdmin of the
-// diploma's own issuer. The Regulator does not name an issuer, so the purge is
-// applied to every registered issuer that has a record with this diplomaId.
-// Opaque IDs make a collision between issuers negligible.
+// yang boleh: governanceAdmin regulator, atau issuerAdmin penerbitnya. ijazah yang pernah diganti
+// ikut kehapus satu rantai.
 //
-// Replacement chains: a replaced diploma keeps its own byDiploma~ entry, so the
-// purge follows the public replaces / replacedBy links in both directions
-// (at most 1000 hops each way) and erases the byDiploma~ entry of every diploma
-// in the chain plus the holder~ slot they point through. Purging any member of a
-// chain therefore erases the whole chain's holder data.
-//
-// After a purge: the holder can be issued a new diploma even while this one is
-// ACTIVE (the uniqueness slot is gone), and this diploma can no longer be
-// replaced, because its holder cannot be checked. Purging is idempotent. Purged
-// values may still exist in the hashes of historic blocks and in backups of
-// peers that were collection members; see the README.
+// abis dihapus, orangnya bisa dapet ijazah baru, tapi ijazah yang ini ga bisa diganti lagi. hash
+// di blok lama sama backup peer tetep ada. aman diulang.
 func (s *SmartContract) PurgeHolder(ctx contractapi.TransactionContextInterface, diplomaID string) error {
 	if !idPattern.MatchString(diplomaID) {
 		return coded(CodeBadArgument, "diplomaId must contain 1-128 ASCII letters, digits, underscores, or hyphens")
@@ -150,19 +129,17 @@ func (s *SmartContract) PurgeHolder(ctx contractapi.TransactionContextInterface,
 	return nil
 }
 
-// maxChainHops bounds each direction of the replacement-chain walk.
+// batas langkah ke tiap arah biar ga muter terus
 const maxChainHops = 1000
 
-// replacementChain returns every diploma linked to diplomaID through the public
-// replaces / replacedBy fields, in a deterministic order: oldest ancestor first,
-// ending with the newest descendant. The walk is bounded and loop-safe.
+// semua ijazah yang nyambung lewat replaces / replacedBy, dari yang paling lama ke paling baru
 func replacementChain(ctx contractapi.TransactionContextInterface, issuerMSP, diplomaID string) ([]string, error) {
 	seen := map[string]bool{diplomaID: true}
 	_, start, err := getDiploma(ctx, issuerMSP, diplomaID)
 	if err != nil {
 		return nil, err
 	}
-	var back []string // ancestors, nearest first
+	var back []string // yang lama, dari paling deket
 	for cur, hops := start, 0; cur.Replaces != "" && hops < maxChainHops; hops++ {
 		if seen[cur.Replaces] {
 			break
@@ -177,7 +154,7 @@ func replacementChain(ctx contractapi.TransactionContextInterface, issuerMSP, di
 		back = append(back, cur.Replaces)
 		cur = prev
 	}
-	var fwd []string // descendants, nearest first
+	var fwd []string // yang baru, dari paling deket
 	for cur, hops := start, 0; cur.ReplacedBy != "" && hops < maxChainHops; hops++ {
 		if seen[cur.ReplacedBy] {
 			break
@@ -200,10 +177,8 @@ func replacementChain(ctx contractapi.TransactionContextInterface, issuerMSP, di
 	return append(chain, fwd...), nil
 }
 
-// purgeHolderChain erases every holder-derived private entry of the diploma and
-// of all diplomas linked to it by replacement: each byDiploma~<id> entry and the
-// holder~<ref> slot of every ref found, provided the slot points into the chain.
-// All reads happen before any purge (Fabric reads committed state only).
+// hapus semua entri pemegang satu rantai. semua dibaca dulu baru dihapus, soalnya fabric cuma baca
+// state yang udah commit
 func purgeHolderChain(ctx contractapi.TransactionContextInterface, issuerMSP, diplomaID string) error {
 	chain, err := replacementChain(ctx, issuerMSP, diplomaID)
 	if err != nil {
@@ -214,7 +189,7 @@ func purgeHolderChain(ctx contractapi.TransactionContextInterface, issuerMSP, di
 		inChain[id] = true
 	}
 	coll := holdersCollection(issuerMSP)
-	var keys []string // purge order: byDiploma~ entries in chain order, then holder~ slots sorted
+	var keys []string // urutan hapus: byDiploma~ sesuai rantai, terus holder~ diurutin
 	refs := map[string]bool{}
 	for _, id := range chain {
 		ref, err := getHolderOf(ctx, issuerMSP, id)

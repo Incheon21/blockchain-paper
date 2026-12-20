@@ -1,7 +1,5 @@
 #!/bin/sh
-# Report prerequisites without installing dependencies or starting services.
-# Docker is OPTIONAL: every demo path has a native (no Docker) variant. Only the
-# tools the native paths need make this script fail.
+# cek tool yang dibutuhin, ga nginstall apa apa. docker opsional
 set -u
 
 failed=0

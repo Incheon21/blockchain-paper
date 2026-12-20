@@ -1,7 +1,5 @@
-// Package audit implements the verification audit hash chain. The hash
-// definition matches backend/migrations/0006_verification_audit.up.sql
-// (audit_entry_hash) so the chain can be recomputed in Go and compared with
-// the database and with on-chain anchors.
+// package audit isinya rantai hash log verifikasi. rumusnya harus sama kaya audit_entry_hash di
+// 0006_verification_audit.up.sql biar bisa dicocokin sama database dan anchor di ledger.
 package audit
 
 import (
@@ -10,16 +8,16 @@ import (
 	"time"
 )
 
-// ZeroHash is the prev_hash of the first row.
+// prev_hash buat baris pertama
 var ZeroHash = make([]byte, 32)
 
 func lp(s string) string { return strconv.Itoa(len(s)) + ":" + s }
 
-// Micros returns microseconds since the Unix epoch, the form that is hashed.
+// mikrodetik sejak epoch, ini yang ikut di-hash
 func Micros(t time.Time) int64 { return t.UTC().UnixMicro() }
 
-// EntryHash computes SHA-256(prev || lp(seq) || lp(actor) || lp(diploma) ||
-// lp(msp) || lp(verdict) || lp(atMicros)) with lp(x) = len(x) ":" x.
+// SHA-256(prev, lp(seq), lp(actor), lp(diploma), lp(msp), lp(verdict), lp(atMicros)), lp(x) itu
+// len(x) ":" x
 func EntryHash(prev []byte, seq int64, actor, diplomaID, issuerMSP, verdict string, at time.Time) []byte {
 	h := sha256.New()
 	h.Write(prev)

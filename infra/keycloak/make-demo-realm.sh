@@ -1,22 +1,16 @@
 #!/bin/sh
-# Generates realm-ijazah.demo.json from realm-ijazah.json for the DEMO STACK ONLY (make demo).
-# The output is checked in; rerun this script after editing realm-ijazah.json. Requires jq.
+# bikin realm-ijazah.demo.json dari realm-ijazah.json, jalanin lagi kalo realm aslinya diubah. butuh jq.
 #
-# Differences from the production-like realm (nothing else changes):
-#   - no required actions: the admin users are not forced to enrol TOTP/MFA
-#   - brute-force protection stays on but is relaxed (30 failures, wait at most 30 s)
-#   - sslRequired=none: the demo runs on plain http inside the Docker network, so the check cannot
-#     depend on which private address Docker assigns
-#   - a demo-only client `demo-seed` with direct access (password) grants, used by the
-#     one-shot demo-seed service. It does not exist in realm-ijazah.json.
-#   - the student NIMs line up with infra/../siakad-mock/data/students.json:
-#       student-2001 -> 13520001 (Budi Santoso), student-2002 -> 13520002 (Siti Rahmawati)
-#     and one extra student, student-2003 -> 13518005 (Rizky Pratama), who owns the
-#     SUPERSEDED + replacement pair of the seeded demo data.
-#   - passwords are the same DEV ONLY values; the credential label says DEMO ONLY.
-# Never import this file into anything that is not a throwaway local stack.
-# Usage: sh make-demo-realm.sh            writes realm-ijazah.demo.json next to this script
-#        sh make-demo-realm.sh --stdout   prints the realm instead (used by scripts/check-demo-realm.sh)
+# bedanya sama realm asli:
+#   - admin ga dipaksa pasang totp
+#   - batas brute force dilonggarin (30 kali salah, nunggu maksimal 30 detik)
+#   - sslRequired=none soalnya demo pake http
+#   - ada client `demo-seed` yang bisa login pake password
+#   - nim mahasiswa disamain sama siakad-mock/data/students.json, ditambah student-2003 (Rizky Pratama)
+# jangan diimport ke keycloak selain demo.
+#
+# cara pake: sh make-demo-realm.sh            nulis realm-ijazah.demo.json
+#            sh make-demo-realm.sh --stdout   print doang (dipake scripts/check-demo-realm.sh)
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 gen() {
@@ -57,5 +51,5 @@ if [ "${1:-}" = "--stdout" ]; then
   gen
   exit 0
 fi
-gen > "$here/realm-ijazah.demo.json"
+gen >"$here/realm-ijazah.demo.json"
 echo "wrote $here/realm-ijazah.demo.json (demo stack only)"

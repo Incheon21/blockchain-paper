@@ -1,17 +1,17 @@
--- 0005_share_tokens: holder-created, time-limited, revocable links. Only the SHA-256 of the token is stored.
+-- link berbagi yang ada batas waktunya dan bisa dicabut, token disimpen sha-256-nya doang
 
 CREATE TABLE share_tokens (
     id             bigserial   PRIMARY KEY,
-    token_hash     bytea       NOT NULL,   -- sha256(raw token), 32 bytes
+    token_hash     bytea       NOT NULL,   -- sha256(token asli), 32 byte
     diploma_id     text        NOT NULL REFERENCES diplomas_offchain (diploma_id) ON DELETE CASCADE,
-    created_by_sub text        NOT NULL,   -- Keycloak subject of the student (pseudonymous)
+    created_by_sub text        NOT NULL,   -- subject keycloak mahasiswa
     created_at     timestamptz NOT NULL DEFAULT now(),
     expires_at     timestamptz NOT NULL,
     revoked_at     timestamptz,
     CONSTRAINT share_tokens_token_hash_key UNIQUE (token_hash),
     CONSTRAINT share_tokens_hash_len CHECK (octet_length(token_hash) = 32),
     CONSTRAINT share_tokens_expiry_after_create CHECK (expires_at > created_at),
-    -- openapi: expiresInHours <= 720
+    -- sama kaya di openapi, maksimal 720 jam
     CONSTRAINT share_tokens_max_lifetime CHECK (expires_at <= created_at + interval '720 hours')
 );
 

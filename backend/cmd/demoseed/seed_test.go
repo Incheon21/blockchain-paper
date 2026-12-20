@@ -24,7 +24,7 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/testenv"
 )
 
-// The seed students as SIAKAD mock (siakad-mock/data/students.json) has them.
+// data mahasiswa sesuai siakad-mock/data/students.json
 var seedStudents = []model.Claims{
 	{Name: "Budi Santoso", NIM: "13520001", Program: "Teknik Informatika", GraduationDate: "2024-07-20", CertificateNumber: "ITB/2024/IJZ/000101"},
 	{Name: "Siti Rahmawati", NIM: "13520002", Program: "Teknik Elektro", GraduationDate: "2024-07-20", CertificateNumber: "ITB/2024/IJZ/000102"},
@@ -40,15 +40,13 @@ type stack struct {
 	keycloak *httptest.Server
 	siakad   *httptest.Server
 	cfg      Config
-	hosts    []string // Host header seen by the fake token endpoint
+	hosts    []string // header Host yang diterima endpoint token palsu
 }
 
-// newStack runs the REAL backend handlers over the fake ledger and simulated oracle, behind a
-// fake Keycloak token endpoint and a fake SIAKAD. Only Keycloak, SIAKAD and the oracle process are faked.
+// handler backend asli, yang dipalsuin cuma keycloak, siakad, sama oracle
 func newStack(t *testing.T) *stack { return newStackAuth(t, false) }
 
-// newStackAuth with dev=true wires the backend like DEV_AUTH=1: its own /dev/token and a REAL
-// auth.Validator reading /dev/jwks; the fake Keycloak is then never called.
+// dev=true berarti kaya DEV_AUTH=1: pake /dev/token sendiri, keycloak palsu ga kepanggil
 func newStackAuth(t *testing.T, dev bool) *stack {
 	t.Helper()
 	env := testenv.New(t)
@@ -160,7 +158,7 @@ func TestSeedAgainstRealBackendHandlers(t *testing.T) {
 			t.Fatalf("%s is empty", f)
 		}
 	}
-	// Lifecycle states in the registrar's own listing.
+	// status di daftar registrar
 	recs, err := st.env.Store.ListByIssuer(context.Background(), "ITBMSP", 100, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -172,12 +170,12 @@ func TestSeedAgainstRealBackendHandlers(t *testing.T) {
 	if len(recs) != 4 || statuses["ACTIVE"] != 2 || statuses["REVOKED"] != 1 || statuses["SUPERSEDED"] != 1 {
 		t.Fatalf("expected 2 ACTIVE + 1 REVOKED + 1 SUPERSEDED, got %v", statuses)
 	}
-	// The files really are the issued PDFs, and the tampered copy is still a PDF with another hash.
+	// file-nya beneran pdf yang diterbitin, dan yang diedit masih pdf tapi hash-nya beda
 	valid, tampered := readSample(t, dir, fileValid), readSample(t, dir, fileTampered)
 	if !bytes.HasPrefix(tampered, []byte("%PDF-")) || !bytes.HasSuffix(tampered, []byte("%%EOF\n")) || len(tampered) != len(valid) || sha256Hex(valid) == sha256Hex(tampered) {
 		t.Fatal("tampered copy must be a same-size PDF with a different hash")
 	}
-	// Independent verification of every file with its documented ID, straight from README.txt.
+	// verifikasi tiap file pake id dari README.txt
 	readme := string(readSample(t, dir, fileReadme))
 	for _, want := range []string{"VALID", "REVOKED", "SUPERSEDED", "INVALID", "NOT_FOUND", "INCONCLUSIVE", "/verify", "tidak-ada-0000"} {
 		if !strings.Contains(readme, want) {
@@ -199,7 +197,7 @@ func TestSeedAgainstRealBackendHandlers(t *testing.T) {
 	check(fileReplacer, "VALID")
 	check(fileTampered, "INVALID")
 
-	// Second run: nothing changes and nothing fails.
+	// jalan kedua: ga ada yang berubah, ga ada yang gagal
 	if err := st.run(); err != nil {
 		t.Fatalf("re-run must be a no-op, got %v", err)
 	}
@@ -230,7 +228,7 @@ func TestSeedDetectsLedgerThatForgotTheDatabase(t *testing.T) {
 	if err := st.run(); err != nil {
 		t.Fatal(err)
 	}
-	// Simulate a backend restart with FABRIC_MOCK=1: new empty ledger, same database.
+	// pura pura backend restart: ledger baru kosong, database-nya sama
 	fresh := fabric.NewMock()
 	fresh.Clock = st.env.Clock.Now
 	ctx := context.Background()
@@ -265,9 +263,9 @@ func TestSeedDetectsMissingSamples(t *testing.T) {
 
 func TestSeedWrongPasswordFailsFastWithHint(t *testing.T) {
 	st := newStack(t)
-	st.cfg.Wait = time.Hour // must not wait
+	st.cfg.Wait = time.Hour // jangan nunggu
 	st.cfg.ClientID = "demo-seed"
-	// Point at a Keycloak that rejects the credentials.
+	// keycloak yang nolak kredensial
 	rej := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
 	defer rej.Close()
 	st.cfg.Keycloak = rej.URL
@@ -310,12 +308,12 @@ func TestTamperPDF(t *testing.T) {
 	if diff != 1 {
 		t.Fatalf("expected exactly one changed byte, got %d", diff)
 	}
-	// Fallback: no certificate number in the file.
+	// nomor ijazahnya ga ada di file
 	fb := tamperPDF([]byte("%PDF-1.3\n%%EOF\n"), cl)
 	if !bytes.HasPrefix(fb, []byte("%PDF-")) || sha256Hex(fb) == sha256Hex([]byte("%PDF-1.3\n%%EOF\n")) {
 		t.Fatal("fallback must change the hash and keep the header")
 	}
-	// A last digit of 9 wraps to 0 and a non-digit still changes.
+	// 9 balik ke 0, selain digit juga tetep berubah
 	for _, cert := range []string{"X/9", "X/A"} {
 		got := tamperPDF([]byte("(Nomor "+cert+")"), model.Claims{CertificateNumber: cert})
 		if bytes.Equal(got, []byte("(Nomor "+cert+")")) {
@@ -324,7 +322,7 @@ func TestTamperPDF(t *testing.T) {
 	}
 }
 
-// The seed logs in with credentials and a client that must exist in the demo realm only.
+// client-nya harus cuma ada di realm demo
 func TestDemoRealmMatchesSeedAssumptions(t *testing.T) {
 	read := func(name string) map[string]any {
 		b, err := os.ReadFile(filepath.Join("..", "..", "..", "infra", "keycloak", name))
@@ -438,7 +436,7 @@ func TestDockerReadmeIsUnchangedByNativeSupport(t *testing.T) {
 }
 
 func TestDevAuthSeedFailsFastWhenBackendLacksDevAuth(t *testing.T) {
-	st := newStack(t) // backend without Dev routes
+	st := newStack(t) // backend tanpa route Dev
 	st.cfg.DevAuth = true
 	st.cfg.Wait = 30 * time.Second
 	start := time.Now()

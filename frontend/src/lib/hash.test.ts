@@ -4,7 +4,7 @@ import { looksLikePdf, sha256Hex } from './hash';
 const enc = (s: string) => new TextEncoder().encode(s);
 
 describe('sha256Hex', () => {
-  // NIST FIPS 180-4 test vectors
+  // test vector dari nist fips 180-4
   it('matches the known vector for "abc"', async () => {
     expect(await sha256Hex(enc('abc'))).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
   });
@@ -26,7 +26,9 @@ describe('sha256Hex', () => {
 
   it('respects the view window of a subarray', async () => {
     const whole = enc('xxabcxx');
-    expect(await sha256Hex(whole.subarray(2, 5))).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    expect(await sha256Hex(whole.subarray(2, 5))).toBe(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    );
   });
 
   it('is sensitive to a one-byte change (tamper detection)', async () => {

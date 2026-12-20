@@ -60,7 +60,7 @@ func TestUserNames(t *testing.T) {
 	}
 }
 
-// attest asks the simulated oracle for an ISSUE attestation.
+// minta atestasi ISSUE ke oracle simulasi
 func attest(t *testing.T, e *testenv.Env, claims int, id, digest, challenge string) []byte {
 	t.Helper()
 	c := testenv.Students[claims]
@@ -98,7 +98,7 @@ func TestMockIssueStateMachine(t *testing.T) {
 	c1 := ch(t)
 	att := attest(t, e, 0, "dip00001", digest, c1)
 
-	// Wrong role / unknown issuer / bad args.
+	// role salah, penerbit ga dikenal, argumen ngaco
 	if got := code(func() error { _, err := l.SubmitIssue(bg, adm, "dip00001", digest, att); return err }()); got != "E_UNAUTHORIZED" {
 		t.Errorf("admin issuing: %s", got)
 	}
@@ -111,7 +111,7 @@ func TestMockIssueStateMachine(t *testing.T) {
 	if got := code(func() error { _, err := l.SubmitIssue(bg, reg, "dip00001", "short", att); return err }()); got != "E_BAD_ARGUMENT" {
 		t.Errorf("bad hash: %s", got)
 	}
-	// Binding: attestation for another diploma id or digest is rejected.
+	// atestasi punya ijazah atau digest lain ditolak
 	if got := code(func() error { _, err := l.SubmitIssue(bg, reg, "other-id", digest, att); return err }()); got != "E_ATTESTATION_BINDING_MISMATCH" {
 		t.Errorf("binding: %s", got)
 	}
@@ -125,11 +125,11 @@ func TestMockIssueStateMachine(t *testing.T) {
 	if _, err := l.SubmitIssue(bg, reg, "dip00001", digest, att); err != nil {
 		t.Fatal(err)
 	}
-	// Duplicate id, replayed challenge on a new id, duplicate holder.
+	// id dobel, challenge bekas di id baru, pemegang dobel
 	if got := code(func() error { _, err := l.SubmitIssue(bg, reg, "dip00001", digest, att); return err }()); got != "E_EXISTS" {
 		t.Errorf("duplicate id: %s", got)
 	}
-	replay := attest(t, e, 1, "dip00002", digest, c1) // same challenge, other student
+	replay := attest(t, e, 1, "dip00002", digest, c1) // challenge sama, mahasiswa beda
 	if got := code(func() error { _, err := l.SubmitIssue(bg, reg, "dip00002", digest, replay); return err }()); got != "E_ATTESTATION_CHALLENGE_REUSED" {
 		t.Errorf("challenge replay: %s", got)
 	}
@@ -138,7 +138,7 @@ func TestMockIssueStateMachine(t *testing.T) {
 		t.Errorf("holder: %s", got)
 	}
 
-	// Revoke: role, reason, state, then holder slot is free again.
+	// cabut: role, alasan, status, terus slot pemegangnya kosong lagi
 	if got := code(func() error { _, err := l.SubmitRevoke(bg, reg, "dip00001", "ADMIN_ERROR"); return err }()); got != "E_UNAUTHORIZED" {
 		t.Errorf("registrar revoking: %s", got)
 	}
@@ -173,7 +173,7 @@ func TestMockAttestationTimeAndKeys(t *testing.T) {
 	digest := strings.Repeat("c", 64)
 
 	att := attest(t, e, 0, "tt000001", digest, ch(t))
-	e.Clock.Advance(3 * time.Minute) // past the oracle's 2 minute validity
+	e.Clock.Advance(3 * time.Minute) // lewat dari masa berlaku 2 menit
 	if got := code(func() error { _, err := l.SubmitIssue(bg, reg, "tt000001", digest, att); return err }()); got != "E_ATTESTATION_EXPIRED" {
 		t.Errorf("expired: %s", got)
 	}
@@ -185,7 +185,7 @@ func TestMockAttestationTimeAndKeys(t *testing.T) {
 	if got := code(func() error { _, err := l.SubmitIssue(bg, reg, "tt000002", digest, att); return err }()); got != "E_ATTESTATION_UNKNOWN_KEY" {
 		t.Errorf("revoked key: %s", got)
 	}
-	// Untrusted key never verifies.
+	// kunci yang ga dipercaya ga pernah lolos
 	if got := code(l.RegisterOracleKey(bg, testenv.ITB, "k-bad", "AAAA")); got != "E_BAD_ARGUMENT" {
 		t.Errorf("short key: %s", got)
 	}
@@ -195,7 +195,7 @@ func TestMockAttestationTimeAndKeys(t *testing.T) {
 	if got := code(l.RegisterOracleKey(bg, testenv.ITB, "sim-key-1", e.Sim.PublicKey())); got != "E_EXISTS" {
 		t.Errorf("dup key: %s", got)
 	}
-	// An attestation with the NOT_GRADUATED status is refused.
+	// atestasi NOT_GRADUATED ditolak
 	e2 := testenv.New(t)
 	forged := testenv.Students[0]
 	forged.Name = "Palsu"
@@ -203,7 +203,7 @@ func TestMockAttestationTimeAndKeys(t *testing.T) {
 	if got := code(func() error { _, err := e2.Ledger.SubmitIssue(bg, reg, "ng000001", digest, resp.Envelope); return err }()); got != "E_ATTESTATION_NOT_GRADUATED" {
 		t.Errorf("not graduated: %s", got)
 	}
-	// A VERIFY attestation cannot issue.
+	// atestasi VERIFY ga bisa dipake nerbitin
 	vresp, _ := e2.Sim.Attest(bg, oracle.Request{Purpose: "VERIFY", IssuerMSP: testenv.ITB, DiplomaID: "ng000002", DocumentDigest: digest, Challenge: ch(t)})
 	if got := code(func() error { _, err := e2.Ledger.SubmitIssue(bg, reg, "ng000002", digest, vresp.Envelope); return err }()); got != "E_ATTESTATION_PURPOSE_MISMATCH" {
 		t.Errorf("purpose: %s", got)
@@ -219,7 +219,7 @@ func TestMockReplaceAndPurge(t *testing.T) {
 	if _, err := l.SubmitIssue(bg, reg, "old00001", d1, attest(t, e, 0, "old00001", d1, ch(t))); err != nil {
 		t.Fatal(err)
 	}
-	// Replacement for a different holder is refused.
+	// ganti ijazah ke pemegang lain ditolak
 	other := attest(t, e, 1, "new00001", d2, ch(t))
 	if got := code(func() error {
 		_, err := l.SubmitReplace(bg, adm, "old00001", "new00001", d2, "ADMIN_ERROR", other)
@@ -242,7 +242,7 @@ func TestMockReplaceAndPurge(t *testing.T) {
 		t.Errorf("replace superseded: %s", got)
 	}
 
-	// PurgeHolder authorization and effect.
+	// izin sama efek PurgeHolder
 	if got := code(func() error { _, err := l.PurgeHolder(bg, reg, "new00001"); return err }()); got != "E_UNAUTHORIZED" {
 		t.Errorf("registrar purge: %s", got)
 	}
@@ -255,7 +255,6 @@ func TestMockReplaceAndPurge(t *testing.T) {
 	if _, err := l.ReadDiploma(bg, testenv.ITB, "new00001"); err != nil {
 		t.Error("diploma record must survive a purge")
 	}
-	// Anchors.
 	if _, err := l.AnchorAuditLog(bg, "zz", 1); code(err) != "E_BAD_ARGUMENT" {
 		t.Errorf("anchor arg: %v", err)
 	}

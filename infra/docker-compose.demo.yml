@@ -1,29 +1,20 @@
-# DEMO STACK. One command from the repository root: `make demo` (see DEMO.md).
+# stack demo, jalanin pake `make demo` dari root repo. semua secret di sini publik, jangan dipake di tempat lain.
+# yang asli: keycloak, postgres, siakad-mock, oracle, backend, frontend.
+# yang simulasi: ledgernya (FABRIC_MOCK=1), ga ada jaringan fabric di sini.
 #
-#   DEV/DEMO ONLY. Every secret below is a throwaway value that is public in this repository.
-#   Real: Keycloak (demo realm), PostgreSQL, siakad-mock, oracle, backend, frontend.
-#   Simulated: the ledger. The backend runs with FABRIC_MOCK=1 (in-memory fake of the chaincode rules);
-#   there is NO Fabric network in this stack.
+# soal data:
+#   - postgres di tmpfs, ledger palsu di memori backend. dua duanya ilang pas `make demo-down`
+#   - kalo cuma backend yang restart, ledger kosong tapi database masih ada isi. makanya ada
+#     MOCK_REQUIRE_EMPTY_DB=1 sama restart "no", backend-nya nolak nyala daripada datanya ngaco
+#   - realm keycloak diimport ulang tiap nyala
+#   - kunci oracle sama store-nya di volume oracle_data, kehapus sama `make demo-reset`
 #
-# State and lifecycle (read this before editing):
-#   - PostgreSQL lives on tmpfs, so it is EMPTY after every `down`, stop or restart of its container.
-#     The backend's fake ledger is in memory and also empty after a backend restart. Because both are
-#     lost together on `make demo-down`/`demo-reset`, they cannot drift apart that way. The one way to
-#     make them drift is restarting ONLY the backend: MOCK_REQUIRE_EMPTY_DB=1 makes it refuse to start
-#     against a database that already holds data, and restart is "no", so it stays down with a clear
-#     log line instead of silently serving a ledger that forgot the diplomas.
-#   - Keycloak stores its realm in the same tmpfs PostgreSQL, so the demo realm is imported afresh on
-#     every start and edits to realm-ijazah.demo.json always take effect.
-#   - Only the oracle's signing key and holder store live in a named volume (oracle_data);
-#     `make demo-reset` removes it.
-#
-# Ports (all bound to 127.0.0.1): 5173 frontend, 8080 backend, 8090 oracle, 8091 siakad-mock,
-# 8180 keycloak, 5432 postgres. The browser must run on the same machine as Docker: the Keycloak
-# issuer and the frontend redirect URI are http://localhost:8180 and http://localhost:5173.
+# port (127.0.0.1 semua): 5173 frontend, 8080 backend, 8090 oracle, 8091 siakad, 8180 keycloak,
+# 5432 postgres. browser-nya harus di mesin yang sama
 name: ijazah-demo
 
 x-demo-secrets: &demo-secrets
-  # DEV ONLY values, deliberately not read from a .env file so `make demo` needs no setup.
+  # ditulis langsung di sini biar `make demo` ga butuh setup apa apa
   ORACLE_API_KEY: demo-oracle-api-key-not-a-secret
   SIAKAD_API_KEY: demo-siakad-api-key-not-a-secret
 
@@ -48,7 +39,7 @@ services:
       timeout: 3s
       retries: 20
 
-  # One-shot: applies backend/migrations and exits.
+  # jalanin migrasi terus exit
   migrate:
     image: ${MIGRATE_IMAGE:-migrate/migrate:v4.18.1}
     restart: "no"
@@ -65,7 +56,7 @@ services:
   keycloak:
     image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.4}
     restart: unless-stopped
-    command: ["start-dev", "--import-realm"]   # DEV mode: http, relaxed hostname checks. Never use start-dev in production.
+    command: ["start-dev", "--import-realm"]   # mode dev, jangan pake start-dev di production
     depends_on:
       postgres:
         condition: service_healthy
@@ -76,19 +67,18 @@ services:
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: demo-keycloak-db-password-not-a-secret
-      # Same host and port inside and outside the container, so the issuer in tokens is always
-      # http://localhost:8180/realms/ijazah (see the backend's OIDC_ISSUER / OIDC_JWKS_URL).
+      # host sama port-nya sama di dalem dan luar container biar issuer di token konsisten
       KC_HTTP_PORT: "8180"
       KC_HOSTNAME: http://localhost:8180
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HEALTH_ENABLED: "true"
     volumes:
-      # The DEMO realm: MFA off, relaxed lockout, demo-seed client. Never mount this anywhere real.
+      # realm demo: mfa mati, lockout longgar, ada client demo-seed
       - ./keycloak/realm-ijazah.demo.json:/opt/keycloak/data/import/realm-ijazah.json:ro
     ports:
       - "127.0.0.1:8180:8180"
     healthcheck:
-      # The keycloak image has no curl; probe the management port (9000) with bash /dev/tcp.
+      # image keycloak ga ada curl, jadi dicek lewat /dev/tcp
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
       interval: 10s
       timeout: 5s
@@ -103,8 +93,7 @@ services:
     environment:
       SIAKAD_API_KEY: demo-siakad-api-key-not-a-secret
       SIAKAD_ADDR: ":8091"
-      # DEMO ONLY: serves http://localhost:8091/demo, a page that contains the API key. Must never be set
-      # in a real deployment.
+      # demo doang: halaman /demo ada api key-nya, jangan dinyalain di tempat lain
       SIAKAD_DEMO_PANEL: "1"
     ports:
       - "127.0.0.1:8091:8091"
@@ -118,7 +107,7 @@ services:
   oracle:
     image: ijazah-demo/oracle:local
     build:
-      context: ..          # repository root: oracle/go.mod has `replace ... => ../attestation`
+      context: ..          # root repo, go.mod pake replace ke ../attestation
       dockerfile: oracle/Dockerfile
     restart: unless-stopped
     depends_on:
@@ -134,7 +123,7 @@ services:
       ORACLE_DATA_DIR: /data
       SIAKAD_URL: http://siakad-mock:8091
     volumes:
-      - oracle_data:/data    # key + holder store; owned by nonroot in the image, so no `user: 0:0` needed
+      - oracle_data:/data    # kunci sama data pemegang, udah punya nonroot di image
     ports:
       - "127.0.0.1:8090:8090"
     healthcheck:
@@ -147,10 +136,10 @@ services:
   backend:
     image: ijazah-demo/backend:local
     build:
-      context: ..          # repository root: backend/go.mod has `replace ... => ../attestation`
+      context: ..          # root repo, go.mod pake replace ke ../attestation
       dockerfile: backend/Dockerfile
-      target: backend-demo # the demo image also contains /usr/local/bin/demoseed
-    # No automatic restart on purpose: see "State and lifecycle" at the top of this file.
+      target: backend-demo # image demo udah ada demoseed-nya
+    # sengaja ga auto restart, alesannya di atas
     restart: "no"
     depends_on:
       migrate:
@@ -162,23 +151,21 @@ services:
     environment:
       <<: *demo-secrets
       DATABASE_URL: postgres://ijazah:demo-ijazah-db-password-not-a-secret@postgres:5432/ijazah?sslmode=disable
-      # The issuer is what Keycloak puts in tokens (public URL). Inside the compose network localhost is
-      # not Keycloak, so the signing keys are fetched through the `keycloak` service name.
+      # issuer-nya url publik, jwks diambil lewat nama service keycloak
       OIDC_ISSUER: http://localhost:8180/realms/ijazah
       OIDC_AUDIENCE: backend
       OIDC_JWKS_URL: http://keycloak:8180/realms/ijazah/protocol/openid-connect/certs
       ORACLE_URL: http://oracle:8090
-      # The simulated ledger (memory) is registered with the oracle's public key (GET /keys) at startup,
-      # which is why the backend waits for a healthy oracle.
+      # ledger palsu butuh kunci publik oracle pas start, jadi nunggu oracle sehat dulu
       FABRIC_MOCK: "1"
       MOCK_REQUIRE_EMPTY_DB: "1"
       KNOWN_ISSUER_MSPS: ITBMSP,UnivBMSP
       LISTEN_ADDR: ":8080"
       FRONTEND_URL: http://localhost:5173
       CORS_ORIGINS: http://localhost:5173
-      RATE_LIMIT_PER_MINUTE: "600"   # a live demo with several testers behind one address
+      RATE_LIMIT_PER_MINUTE: "600"   # pas demo bisa beberapa orang dari satu alamat
       AUDIT_SALT: demo-audit-salt-not-a-secret
-      AUDIT_ANCHOR_INTERVAL: 1m      # anchor the audit chain every minute so the regulator view shows anchors during a demo
+      AUDIT_ANCHOR_INTERVAL: 1m      # tiap menit biar anchor-nya keliatan pas demo
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
@@ -193,7 +180,7 @@ services:
     build:
       context: ../frontend
       args:
-        # URLs the BROWSER uses; baked into the bundle at build time.
+        # url yang dipake BROWSER, ketanem pas build
         VITE_API_URL: http://localhost:8080/api/v1
         VITE_OIDC_AUTHORITY: http://localhost:8180/realms/ijazah
         VITE_OIDC_CLIENT_ID: frontend
@@ -210,15 +197,15 @@ services:
       retries: 12
       start_period: 3s
 
-  # One-shot, started by `make demo` after everything else is healthy (profile "seed").
-  # Logs in with the demo-only Keycloak client, drives the real backend API, writes ../demo/samples.
+  # dijalanin `make demo` abis semuanya sehat, ngisi data lewat api backend terus nulis
+  # ../demo/samples
   demo-seed:
     profiles: ["seed"]
     image: ijazah-demo/backend:local
-    pull_policy: never        # built by the backend service; never pull
+    pull_policy: never        # udah di-build sama service backend, jangan di-pull
     restart: "no"
     entrypoint: ["/usr/local/bin/demoseed"]
-    # Makefile passes the host user so the bind-mounted folder stays writable and deletable on Linux.
+    # pake user host biar folder hasil mount bisa dihapus di linux
     user: "${DEMO_UID:-0}:${DEMO_GID:-0}"
     depends_on:
       backend:
@@ -230,7 +217,7 @@ services:
     environment:
       BACKEND_URL: http://backend:8080
       KEYCLOAK_URL: http://keycloak:8180
-      KEYCLOAK_PUBLIC_HOST: localhost:8180   # makes the token issuer the public one
+      KEYCLOAK_PUBLIC_HOST: localhost:8180   # biar issuer di token jadi url publik
       SIAKAD_URL: http://siakad-mock:8091
       SIAKAD_API_KEY: demo-siakad-api-key-not-a-secret
       FRONTEND_URL: http://localhost:5173

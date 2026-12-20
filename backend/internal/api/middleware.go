@@ -22,9 +22,8 @@ func (w *statusWriter) WriteHeader(c int) {
 	w.ResponseWriter.WriteHeader(c)
 }
 
-// logging writes one structured line per request. It logs the route pattern,
-// never the raw path (share tokens live in paths) or query string, and never
-// the client address, headers or bodies.
+// satu baris log per request. yang dicatet pola route doang, bukan path asli (ada token di situ),
+// query, header, atau body
 func (s *Server) logging(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -61,8 +60,7 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// cors allows only the configured origins (never "*"), because requests carry
-// bearer tokens.
+// cuma origin yang diizinin, jangan pernah "*" soalnya request-nya bawa token
 func (s *Server) cors(next http.Handler) http.Handler {
 	allowed := map[string]bool{}
 	for _, o := range s.Cfg.CORSOrigins {
@@ -98,9 +96,7 @@ func (s *Server) limitBody(max int64, next http.Handler) http.Handler {
 	})
 }
 
-// rateLimiter is a per-client token bucket. The client key is the TCP peer
-// address (or the first X-Forwarded-For hop when TrustProxy is set; only
-// enable that behind a proxy that overwrites the header).
+// token bucket per client. kuncinya alamat tcp, atau X-Forwarded-For kalo TrustProxy nyala
 type rateLimiter struct {
 	mu         sync.Mutex
 	perMinute  float64
@@ -137,7 +133,7 @@ func (l *rateLimiter) key(r *http.Request) string {
 	return host
 }
 
-// allow returns whether the request may proceed and, if not, seconds to wait.
+// balikin boleh lanjut atau engga, sama berapa detik harus nunggu
 func (l *rateLimiter) allow(k string) (bool, int) {
 	if l.perMinute <= 0 {
 		return true, 0

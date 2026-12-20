@@ -1,4 +1,4 @@
-// Command oracle runs the diploma academic-status oracle.
+// command oracle jalanin oracle status akademik.
 package main
 
 import (
@@ -29,7 +29,7 @@ func fatal(log *slog.Logger, msg string, err error) {
 	os.Exit(1)
 }
 
-// healthURL turns a listen address such as ":8090" into the local /healthz URL.
+// ubah ":8090" jadi url /healthz lokal
 func healthURL(addr string) string {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -41,8 +41,7 @@ func healthURL(addr string) string {
 	return "http://" + net.JoinHostPort(host, port) + "/healthz"
 }
 
-// healthcheck does one GET against /healthz. The distroless image has no shell,
-// wget or curl, so the container healthcheck runs `/oracle -healthcheck`.
+// image-nya distroless jadi healthcheck container manggil binary ini pake -healthcheck
 func healthcheck(url string) error {
 	c := &http.Client{Timeout: 3 * time.Second}
 	resp, err := c.Get(url)
@@ -99,7 +98,7 @@ func main() {
 	if cfg.SiakadURL != "" {
 		opt.Default = siakad.NewREST(cfg.SiakadURL, cfg.SiakadAPIKey, cfg.SiakadTimeout)
 	}
-	// SIAKAD_URL_<MSP> env names are upper-cased; match them to issuers.
+	// nama env SIAKAD_URL_<MSP> huruf besar semua, dicocokin ke msp aslinya
 	for _, iss := range cfg.Issuers {
 		if u, ok := cfg.SiakadPerMSP[strings.ToUpper(iss)]; ok {
 			opt.Siakad[iss] = siakad.NewREST(u, cfg.SiakadAPIKey, cfg.SiakadTimeout)

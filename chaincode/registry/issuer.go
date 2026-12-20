@@ -7,9 +7,7 @@ import (
 	"github.com/hyperledger/fabric-contract-api-go/v2/contractapi"
 )
 
-// RegisterIssuer adds an issuer organization. Only RegulatorMSP identities with
-// role=governanceAdmin may call it. Registration is create-only; a new issuer
-// starts enabled, and later changes go through SetIssuerEnabled.
+// daftarin penerbit baru, langsung aktif. cuma governanceAdmin regulator yang boleh
 func (s *SmartContract) RegisterIssuer(ctx contractapi.TransactionContextInterface, mspID string) (*Issuer, error) {
 	if err := requireGovernance(ctx); err != nil {
 		return nil, err
@@ -39,9 +37,7 @@ func (s *SmartContract) RegisterIssuer(ctx contractapi.TransactionContextInterfa
 	return issuer, nil
 }
 
-// SetIssuerEnabled enables or disables an issuer's authority to issue new
-// diplomas. It does not touch diplomas already issued: their status is a
-// separate fact recorded on each diploma.
+// nyalain atau matiin hak nerbitin. ijazah yang udah terbit ga keganggu
 func (s *SmartContract) SetIssuerEnabled(ctx contractapi.TransactionContextInterface, mspID string, enabled bool) (*Issuer, error) {
 	if err := requireGovernance(ctx); err != nil {
 		return nil, err
@@ -65,7 +61,6 @@ func (s *SmartContract) SetIssuerEnabled(ctx contractapi.TransactionContextInter
 	return issuer, nil
 }
 
-// ReadIssuer returns an issuer record, or an error if it is not registered.
 func (s *SmartContract) ReadIssuer(ctx contractapi.TransactionContextInterface, mspID string) (*Issuer, error) {
 	_, issuer, err := getIssuer(ctx, mspID)
 	return issuer, err
@@ -82,10 +77,7 @@ func requireGovernance(ctx contractapi.TransactionContextInterface) error {
 	return nil
 }
 
-// requireEnabledIssuer checks the caller's role and that its organization is a
-// registered, enabled issuer. The issuer record is read through the stub, so on
-// a real network a concurrent disable should either order before or conflict
-// with the issuance at validation time; that is not exercised by unit tests.
+// role-nya harus cocok dan penerbitnya terdaftar plus aktif
 func requireEnabledIssuer(ctx contractapi.TransactionContextInterface, role string) (string, error) {
 	mspID, err := requireRole(ctx, role)
 	if err != nil {
@@ -145,7 +137,6 @@ func putIssuer(ctx contractapi.TransactionContextInterface, key string, issuer *
 	return nil
 }
 
-// listIssuerIDs returns the registered issuer MSP IDs in key order.
 func listIssuerIDs(ctx contractapi.TransactionContextInterface) ([]string, error) {
 	iter, err := ctx.GetStub().GetStateByPartialCompositeKey("issuer", nil)
 	if err != nil {

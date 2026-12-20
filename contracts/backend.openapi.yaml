@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info: {title: Diploma backend, version: "1.0"}
 servers: [{url: "http://localhost:8080/api/v1"}]
-# Auth: Keycloak JWT (Bearer). Roles in realm_access.roles: regulator-admin, institution-registrar, institution-admin, student.
-# "public" endpoints need no token but are rate limited. No endpoint enumerates diplomas without role scope.
+# auth pake jwt keycloak, role di realm_access.roles: regulator-admin, institution-registrar, institution-admin, student.
+# endpoint public ga butuh token tapi ada rate limit.
 paths:
   /verify:
     post:

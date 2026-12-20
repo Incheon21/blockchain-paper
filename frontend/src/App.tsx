@@ -14,7 +14,7 @@ import { VerifyPage } from './pages/VerifyPage';
 
 function Home() {
   const { user } = useAuth();
-  // Verifiers are anonymous, so the default landing page is public verification.
+  // verifikator ga login, jadi halaman awalnya verifikasi publik
   return <Navigate to={user ? homeFor(user) : '/verify'} replace />;
 }
 

@@ -6,7 +6,17 @@ import { renderApp } from '../test/utils';
 import { RegulatorDashboard } from './RegulatorDashboard';
 
 const base: AuditView = {
-  entries: [{ seq: 1, actor: 'u:abc', diplomaId: 'dpl-1', verdict: 'VALID', at: '2026-12-16T10:00:00Z', prevHash: '00'.repeat(32), hash: 'ab'.repeat(32) }],
+  entries: [
+    {
+      seq: 1,
+      actor: 'u:abc',
+      diplomaId: 'dpl-1',
+      verdict: 'VALID',
+      at: '2026-12-16T10:00:00Z',
+      prevHash: '00'.repeat(32),
+      hash: 'ab'.repeat(32),
+    },
+  ],
   anchors: [{ seq: 1, headHash: 'cd'.repeat(32), count: 7 }],
 };
 
@@ -19,7 +29,10 @@ const withHistory: AuditView = {
 };
 
 async function openAudit(api: { audit: ReturnType<typeof vi.fn> }) {
-  renderApp(<RegulatorDashboard />, { roles: ['regulator-admin'], api: { ...api, listIssuers: vi.fn().mockResolvedValue([]), verifyChain: vi.fn() } as never });
+  renderApp(<RegulatorDashboard />, {
+    roles: ['regulator-admin'],
+    api: { ...api, listIssuers: vi.fn().mockResolvedValue([]), verifyChain: vi.fn() } as never,
+  });
   await userEvent.click(screen.getByRole('tab', { name: 'Jejak audit' }));
 }
 
@@ -27,7 +40,7 @@ describe('regulator audit view: ledger history', () => {
   it('filters by diploma ID and shows the on-chain history table with tx id, time, status and version', async () => {
     const audit = vi.fn().mockImplementation((id?: string) => Promise.resolve(id ? withHistory : base));
     await openAudit({ audit });
-    // Without a filter there is no history table, only audit rows and anchors.
+    // tanpa filter ga ada tabel riwayat
     expect(await screen.findByText('u:abc')).toBeInTheDocument();
     expect(screen.queryByTestId('ledger-history')).not.toBeInTheDocument();
     expect(screen.getByText(/jumlah entri: 7/)).toBeInTheDocument();
@@ -39,13 +52,13 @@ describe('regulator audit view: ledger history', () => {
     expect(audit).toHaveBeenLastCalledWith('dpl-1');
     expect(within(box).getByRole('heading', { name: 'Riwayat transaksi di ledger' })).toBeInTheDocument();
     const rows = within(box).getAllByRole('row');
-    expect(rows).toHaveLength(3); // header + 2 transactions
+    expect(rows).toHaveLength(3); // header + 2 transaksi
     expect(rows[1]).toHaveTextContent('mocktx000001');
     expect(rows[1]).toHaveTextContent('ACTIVE');
     expect(rows[2]).toHaveTextContent('mocktx000002');
     expect(rows[2]).toHaveTextContent('REVOKED');
     expect(within(box).getByText(/simulasi di memori/)).toBeInTheDocument();
-    // Time and version columns are present.
+    // kolom waktu sama versi ada
     expect(within(box).getByRole('columnheader', { name: 'Versi' })).toBeInTheDocument();
     expect(within(box).getByRole('columnheader', { name: 'Waktu' })).toBeInTheDocument();
   });

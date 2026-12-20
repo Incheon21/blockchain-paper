@@ -1,10 +1,6 @@
-// Command demoseed prepares the demo stack: it logs in through the Keycloak token
-// endpoint with the demo-only client (direct access grants exist ONLY in the demo
-// realm), then drives the real backend REST API to create a small set of diplomas
-// in every lifecycle state, and writes the PDFs plus a README with the expected
-// verdicts to a folder a human can pick files from.
-//
-// DEMO ONLY. The passwords below are the dev passwords of infra/keycloak/realm-ijazah.json.
+// command demoseed ngisi data demo lewat REST API backend: bikin ijazah di tiap status, terus nulis
+// pdf plus README isi hasil yang diharapkan. khusus demo, password di bawah itu password dev dari
+// realm-ijazah.json.
 package main
 
 import (

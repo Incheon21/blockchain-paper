@@ -21,25 +21,23 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// GatewayConfig configures the real client.
 type GatewayConfig struct {
 	CryptoDir string
 	Channel   string
 	Chaincode string
-	// Peers maps MSP ID to the peer host:port reachable from the backend.
+	// msp -> host:port peer yang bisa diakses backend
 	Peers map[string]string
-	// TLSNames maps MSP ID to the TLS server name override (peer hostname).
+	// msp -> nama server tls (hostname peer)
 	TLSNames map[string]string
-	// Domains maps MSP ID to the org domain (itb.local) of the crypto layout.
+	// msp -> domain org (itb.local)
 	Domains map[string]string
-	// ReaderMSP is the org whose reader identity serves reads.
+	// org yang identitas reader-nya dipake buat baca
 	ReaderMSP string
 
 	EvaluateTimeout, EndorseTimeout, SubmitTimeout, CommitTimeout time.Duration
 }
 
-// Gateway is the Fabric Gateway implementation of Client. It has run against the native Fabric network (native-fabric/) and
-// is vetted; see native-fabric/README.md.
+// client asli yang ngomong ke fabric gateway
 type Gateway struct {
 	cfg GatewayConfig
 
@@ -50,8 +48,7 @@ type Gateway struct {
 
 var _ Client = (*Gateway)(nil)
 
-// NewGateway builds the client lazily: identities and connections are opened on
-// first use, so the backend can start before the network is up.
+// koneksi baru dibuka pas pertama dipake, jadi backend bisa nyala duluan sebelum jaringan
 func NewGateway(cfg GatewayConfig) *Gateway {
 	if cfg.EvaluateTimeout == 0 {
 		cfg.EvaluateTimeout = 10 * time.Second
@@ -68,8 +65,7 @@ func NewGateway(cfg GatewayConfig) *Gateway {
 	return &Gateway{cfg: cfg, conns: map[string]*grpc.ClientConn{}, gws: map[Identity]*client.Gateway{}}
 }
 
-// UserName returns the enrolled user name for an identity, following
-// contracts/identities.md (itb-registrar, regulator-governanceAdmin, ...).
+// nama user fabric, misalnya itb-registrar
 func UserName(id Identity) string {
 	return strings.ToLower(strings.TrimSuffix(id.MSP, "MSP")) + "-" + string(id.Role)
 }
@@ -111,7 +107,7 @@ func (g *Gateway) connection(id Identity, userDir string) (*grpc.ClientConn, err
 		return nil, errors.New("peer TLS CA contains no certificate")
 	}
 	tlsCfg := &tls.Config{RootCAs: pool, ServerName: g.cfg.TLSNames[id.MSP], MinVersion: tls.VersionTLS12}
-	// Optional client TLS certificate (mutual TLS) when the identity has one.
+	// sertifikat tls client, kalo ada
 	crt, key := filepath.Join(userDir, "tls", "client.crt"), filepath.Join(userDir, "tls", "client.key")
 	if _, e1 := os.Stat(crt); e1 == nil {
 		if _, e2 := os.Stat(key); e2 == nil {
@@ -125,7 +121,7 @@ func (g *Gateway) connection(id Identity, userDir string) (*grpc.ClientConn, err
 	return grpc.NewClient(endpoint, grpc.WithTransportCredentials(credentials.NewTLS(tlsCfg)))
 }
 
-// contract returns (and caches) a gateway contract for the identity.
+// contract per identitas, di-cache
 func (g *Gateway) contract(id Identity) (*client.Contract, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -181,14 +177,13 @@ func (g *Gateway) governance() Identity {
 	return Identity{Role: RoleGovernanceAdmin, MSP: RegulatorMSP}
 }
 
-// CommitFailedError means the transaction was ordered but invalidated at
-// commit (for example MVCC_READ_CONFLICT). It did not change the ledger.
+// transaksinya udah diurutin tapi ga valid pas commit (misalnya MVCC_READ_CONFLICT), ledger ga
+// berubah
 type CommitFailedError struct{ Detail string }
 
 func (e *CommitFailedError) Error() string { return "transaction invalid at commit: " + e.Detail }
 
-// MapError converts a gateway error into *Error (chaincode rejection),
-// *CommitFailedError, or *UnavailableError. Exported for tests.
+// ubah error gateway jadi *Error, *CommitFailedError, atau *UnavailableError
 func MapError(err error) error {
 	if err == nil {
 		return nil
@@ -233,7 +228,7 @@ func (g *Gateway) submit(ctx context.Context, id Identity, name string, transien
 	if transient != nil {
 		opts = append(opts, client.WithTransient(transient))
 	}
-	// Submit waits for the commit status; only a VALID commit returns nil.
+	// nunggu commit, cuma VALID yang balikin nil
 	ctx, cancel := context.WithTimeout(ctx, g.cfg.EndorseTimeout+g.cfg.SubmitTimeout+g.cfg.CommitTimeout)
 	defer cancel()
 	prop, err := c.NewProposal(name, opts...)
@@ -347,7 +342,6 @@ func (g *Gateway) Network() string {
 	return fmt.Sprintf("channel %s, chaincode %s, reader peer %s", g.cfg.Channel, g.cfg.Chaincode, g.cfg.Peers[g.cfg.ReaderMSP])
 }
 
-// Close releases all gateways and connections.
 func (g *Gateway) Close() error {
 	g.mu.Lock()
 	defer g.mu.Unlock()

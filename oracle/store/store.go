@@ -1,12 +1,8 @@
-// Package store keeps the (issuerMSP, diplomaId) -> holder binding the oracle
-// needs to re-check SIAKAD at VERIFY time. The NIM is encrypted at rest with
-// AES-256-GCM under a key derived from the oracle's holder key. The issuer MSP,
-// diploma ID and holderRef are bound to the ciphertext as associated data, so
-// editing any of them in the file makes the record undecryptable. The file is
-// written atomically with mode 0600.
+// package store nyimpen (issuerMSP, diplomaId) -> pemegang, dibutuhin pas VERIFY buat nanya ulang
+// ke siakad.
 //
-// Records are keyed by issuer and diploma ID together, so one issuer cannot
-// reserve an ID against another.
+// nim-nya dienkripsi AES-256-GCM pake kunci turunan holder key. msp, id ijazah, sama holderRef
+// ikut jadi associated data, jadi kalo file-nya diedit record-nya ga bisa dibuka.
 package store
 
 import (
@@ -26,18 +22,16 @@ import (
 	"sync"
 )
 
-// formatVersion is the on-disk format. Version 1 (a flat map keyed by diploma
-// ID alone, AAD = diploma ID) is migrated on Open.
+// format file. versi 1 (key-nya cuma id ijazah) dimigrasi pas Open
 const formatVersion = 2
 
-// Binding is what the oracle remembers about an issued diploma.
 type Binding struct {
 	IssuerMSP string
 	NIM       string
 	HolderRef string
 }
 
-// ErrConflict means the diploma ID is already bound to a different holder for this issuer.
+// id ijazah ini udah punya pemegang lain di penerbit yang sama
 var ErrConflict = errors.New("store: diploma id already bound to a different holder")
 
 type record struct {
@@ -52,7 +46,7 @@ type fileFormat struct {
 	Records map[string]record `json:"records"`
 }
 
-// Store is a small persistent map. It is safe for concurrent use.
+// aman dipake barengan
 type Store struct {
 	mu   sync.Mutex
 	path string
@@ -60,15 +54,12 @@ type Store struct {
 	recs map[string]record
 }
 
-// recKey is the map key: unambiguous because the issuer's length is spelled out
-// before it, so no (issuer, id) pair can collide with another whatever
-// characters they contain.
+// panjang msp ditaro di depan biar dua pasangan beda ga mungkin jadi key yang sama
 func recKey(issuerMSP, diplomaID string) string {
 	return strconv.Itoa(len(issuerMSP)) + ":" + issuerMSP + ":" + diplomaID
 }
 
-// aad is the associated data of a record: a domain tag and the three plaintext
-// fields, each with a 4-byte length prefix.
+// associated data: tag domain plus tiga field, masing masing diawali panjang 4 byte
 func aad(issuerMSP, diplomaID, holderRef string) []byte {
 	out := []byte("diploma-oracle/store-record/v2")
 	for _, f := range []string{issuerMSP, diplomaID, holderRef} {
@@ -78,11 +69,8 @@ func aad(issuerMSP, diplomaID, holderRef string) []byte {
 	return out
 }
 
-// Open loads (or creates) the store at path. encKeyMaterial is any secret of
-// at least 16 bytes; the AES key is derived from it. A file in the old format
-// (keyed by diploma ID alone) is decrypted and rewritten in the current format;
-// if any of its records cannot be decrypted, Open fails and leaves the file as
-// it is (delete it to reset the oracle's bindings).
+// encKeyMaterial minimal 16 byte, kunci aes diturunin dari situ. file format lama dikonversi
+// otomatis, kalo ada yang ga bisa dibuka langsung error dan file-nya ga disentuh
 func Open(path string, encKeyMaterial []byte) (*Store, error) {
 	if len(encKeyMaterial) < 16 {
 		return nil, errors.New("store: key material too short")
@@ -141,7 +129,7 @@ func (s *Store) load(raw []byte) error {
 		}
 		return nil
 	}
-	// Version 1: map[diplomaId]{issuerMSP, sealedNim, holderRef}, AAD = diplomaId.
+	// versi 1: map[diplomaId]{issuerMSP, sealedNim, holderRef}, AAD = diplomaId
 	type v1 struct {
 		IssuerMSP string `json:"issuerMSP"`
 		SealedNIM string `json:"sealedNim"`
@@ -183,9 +171,8 @@ func (s *Store) seal(b Binding, diplomaID string) (record, error) {
 		SealedNIM: base64.StdEncoding.EncodeToString(sealed), HolderRef: b.HolderRef}, nil
 }
 
-// Put binds (b.IssuerMSP, diplomaID) to b. Re-putting an identical binding is a
-// no-op; a different holder for an existing pair returns ErrConflict. The same
-// diploma ID under another issuer is an independent entry.
+// binding yang sama persis ga masalah, pemegang beda jadi ErrConflict. id yang sama di penerbit lain
+// itu entri sendiri
 func (s *Store) Put(diplomaID string, b Binding) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -209,8 +196,7 @@ func (s *Store) Put(diplomaID string, b Binding) error {
 	return nil
 }
 
-// Get returns the binding for (issuerMSP, diplomaID). A record whose plaintext
-// fields were edited in the file returns an error rather than "not found".
+// record yang diedit di file jadi error, bukan "ga ketemu"
 func (s *Store) Get(issuerMSP, diplomaID string) (Binding, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -226,8 +212,7 @@ func (s *Store) Get(issuerMSP, diplomaID string) (Binding, bool, error) {
 	return b, true, nil
 }
 
-// Delete removes the binding for (issuerMSP, diplomaID), for erasure. Deleting
-// an absent binding succeeds.
+// hapus yang ga ada juga dianggap berhasil
 func (s *Store) Delete(issuerMSP, diplomaID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -296,5 +281,4 @@ func (s *Store) flush() error {
 	return os.Rename(tmp.Name(), s.path)
 }
 
-// Path returns the backing file path.
 func (s *Store) Path() string { return s.path }

@@ -16,8 +16,8 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/testenv"
 )
 
-// devServer builds the real API with the REAL auth.Validator pointed at the server's own /dev/jwks,
-// the same wiring as the binary under DEV_AUTH=1. withDev=false leaves Server.Dev nil, as in production.
+// api asli dengan auth.Validator yang baca /dev/jwks sendiri, sama kaya DEV_AUTH=1. withDev=false
+// kaya di production
 func devServer(t *testing.T, withDev bool) *httptest.Server {
 	t.Helper()
 	env := testenv.New(t)
@@ -78,7 +78,7 @@ func TestDevRoutesMountedWithDevAuth(t *testing.T) {
 	if st, b := call(t, srv.URL, "GET", "/dev/users", "", ""); st != 200 || !bytes.Contains(b, []byte("student-2003")) {
 		t.Fatalf("users %d %s", st, b)
 	}
-	// CORS preflight from the Vite origin must work for the login page.
+	// preflight cors dari vite harus lolos
 	req, _ := http.NewRequest("OPTIONS", srv.URL+"/dev/token", nil)
 	req.Header.Set("Origin", "http://localhost:5173")
 	resp, err := http.DefaultClient.Do(req)
@@ -104,12 +104,12 @@ func mintVia(t *testing.T, base, persona string) string {
 	return out.Token
 }
 
-// Tokens minted for every persona go through the same role checks as Keycloak tokens.
+// token semua persona lewat pengecekan role yang sama kaya token keycloak
 func TestRoleEnforcementForDevPersonaTokens(t *testing.T) {
 	srv := devServer(t, true)
 	type ep struct {
 		method, path string
-		allowed      map[string]bool // by role
+		allowed      map[string]bool // per role
 	}
 	eps := []ep{
 		{"GET", "/diplomas", map[string]bool{"institution-registrar": true, "institution-admin": true}},
@@ -138,7 +138,7 @@ func TestRoleEnforcementForDevPersonaTokens(t *testing.T) {
 			}
 		}
 	}
-	// A student token on a regulator route, and no token at all.
+	// token mahasiswa di route regulator, sama tanpa token
 	st, _ := call(t, srv.URL, "GET", "/api/v1/admin/audit", mintVia(t, srv.URL, "student-2001"), "")
 	if st != 403 {
 		t.Fatalf("student on /admin/audit: %d", st)

@@ -14,7 +14,7 @@ function safeReturn(p: string | null): string | null {
 export function LoginPage() {
   const { t } = useI18n();
   const { status, user, login, mock, devAuth } = useAuth();
-  // DEV_AUTH is a build-time constant, so the dev persona list is dropped from normal builds.
+  // DEV_AUTH konstanta pas build, jadi daftar persona ga kebawa di build biasa
   const personas = DEV_AUTH ? DEV_PERSONAS : MOCK_PERSONAS;
   const picker = mock || devAuth;
   const [params] = useSearchParams();
@@ -23,7 +23,7 @@ export function LoginPage() {
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    // Real mode: go straight to Keycloak.
+    // mode asli langsung ke keycloak
     if (!picker && status === 'anonymous') login({ returnTo: returnTo ?? '/' }).catch(() => setError(true));
   }, [picker, status, login, returnTo]);
 

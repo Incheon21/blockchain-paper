@@ -8,8 +8,7 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/model"
 )
 
-// TestMapVerdictTable covers every row of decision D5 as written in the
-// VerifyResult description of contracts/backend.openapi.yaml.
+// semua kombinasi putusan sesuai deskripsi VerifyResult di openapi
 func TestMapVerdictTable(t *testing.T) {
 	nonValid := []attestation.EvidenceStatus{
 		attestation.Unavailable, attestation.Malformed, attestation.UnknownKey, attestation.BadSignature,
@@ -24,11 +23,11 @@ func TestMapVerdictTable(t *testing.T) {
 	var rows []row
 	add := func(name string, r attestation.Report, want string) { rows = append(rows, row{name, r, want}) }
 
-	// NOT_FOUND: whatever else is claimed.
+	// NOT_FOUND, apapun isi lainnya
 	add("not found", attestation.Report{Found: false, RegistryStatus: "NOT_FOUND", EvidenceStatus: attestation.Valid, AcademicStatus: attestation.Graduated}, model.VerdictNotFound)
 	add("not found, no evidence", attestation.Report{Found: false, EvidenceStatus: attestation.Unavailable, AcademicStatus: attestation.Inconclusive}, model.VerdictNotFound)
 
-	// REVOKED / SUPERSEDED regardless of match and evidence.
+	// REVOKED / SUPERSEDED, ga peduli hash sama buktinya
 	for _, match := range []bool{true, false} {
 		for _, ev := range append([]attestation.EvidenceStatus{attestation.Valid}, nonValid...) {
 			add("revoked", attestation.Report{Found: true, DocumentMatch: match, RegistryStatus: "REVOKED", EvidenceStatus: ev, AcademicStatus: attestation.Graduated}, model.VerdictRevoked)
@@ -36,15 +35,15 @@ func TestMapVerdictTable(t *testing.T) {
 		}
 	}
 
-	// INVALID: hash mismatch on an ACTIVE record, whatever the evidence says.
+	// INVALID: hash beda di ijazah aktif
 	for _, ev := range append([]attestation.EvidenceStatus{attestation.Valid}, nonValid...) {
 		add("hash mismatch", attestation.Report{Found: true, DocumentMatch: false, RegistryStatus: "ACTIVE", EvidenceStatus: ev, AcademicStatus: attestation.Graduated}, model.VerdictInvalid)
 	}
-	// INVALID: valid evidence that the holder is not a graduate.
+	// INVALID: bukti valid bilang bukan lulusan
 	add("not graduated", attestation.Report{Found: true, DocumentMatch: true, RegistryStatus: "ACTIVE", EvidenceStatus: attestation.Valid, AcademicStatus: attestation.NotGraduated}, model.VerdictInvalid)
 	add("no record", attestation.Report{Found: true, DocumentMatch: true, RegistryStatus: "ACTIVE", EvidenceStatus: attestation.Valid, AcademicStatus: attestation.NoRecord}, model.VerdictInvalid)
 
-	// INCONCLUSIVE: any evidence failure, even if a (forged) status were present.
+	// INCONCLUSIVE: bukti gagal, walaupun ada status (palsu)
 	for _, ev := range nonValid {
 		for _, st := range []attestation.AcademicStatus{attestation.Inconclusive, attestation.NotGraduated, attestation.NoRecord, attestation.Graduated} {
 			add("evidence "+string(ev), attestation.Report{Found: true, DocumentMatch: true, RegistryStatus: "ACTIVE", EvidenceStatus: ev, AcademicStatus: st}, model.VerdictInconclusive)
@@ -53,7 +52,7 @@ func TestMapVerdictTable(t *testing.T) {
 	add("unknown registry status", attestation.Report{Found: true, DocumentMatch: true, RegistryStatus: "WEIRD", EvidenceStatus: attestation.Valid, AcademicStatus: attestation.Graduated}, model.VerdictInconclusive)
 	add("valid evidence but inconclusive status", attestation.Report{Found: true, DocumentMatch: true, RegistryStatus: "ACTIVE", EvidenceStatus: attestation.Valid, AcademicStatus: attestation.Inconclusive}, model.VerdictInconclusive)
 
-	// VALID: the single success row.
+	// VALID: cuma ini yang lolos
 	add("valid", attestation.Report{Found: true, DocumentMatch: true, RegistryStatus: "ACTIVE", IssuerRegistered: true, IssuerEnabled: true, EvidenceStatus: attestation.Valid, AcademicStatus: attestation.Graduated}, model.VerdictValid)
 	add("valid, issuer disabled", attestation.Report{Found: true, DocumentMatch: true, RegistryStatus: "ACTIVE", IssuerRegistered: true, IssuerEnabled: false, EvidenceStatus: attestation.Valid, AcademicStatus: attestation.Graduated}, model.VerdictValid)
 
@@ -64,7 +63,7 @@ func TestMapVerdictTable(t *testing.T) {
 	}
 }
 
-// Unavailable evidence must never be reported as INVALID (the oracle-down rule).
+// oracle mati ga boleh dilaporin INVALID
 func TestOracleFailureNeverInvalid(t *testing.T) {
 	for _, ev := range []attestation.EvidenceStatus{attestation.Unavailable, attestation.Expired, attestation.Stale, attestation.BadSignature, attestation.UnknownKey} {
 		r := attestation.Report{Found: true, DocumentMatch: true, RegistryStatus: "ACTIVE", EvidenceStatus: ev, AcademicStatus: attestation.Inconclusive}

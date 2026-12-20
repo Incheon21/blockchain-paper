@@ -1,8 +1,6 @@
-// Prints the ledger "log" of the native demo: the history of one diploma on the simulated ledger,
-// the audit anchors and the result of the audit hash-chain verification. Node 20+, no dependencies.
-//   node scripts/demo-native-ledger.mjs [diplomaId]      (via: make demo-native-ledger ID=...)
-// Without an ID it lists the diplomas of the ITB registrar so you can pick one.
-// It mints a regulator token through the backend's POST /dev/token (DEV_AUTH=1): no passwords.
+// print riwayat satu ijazah di ledger simulasi, anchor audit, sama hasil cek rantainya.
+//   node scripts/demo-native-ledger.mjs [diplomaId]      (atau make demo-native-ledger ID=...)
+// tanpa id bakal nampilin daftar ijazah itb
 
 const BACKEND = (process.env.BACKEND_URL ?? 'http://127.0.0.1:8080').replace(/\/+$/, '');
 const API = `${BACKEND}/api/v1`;

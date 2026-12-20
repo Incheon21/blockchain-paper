@@ -1,4 +1,4 @@
-// GAP: the API has no "list my shares" endpoint, so the tokens a student creates are remembered in this browser only.
+// api-nya ga punya endpoint daftar link, jadi token yang dibikin diinget di browser ini aja
 export interface StoredShare {
   token: string;
   diplomaId: string;
@@ -23,7 +23,7 @@ export function saveShares(owner: string, shares: StoredShare[]): void {
   try {
     localStorage.setItem(key(owner), JSON.stringify(shares));
   } catch {
-    /* storage full or unavailable: the list is a convenience only */
+    // storage penuh atau ga bisa dipake, ga masalah
   }
 }
 

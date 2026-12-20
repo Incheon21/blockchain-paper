@@ -22,7 +22,7 @@ func TestPutGetPersist(t *testing.T) {
 	if err := s.Put("d1", b); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Put("d1", b); err != nil { // idempotent
+	if err := s.Put("d1", b); err != nil { // aman diulang
 		t.Fatalf("idempotent put: %v", err)
 	}
 	s2, err := Open(path, key)
@@ -62,7 +62,7 @@ func TestEncryptedAtRestAndPermissions(t *testing.T) {
 	if fi.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v", fi.Mode().Perm())
 	}
-	// Wrong key cannot read; also a record moved to another diploma id fails (AAD).
+	// kunci salah ga bisa baca, record yang dipindah ke id lain juga gagal
 	s3, _ := Open(path, []byte("another-secret-key-xx"))
 	if _, _, err := s3.Get("ITBMSP", "d1"); err == nil {
 		t.Fatal("decrypted with wrong key")
@@ -104,11 +104,11 @@ func TestSameDiplomaIDUnderDifferentIssuersDoesNotCollide(t *testing.T) {
 			t.Fatalf("%s: got %+v ok=%v err=%v", want.IssuerMSP, got, ok, err)
 		}
 	}
-	// Conflicts stay per issuer.
+	// konflik tetep per penerbit
 	if err := s2.Put("shared-id", Binding{IssuerMSP: "ITBMSP", NIM: "3", HolderRef: "h3"}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("want conflict, got %v", err)
 	}
-	// The composite key is unambiguous.
+	// key gabungannya ga ambigu
 	if recKey("AB", "C") == recKey("A", "BC") || recKey("A", ":B") == recKey("A:", "B") {
 		t.Fatal("ambiguous record key")
 	}
@@ -139,14 +139,14 @@ func TestTamperingWithPlaintextFieldsIsDetected(t *testing.T) {
 			os.WriteFile(tampered, out, 0o600)
 			s2, err := Open(tampered, key)
 			if err != nil {
-				return // rejected at load (key no longer matches the record): also detection
+				return // ditolak pas load soalnya key ga cocok, itu juga udah ketauan
 			}
 			if _, _, err := s2.Get("ITBMSP", "d1"); err == nil {
 				t.Fatal("tampered record accepted")
 			}
 		})
 	}
-	// Re-keying a tampered issuerMSP record consistently must fail too.
+	// msp sama key-nya diganti barengan juga harus gagal
 	raw, _ := os.ReadFile(path)
 	var f fileFormat
 	json.Unmarshal(raw, &f)
@@ -173,7 +173,7 @@ func TestDelete(t *testing.T) {
 	if err := s.Delete("ITBMSP", "d1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Delete("ITBMSP", "d1"); err != nil { // idempotent
+	if err := s.Delete("ITBMSP", "d1"); err != nil { // aman diulang
 		t.Fatalf("second delete: %v", err)
 	}
 	if err := s.Delete("ITBMSP", "never"); err != nil {
@@ -190,14 +190,14 @@ func TestDelete(t *testing.T) {
 	if strings.Contains(string(raw), "h1") {
 		t.Fatal("deleted holderRef still in the file")
 	}
-	// The slot can be bound again, to a different holder.
+	// slotnya bisa dipake pemegang lain
 	if err := s2.Put("d1", Binding{IssuerMSP: "ITBMSP", NIM: "9", HolderRef: "h9"}); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestMigratesOldFormat(t *testing.T) {
-	// Build a version-1 file by hand: keyed by diplomaId, AAD = diplomaId.
+	// bikin file versi 1 manual
 	s, _ := Open(filepath.Join(t.TempDir(), "scratch.json"), key)
 	nonce := make([]byte, s.aead.NonceSize())
 	sealed := s.aead.Seal(nonce, nonce, []byte("13520001"), []byte("d1"))
@@ -218,7 +218,7 @@ func TestMigratesOldFormat(t *testing.T) {
 	if !strings.Contains(string(rewritten), `"version":2`) {
 		t.Fatal("file not rewritten in the new format")
 	}
-	// An old file that cannot be decrypted fails with a clear error and is left alone.
+	// file lama yang ga bisa dibuka harus error jelas dan ga diubah
 	bad := filepath.Join(t.TempDir(), "bad.json")
 	os.WriteFile(bad, raw, 0o600)
 	if _, err := Open(bad, []byte("another-secret-key-xx")); err == nil || !strings.Contains(err.Error(), "old format") {

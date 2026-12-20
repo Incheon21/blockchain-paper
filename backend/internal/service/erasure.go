@@ -10,25 +10,22 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/store"
 )
 
-// Erasure implements the right to erasure: purge the on-chain holder entries,
-// ask the oracle to forget its diploma -> NIM bindings, then delete the
-// off-chain personal rows, keeping the diploma record.
+// hapus data pribadi: bersihin private data di ledger, suruh oracle lupa, baru hapus data off-chain.
+// catatan ijazahnya tetep ada
 type Erasure struct {
 	Ledger fabric.Client
 	Oracle oracle.Client
 	Store  store.Store
-	// OracleTimeout bounds each oracle call (0 = no extra bound).
+	// batas waktu tiap panggilan oracle (0 = ga dibatesin)
 	OracleTimeout time.Duration
 }
 
-// ErasureActor is the authorised caller.
 type ErasureActor struct {
 	Sub       string
-	Regulator bool   // regulator-admin: any diploma
-	MSP       string // institution-admin: own issuer only
+	Regulator bool   // regulator-admin: ijazah mana aja
+	MSP       string // institution-admin: punya sendiri doang
 }
 
-// ErasureResult is the response body.
 type ErasureResult struct {
 	DiplomaID    string `json:"diplomaId"`
 	State        string `json:"state"`
@@ -36,8 +33,7 @@ type ErasureResult struct {
 	DiplomasWipe int    `json:"offchainDiplomasErased"`
 }
 
-// Erase runs the workflow. It is idempotent and resumable: a request stuck in
-// CHAIN_PURGED skips the on-chain step on retry.
+// aman diulang. kalo nyangkut di CHAIN_PURGED, langkah on-chain-nya dilewatin
 func (e *Erasure) Erase(ctx context.Context, a ErasureActor, diplomaID, reason string) (*ErasureResult, error) {
 	rec, err := e.Store.GetDiploma(ctx, diplomaID)
 	if err != nil || (!a.Regulator && rec.IssuerMSP != a.MSP) {
@@ -68,10 +64,8 @@ func (e *Erasure) Erase(ctx context.Context, a ErasureActor, diplomaID, reason s
 			return nil, err
 		}
 	}
-	// The oracle keeps a binding per diploma ID (issuer + ID -> NIM). Delete
-	// every one this holder has, before the off-chain rows (which are how we
-	// find them) disappear. A failure leaves the request FAILED, so a retry
-	// starts again; the calls are idempotent.
+	// oracle harus duluan sebelum data off-chain, soalnya dari situ kita tau ijazahnya apa aja. kalo
+	// gagal statusnya FAILED dan bisa diulang
 	if err := e.eraseOracleBindings(ctx, rec); err != nil {
 		_ = e.Store.UpdateErasure(ctx, req.ID, store.ErasureFailed, "", "oracle erase failed")
 		var rej *oracle.RejectedError
@@ -99,8 +93,7 @@ func (e *Erasure) eraseOracleBindings(ctx context.Context, rec *store.DiplomaRec
 	type ref struct{ msp, id string }
 	targets := []ref{{rec.IssuerMSP, rec.DiplomaID}}
 	if rec.NIM != "" {
-		// Every diploma of this holder, including replaced ones, matching what
-		// the off-chain erasure wipes.
+		// semua ijazah orang ini termasuk yang udah diganti
 		all, err := e.Store.ListByNIM(ctx, rec.NIM)
 		if err != nil {
 			return err

@@ -1,13 +1,9 @@
-// Package devauth is a local stand-in for Keycloak, for the native demo only (DEV_AUTH=1).
+// package devauth itu pengganti keycloak buat demo native (DEV_AUTH=1).
 //
-// It signs RS256 tokens with an in-memory RSA key generated at startup and serves the matching
-// JWKS. The backend validates those tokens with the normal auth.Validator, pointed at
-// GET /dev/jwks, so the authorisation path (issuer, audience, expiry, roles, msp, nim) is the
-// production code. What is NOT demonstrated: any real login. There are no passwords here:
-// anyone who can reach POST /dev/token becomes any persona.
-//
-// Nothing in this package is imported or mounted unless DEV_AUTH=1, and the backend refuses to
-// start with DEV_AUTH=1 unless FABRIC_MOCK=1 (see config.Validate).
+// token RS256 ditandatangani pake kunci yang dibikin pas start, terus divalidasi auth.Validator
+// biasa lewat /dev/jwks. jadi cek issuer, role, msp, sama nim tetep kode yang asli. yang ga ada
+// itu login beneran: siapapun yang bisa akses /dev/token bisa jadi siapa aja, makanya jangan
+// dibuka ke jaringan.
 package devauth
 
 import (
@@ -25,14 +21,12 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// DefaultIssuer is the token issuer when OIDC_ISSUER is not set under DEV_AUTH.
+// issuer default kalo OIDC_ISSUER ga diisi
 const DefaultIssuer = "http://localhost:8080/dev"
 
-// TokenTTL is the lifetime of a minted token.
 const TokenTTL = 8 * time.Hour
 
-// Persona is one demo user. The set is identical to the users of infra/keycloak/realm-ijazah.demo.json
-// (TestPersonasMatchDemoRealm compares them with that file).
+// satu user demo, daftarnya harus sama kaya realm-ijazah.demo.json (dicek di tes)
 type Persona struct {
 	ID    string   `json:"id"`
 	Name  string   `json:"name"`
@@ -41,7 +35,7 @@ type Persona struct {
 	NIM   string   `json:"nim,omitempty"`
 }
 
-// Personas are the demo users, in display order.
+// urutannya sesuai yang tampil
 var Personas = []Persona{
 	{ID: "regulator1", Name: "Regulator Admin Uji", Roles: []string{"regulator-admin"}, MSP: "RegulatorMSP"},
 	{ID: "itb-registrar1", Name: "ITB Registrar Uji", Roles: []string{"institution-registrar"}, MSP: "ITBMSP"},
@@ -53,18 +47,16 @@ var Personas = []Persona{
 	{ID: "student-2003", Name: "Rizky Pratama", Roles: []string{"student"}, NIM: "13518005"},
 }
 
-// Service mints tokens and serves the JWKS.
 type Service struct {
 	Issuer   string
 	Audience string
-	// Now is injectable for tests.
+	// bisa diganti buat tes
 	Now func() time.Time
 
 	key *rsa.PrivateKey
 	kid string
 }
 
-// New generates a fresh in-memory RSA key.
 func New(issuer, audience string) (*Service, error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -82,10 +74,8 @@ func (s *Service) now() time.Time {
 	return time.Now()
 }
 
-// ErrUnknownPersona is returned by Mint for an id that is not in Personas.
 var ErrUnknownPersona = errors.New("unknown persona")
 
-// Mint signs an RS256 token for the persona.
 func (s *Service) Mint(personaID string) (token string, expires time.Time, err error) {
 	var p *Persona
 	for i := range Personas {
@@ -116,7 +106,6 @@ func (s *Service) Mint(personaID string) (token string, expires time.Time, err e
 	return token, expires, err
 }
 
-// JWKS returns the public key set.
 func (s *Service) JWKS() map[string]any {
 	b64 := base64.RawURLEncoding
 	return map[string]any{"keys": []map[string]string{{
@@ -125,7 +114,7 @@ func (s *Service) JWKS() map[string]any {
 	}}}
 }
 
-// Mount registers the dev endpoints. The backend calls it only when DEV_AUTH=1.
+// cuma dipanggil kalo DEV_AUTH=1
 func (s *Service) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /dev/jwks", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, s.JWKS()) })
 	mux.HandleFunc("GET /dev/users", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, Personas) })
@@ -161,7 +150,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// Warning is the multi-line text printed at startup when DEV_AUTH=1.
+// teks peringatan pas start
 func Warning(listenAddr, issuer string, realLedger bool) string {
 	line := strings.Repeat("!", 78)
 	reason := "!! This is only allowed because FABRIC_MOCK=1 (simulated in-memory ledger)."

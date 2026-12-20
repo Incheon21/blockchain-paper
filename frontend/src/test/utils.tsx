@@ -23,7 +23,15 @@ export function fakeAuth(roles: Role[] | null, extra: Partial<AuthContextValue> 
 
 export function renderApp(
   ui: ReactElement,
-  opts: { path?: string; route?: string; roles?: Role[] | null; api?: Partial<Api>; lang?: Lang; auth?: AuthContextValue; extraRoutes?: ReactElement } = {},
+  opts: {
+    path?: string;
+    route?: string;
+    roles?: Role[] | null;
+    api?: Partial<Api>;
+    lang?: Lang;
+    auth?: AuthContextValue;
+    extraRoutes?: ReactElement;
+  } = {},
 ) {
   const { path = '/', route = '/', roles = null, api = {}, lang = 'id', auth } = opts;
   return render(

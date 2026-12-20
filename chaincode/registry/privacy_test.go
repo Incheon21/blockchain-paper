@@ -7,17 +7,14 @@ import (
 	"testing"
 )
 
-// The NIM-derived holder pseudonym is personal data. It may exist in the
-// issuer's private data collection and in the attestation (transient, never
-// written), and nowhere else: not in any public key or value, not in an event,
-// not in a returned record. The NIM and name never reach the chaincode at all
-// (the oracle sees them), and the test also checks they are absent.
+// holderRef turunan nim itu data pribadi, jadi cuma boleh ada di private data sama atestasi
+// transient. ga boleh bocor ke key, value, event, atau record yang dibalikin
 func TestNoPersonalDataInPublicWriteSetOrEvents(t *testing.T) {
 	e := newEnv(t)
 	secrets := []string{holderRefFor("NIM-13520001"), "NIM-13520001", "13520001", "Budi Santoso", "Budi"}
 	var returned []any
 
-	// Full lifecycle for one holder, plus a second holder and a purge.
+	// siklus lengkap satu pemegang, plus pemegang kedua sama penghapusan
 	d1 := e.issue("d1", digestOf("a"), "NIM-13520001")
 	d2, err := e.replace("d1", "d2", digestOf("b"), "NIM-13520001")
 	if err != nil {
@@ -68,7 +65,7 @@ func TestNoPersonalDataInPublicWriteSetOrEvents(t *testing.T) {
 		}
 	}
 
-	// And the pseudonym really is where it should be, so the test is not vacuous.
+	// pastiin holderRef-nya emang ada di private data, biar tesnya ga lolos kosong
 	var privateBlob bytes.Buffer
 	for k, v := range e.led.private {
 		privateBlob.WriteString(k)
@@ -80,15 +77,13 @@ func TestNoPersonalDataInPublicWriteSetOrEvents(t *testing.T) {
 	if !strings.Contains(privateBlob.String(), holderRefFor("NIM-13520001")) {
 		t.Error("holder pseudonym missing from the private collection")
 	}
-	// The attestation digest is a hash of bytes that contain the pseudonym; it
-	// must not equal or contain it.
+	// digest atestasi ga boleh sama atau isi holderRef
 	if strings.Contains(d1.AttestationDigest, holderRefFor("NIM-13520001")) {
 		t.Error("attestation digest equals the holder reference")
 	}
 }
 
-// The attestation envelope arrives in the transient map and is never part of
-// any write.
+// envelope dateng lewat transient, ga boleh ikut ketulis
 func TestAttestationBytesAreNotPersisted(t *testing.T) {
 	e := newEnv(t)
 	raw := e.attest(att{id: "d1", hash: digestOf("a")})
@@ -107,7 +102,7 @@ func TestAttestationBytesAreNotPersisted(t *testing.T) {
 	}
 }
 
-// Every transaction emits at most one event, which is what Fabric delivers.
+// maksimal satu event per transaksi
 func TestAtMostOneEventPerTransaction(t *testing.T) {
 	e := newEnv(t)
 	seen := map[string]int{}

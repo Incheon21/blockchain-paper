@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Issue many diplomas at once on the running demo (real ledger), as the registrar of one institution.
+"""nerbitin banyak ijazah sekaligus di demo yang lagi jalan, sebagai registrar satu institusi.
 
-  python3 native-fabric/issue-bulk.py [--org itb|univb] [--count N] [--name TEXT]
+  python3 native-fabric/issue-bulk.py [--org itb|univb] [--count N] [--name TEKS]
   make demo-native-fabric-issue ORG=itb COUNT=20
 
-Takes the graduated students of that institution from the SIAKAD mock that have no diploma yet (certificate
-number not in the registrar's list), and issues them one after another through the normal backend API, so every
-issuance goes through the oracle and onto the ledger. Watch the blocks with: make demo-native-fabric-follow
-DEMO ONLY: uses the DEV_AUTH token endpoint and the public demo SIAKAD key.
+yang diambil mahasiswa lulus di siakad mock yang belum punya ijazah, diterbitin satu satu lewat api
+backend jadi tetep lewat oracle dan masuk ledger. lihat bloknya pake make demo-native-fabric-follow.
 """
 import argparse, json, sys, time, urllib.request, urllib.error
 

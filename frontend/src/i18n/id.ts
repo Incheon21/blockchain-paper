@@ -1,10 +1,12 @@
-// Indonesian is the primary language. Keys here define the `Key` type; en.ts must provide every key.
+// bahasa utama. tipe Key diambil dari sini, jadi en.ts harus punya semua key-nya
 export const id = {
   'app.name': 'Verifikasi Ijazah',
   'footer.note': 'Pemeriksaan ini hanya berlaku pada saat dilakukan. Berkas PDF Anda tidak pernah diunggah.',
   'dev.banner': 'MODE PENGEMBANGAN: data contoh dan login palsu. Jangan dipakai untuk data nyata.',
-  'dev.bannerReal': 'MODE DEMO: ledger Hyperledger Fabric ASLI (lokal, tanpa Docker) dan login tanpa kata sandi (DEV_AUTH). Tidak ada Keycloak. Jangan dipakai untuk data nyata.',
-  'dev.bannerNative': 'MODE DEMO NATIF: ledger simulasi di memori dan login tanpa kata sandi (DEV_AUTH). Tidak ada Keycloak. Jangan dipakai untuk data nyata.',
+  'dev.bannerReal':
+    'MODE DEMO: ledger Hyperledger Fabric ASLI (lokal, tanpa Docker) dan login tanpa kata sandi (DEV_AUTH). Tidak ada Keycloak. Jangan dipakai untuk data nyata.',
+  'dev.bannerNative':
+    'MODE DEMO NATIF: ledger simulasi di memori dan login tanpa kata sandi (DEV_AUTH). Tidak ada Keycloak. Jangan dipakai untuk data nyata.',
   'nav.skip': 'Lewati ke isi utama',
   'nav.main': 'Navigasi utama',
   'nav.language': 'Bahasa',
@@ -30,12 +32,14 @@ export const id = {
   'login.error': 'Tidak dapat masuk. Silakan coba lagi.',
   'login.retry': 'Coba masuk lagi',
   'login.mock': 'Login palsu untuk pengembangan: pilih peran yang ingin dicoba. Ini bukan Keycloak.',
-  'login.dev': 'Login demo tanpa kata sandi: pilih peran yang ingin dicoba. Token asli ditandatangani backend lokal (DEV_AUTH), tetapi ini BUKAN Keycloak dan tidak menguji login sungguhan.',
-  'login.devError': 'Tidak dapat meminta token ke backend. Pastikan make demo-native sudah berjalan (backend di port 8080).',
+  'login.dev':
+    'Login demo tanpa kata sandi: pilih peran yang ingin dicoba. Token asli ditandatangani backend lokal (DEV_AUTH), tetapi ini BUKAN Keycloak dan tidak menguji login sungguhan.',
+  'login.devError':
+    'Tidak dapat meminta token ke backend. Pastikan make demo-native sudah berjalan (backend di port 8080).',
   'login.persona': 'Masuk sebagai',
   'login.submit': 'Masuk',
 
-  // verification
+  // verifikasi
   'verify.title': 'Periksa keaslian ijazah',
   'verify.lead': 'Unggah berkas PDF ijazah untuk memastikan ijazah itu asli, belum dicabut, dan belum diganti.',
   'verify.lead.qr': 'Anda membuka halaman ini dari kode QR pada ijazah. Pilih berkas PDF ijazah untuk diperiksa.',
@@ -43,40 +47,50 @@ export const id = {
   'verify.issuer': 'Kode penerbit',
   'verify.issuer.help': 'Tertera pada ijazah atau pada kode QR, misalnya ITBMSP.',
   'verify.diplomaId': 'Nomor ijazah',
-  'verify.diplomaId.help': 'Nomor ijazah seperti tercetak, misalnya ITB/2024/IJZ/000101. Untuk ijazah pengganti, isi baris "ID:" (berakhiran -v2).',
+  'verify.diplomaId.help':
+    'Nomor ijazah seperti tercetak, misalnya ITB/2024/IJZ/000101. Untuk ijazah pengganti, isi baris "ID:" (berakhiran -v2).',
   'verify.file.label': 'Berkas PDF ijazah',
-  'verify.file.privacy': 'Berkas diperiksa di perangkat Anda dan tidak pernah dikirim. Hanya sidik jari singkat berkas itu yang dikirim.',
+  'verify.file.privacy':
+    'Berkas diperiksa di perangkat Anda dan tidak pernah dikirim. Hanya sidik jari singkat berkas itu yang dikirim.',
   'verify.file.notPdf': 'Berkas ini bukan PDF. Pilih berkas ijazah berformat PDF.',
   'verify.file.tooBig': 'Berkas terlalu besar (maksimal 25 MB).',
   'verify.submit': 'Periksa ijazah',
   'verify.hashing': 'Membaca berkas...',
   'verify.checking': 'Memeriksa...',
   'verify.err.generic': 'Pemeriksaan tidak dapat dilakukan saat ini. Silakan coba lagi beberapa saat lagi.',
-  'verify.err.badId': 'Nomor ijazah atau kode penerbit tidak valid. Isi nomor ijazah seperti tercetak (misalnya ITB/2024/IJZ/000101) dan kode penerbit (misalnya ITBMSP).',
+  'verify.err.badId':
+    'Nomor ijazah atau kode penerbit tidak valid. Isi nomor ijazah seperti tercetak (misalnya ITB/2024/IJZ/000101) dan kode penerbit (misalnya ITBMSP).',
   'verify.err.rate': 'Terlalu banyak pemeriksaan dalam waktu singkat. Tunggu sebentar lalu coba lagi.',
 
   'verdict.VALID.title': 'Ijazah ASLI dan berlaku',
-  'verdict.VALID.summary': 'Berkas ini sama persis dengan yang diterbitkan oleh institusi, ijazahnya masih berlaku, dan pemegangnya tercatat lulus.',
+  'verdict.VALID.summary':
+    'Berkas ini sama persis dengan yang diterbitkan oleh institusi, ijazahnya masih berlaku, dan pemegangnya tercatat lulus.',
   'verdict.VALID.next': 'Tidak ada tindakan lanjutan yang diperlukan.',
   'verdict.INVALID.title': 'Ijazah TIDAK VALID',
-  'verdict.INVALID.summary': 'Berkas ini berbeda dari yang diterbitkan, atau data akademiknya tidak cocok dengan catatan institusi. Berkas mungkin telah diubah atau dipalsukan.',
-  'verdict.INVALID.next': 'Jangan percayai berkas ini. Minta berkas asli kepada pemegang ijazah atau hubungi institusi penerbit.',
+  'verdict.INVALID.summary':
+    'Berkas ini berbeda dari yang diterbitkan, atau data akademiknya tidak cocok dengan catatan institusi. Berkas mungkin telah diubah atau dipalsukan.',
+  'verdict.INVALID.next':
+    'Jangan percayai berkas ini. Minta berkas asli kepada pemegang ijazah atau hubungi institusi penerbit.',
   'verdict.REVOKED.title': 'Ijazah DICABUT',
   'verdict.REVOKED.summary': 'Institusi penerbit telah mencabut ijazah ini. Ijazah ini tidak berlaku lagi.',
   'verdict.REVOKED.next': 'Hubungi institusi penerbit untuk mengetahui alasan dan status terbaru.',
   'verdict.SUPERSEDED.title': 'Ijazah sudah DIGANTI',
-  'verdict.SUPERSEDED.summary': 'Ijazah ini telah diganti dengan versi yang lebih baru (misalnya karena koreksi data). Versi lama tidak lagi dipakai.',
+  'verdict.SUPERSEDED.summary':
+    'Ijazah ini telah diganti dengan versi yang lebih baru (misalnya karena koreksi data). Versi lama tidak lagi dipakai.',
   'verdict.SUPERSEDED.next': 'Minta berkas versi terbaru kepada pemegang ijazah, lalu periksa berkas itu.',
   'verdict.NOT_FOUND.title': 'Ijazah TIDAK DITEMUKAN',
   'verdict.NOT_FOUND.summary': 'Tidak ada ijazah dengan nomor referensi ini pada penerbit yang disebutkan.',
-  'verdict.NOT_FOUND.next': 'Periksa kembali kode penerbit dan nomor referensi. Jika sudah benar, hubungi institusi penerbit.',
+  'verdict.NOT_FOUND.next':
+    'Periksa kembali kode penerbit dan nomor referensi. Jika sudah benar, hubungi institusi penerbit.',
   'verdict.INCONCLUSIVE.title': 'Belum dapat dipastikan',
-  'verdict.INCONCLUSIVE.summary': 'Pemeriksaan belum selesai karena layanan data akademik sedang tidak dapat dihubungi. Ini BUKAN berarti ijazah palsu.',
+  'verdict.INCONCLUSIVE.summary':
+    'Pemeriksaan belum selesai karena layanan data akademik sedang tidak dapat dihubungi. Ini BUKAN berarti ijazah palsu.',
   'verdict.INCONCLUSIVE.next': 'Coba lagi beberapa saat lagi. Jika tetap sama, hubungi institusi penerbit.',
 
   'details.summary': 'Detail pemeriksaan',
   'details.systemMessage': 'Catatan sistem:',
-  'details.pointInTime': 'Hasil ini adalah pemeriksaan pada saat tertentu (lihat waktu pemeriksaan). Status ijazah dapat berubah di kemudian hari, misalnya dicabut atau diganti, jadi periksa ulang bila perlu.',
+  'details.pointInTime':
+    'Hasil ini adalah pemeriksaan pada saat tertentu (lihat waktu pemeriksaan). Status ijazah dapat berubah di kemudian hari, misalnya dicabut atau diganti, jadi periksa ulang bila perlu.',
   'check.found': 'Ijazah ditemukan di catatan penerbit',
   'check.documentMatch': 'Berkas sama dengan yang diterbitkan',
   'check.registryStatus': 'Status ijazah di catatan',
@@ -106,15 +120,16 @@ export const id = {
   'academic.NO_RECORD': 'Tidak ada catatan',
   'academic.INCONCLUSIVE': 'Belum dapat dipastikan',
 
-  // share view
+  // link berbagi
   'share.title': 'Ijazah yang dibagikan',
   'share.lead': 'Pemegang ijazah membagikan tautan ini agar Anda dapat melihat hasil pemeriksaan dan berkas ijazahnya.',
   'share.expires': 'Tautan ini berlaku sampai',
   'share.pdf': 'Buka berkas ijazah (PDF)',
   'share.gone.title': 'Tautan tidak dapat dipakai',
-  'share.gone.body': 'Tautan ini tidak dikenal, sudah kedaluwarsa, atau telah dicabut oleh pemegang ijazah. Minta tautan baru kepada pemegang ijazah.',
+  'share.gone.body':
+    'Tautan ini tidak dikenal, sudah kedaluwarsa, atau telah dicabut oleh pemegang ijazah. Minta tautan baru kepada pemegang ijazah.',
 
-  // table columns and shared
+  // kolom tabel sama yang dipake bareng
   'col.diplomaId': 'Nomor referensi',
   'col.certificate': 'Nomor ijazah',
   'col.name': 'Nama',
@@ -126,24 +141,26 @@ export const id = {
   'unit.hours': 'jam',
   'unit.days': 'hari',
 
-  // forms
+  // form
   'claims.name': 'Nama lengkap',
   'claims.nim': 'NIM',
   'claims.program': 'Program studi',
   'claims.graduationDate': 'Tanggal lulus',
   'claims.certificateNumber': 'Nomor ijazah',
   'claims.backfill': 'Lulusan lama (pengisian data terdahulu)',
-  'claims.siakadHint': 'Isi persis sama dengan data di SIAKAD (nama, NIM, program, tanggal lulus, nomor ijazah). Data yang berbeda ditolak oleh oracle. Di demo: lihat http://localhost:8091/demo.',
+  'claims.siakadHint':
+    'Isi persis sama dengan data di SIAKAD (nama, NIM, program, tanggal lulus, nomor ijazah). Data yang berbeda ditolak oleh oracle. Di demo: lihat http://localhost:8091/demo.',
   'claims.pick': 'Isi dari SIAKAD (khusus demo)',
   'claims.pick.placeholder': '- pilih lulusan -',
-  'claims.pick.help': 'Daftar lulusan institusi Anda dari SIAKAD. Mahasiswa baru bisa ditambahkan di http://localhost:8091/demo.',
+  'claims.pick.help':
+    'Daftar lulusan institusi Anda dari SIAKAD. Mahasiswa baru bisa ditambahkan di http://localhost:8091/demo.',
   'claims.pick.failed': 'Daftar SIAKAD demo tidak dapat dimuat. Isi data secara manual.',
   'claims.privacy': 'Data pribadi hanya disimpan di sistem institusi dan tidak dicatat pada ledger.',
   'form.required': 'Wajib diisi.',
   'form.nim.invalid': 'NIM tidak valid (4 sampai 20 huruf, angka, atau tanda hubung).',
   'form.date.invalid': 'Tanggal tidak valid.',
 
-  // institution
+  // institusi
   'inst.title': 'Dashboard institusi',
   'inst.lead': 'Terbitkan, koreksi, dan cabut ijazah digital institusi Anda.',
   'inst.issue.open': 'Terbitkan ijazah',
@@ -157,7 +174,8 @@ export const id = {
   'inst.download.failed': 'Berkas PDF tidak dapat diunduh.',
   'inst.replace': 'Koreksi',
   'inst.replace.title': 'Koreksi ijazah',
-  'inst.replace.help': 'Masukkan data yang benar. Ijazah lama akan ditandai diganti dan ijazah baru diterbitkan sebagai versi berikutnya.',
+  'inst.replace.help':
+    'Masukkan data yang benar. Ijazah lama akan ditandai diganti dan ijazah baru diterbitkan sebagai versi berikutnya.',
   'inst.replace.submit': 'Terbitkan versi koreksi',
   'inst.revoke': 'Cabut',
   'inst.revoke.title': 'Cabut ijazah',
@@ -167,7 +185,8 @@ export const id = {
   'inst.revoke.confirm': 'Cabut ijazah',
   'inst.erase': 'Hapus data pribadi',
   'inst.erase.title': 'Hapus data pribadi pemegang',
-  'inst.erase.body': 'Data pribadi pemegang pada sistem institusi akan dihapus. Catatan ijazahnya tetap ada. Tindakan ini tidak dapat dibatalkan.',
+  'inst.erase.body':
+    'Data pribadi pemegang pada sistem institusi akan dihapus. Catatan ijazahnya tetap ada. Tindakan ini tidak dapat dibatalkan.',
   'inst.erase.confirm': 'Hapus data pribadi',
   'op.issue': 'Penerbitan',
   'op.revoke': 'Pencabutan',
@@ -180,7 +199,7 @@ export const id = {
   'reason.code.FRAUD_CONFIRMED': 'Pemalsuan terbukti',
   'reason.code.DOCUMENT_REISSUED': 'Dokumen diterbitkan ulang',
 
-  // errors
+  // error
   'err.unknown': 'Terjadi kesalahan yang tidak dikenal.',
   'err.network': 'Tidak dapat menghubungi server. Periksa koneksi lalu coba lagi.',
   'err.400': 'Isian ditolak oleh server:',
@@ -190,7 +209,8 @@ export const id = {
   'err.409': 'Tindakan bertentangan dengan keadaan data saat ini.',
   'err.422': 'Permintaan ditolak.',
   'err.429': 'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.',
-  'err.502': 'Layanan pencatatan atau layanan data akademik sedang tidak tersedia. Permintaan Anda disimpan dan akan dicoba lagi otomatis; muat ulang daftar nanti untuk melihat hasilnya.',
+  'err.502':
+    'Layanan pencatatan atau layanan data akademik sedang tidak tersedia. Permintaan Anda disimpan dan akan dicoba lagi otomatis; muat ulang daftar nanti untuk melihat hasilnya.',
   'err.5xx': 'Terjadi gangguan pada server. Coba lagi nanti.',
   'err.E_UNAUTHORIZED': 'Identitas Anda tidak berhak melakukan tindakan ini.',
   'err.E_ISSUER_DISABLED': 'Institusi penerbit sedang dinonaktifkan oleh Regulator.',
@@ -198,20 +218,24 @@ export const id = {
   'err.E_BAD_ARGUMENT': 'Ada isian yang tidak valid.',
   'err.E_EXISTS': 'Data dengan nomor ini sudah ada.',
   'err.E_NOT_FOUND': 'Ijazah tidak ditemukan.',
-  'err.E_INVALID_STATE': 'Ijazah tidak dalam keadaan yang memungkinkan tindakan ini (misalnya sudah dicabut atau diganti).',
+  'err.E_INVALID_STATE':
+    'Ijazah tidak dalam keadaan yang memungkinkan tindakan ini (misalnya sudah dicabut atau diganti).',
   'err.E_HOLDER_HAS_ACTIVE': 'Pemegang ini sudah memiliki ijazah yang masih berlaku.',
   'err.E_ATTESTATION_BAD_SIGNATURE': 'Bukti dari layanan akademik tidak sah (tanda tangan tidak cocok).',
-  'err.E_ATTESTATION_NOT_GRADUATED': 'Layanan akademik menyatakan pemegang belum tercatat lulus atau datanya tidak cocok.',
+  'err.E_ATTESTATION_NOT_GRADUATED':
+    'Layanan akademik menyatakan pemegang belum tercatat lulus atau datanya tidak cocok.',
   'err.E_ATTESTATION_NO_RECORD': 'Layanan akademik tidak menemukan mahasiswa dengan NIM ini.',
   'err.E_ATTESTATION_CHALLENGE_REUSED': 'Bukti dari layanan akademik sudah pernah dipakai. Ulangi permintaan.',
   'err.E_ATTESTATION_OTHER': 'Bukti dari layanan akademik ditolak.',
-  'reason.CLAIMS_MISMATCH': 'Data yang diisi berbeda dari data akademik (nama, NIM, program studi, tanggal lulus, atau nomor ijazah).',
+  'reason.CLAIMS_MISMATCH':
+    'Data yang diisi berbeda dari data akademik (nama, NIM, program studi, tanggal lulus, atau nomor ijazah).',
   'reason.UNKNOWN_STUDENT': 'NIM tidak dikenal di data akademik.',
   'reason.NOT_YET_GRADUATED': 'Mahasiswa belum tercatat lulus.',
 
-  // student
+  // mahasiswa
   'student.title': 'Ijazah saya',
-  'student.lead': 'Bagikan hasil pemeriksaan ijazah Anda lewat tautan yang berlaku sementara. Anda dapat mencabutnya kapan saja.',
+  'student.lead':
+    'Bagikan hasil pemeriksaan ijazah Anda lewat tautan yang berlaku sementara. Anda dapat mencabutnya kapan saja.',
   'student.empty': 'Belum ada ijazah atas nama Anda.',
   'student.diploma': 'Ijazah',
   'student.share.expiry': 'Berlaku selama',
@@ -233,7 +257,8 @@ export const id = {
 
   // regulator
   'reg.title': 'Dashboard regulator',
-  'reg.lead': 'Kelola penerbit terdaftar, kunci layanan akademik, dan tinjau jejak audit. Halaman ini tidak menampilkan data pribadi.',
+  'reg.lead':
+    'Kelola penerbit terdaftar, kunci layanan akademik, dan tinjau jejak audit. Halaman ini tidak menampilkan data pribadi.',
   'reg.tab.issuers': 'Penerbit',
   'reg.tab.keys': 'Kunci layanan akademik',
   'reg.tab.audit': 'Jejak audit',
@@ -259,7 +284,8 @@ export const id = {
   'reg.key.revoke': 'Cabut kunci',
   'reg.key.revoke.confirm': 'Ya, cabut kunci',
   'reg.key.nowRevoked': 'Kunci dicabut.',
-  'reg.audit.noPii': 'Jejak audit memuat pelaku (nama samaran), nomor referensi, hasil, dan waktu. Tidak ada nama atau NIM.',
+  'reg.audit.noPii':
+    'Jejak audit memuat pelaku (nama samaran), nomor referensi, hasil, dan waktu. Tidak ada nama atau NIM.',
   'reg.audit.verify': 'Periksa rantai audit',
   'reg.audit.verifying': 'Memeriksa...',
   'reg.audit.chainOk': 'Rantai audit utuh dan cocok dengan jangkar di ledger.',
@@ -275,9 +301,11 @@ export const id = {
   'reg.audit.hash': 'Sidik entri',
   'reg.audit.anchors': 'Jangkar di ledger',
   'reg.audit.history': 'Riwayat transaksi di ledger',
-  'reg.audit.historyNote': 'Ini hasil GetDiplomaHistory untuk nomor referensi yang disaring. Pada mode demo, ledger adalah simulasi di memori: ID transaksi hanya simulasi dan tidak ada blok.',
+  'reg.audit.historyNote':
+    'Ini hasil GetDiplomaHistory untuk nomor referensi yang disaring. Pada mode demo, ledger adalah simulasi di memori: ID transaksi hanya simulasi dan tidak ada blok.',
   'reg.audit.historyEmpty': 'Ledger tidak mencatat transaksi untuk nomor referensi ini.',
-  'reg.audit.noHistory': 'Riwayat ledger tidak tersedia untuk nomor referensi ini (belum dikenal oleh sistem). Hanya entri audit yang ditampilkan.',
+  'reg.audit.noHistory':
+    'Riwayat ledger tidak tersedia untuk nomor referensi ini (belum dikenal oleh sistem). Hanya entri audit yang ditampilkan.',
   'reg.audit.tx': 'ID transaksi',
   'reg.audit.version': 'Versi',
   'reg.audit.deleted': 'dihapus',

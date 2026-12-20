@@ -1,8 +1,6 @@
-// Native-demo login (VITE_DEV_AUTH=1, npm run dev:native). The page shows a persona picker like the mock
-// login, but the token is a REAL signed JWT from the backend's POST /dev/token (backend started with
-// DEV_AUTH=1 and FABRIC_MOCK=1), and every API call carries it. There are no passwords: this demonstrates
-// nothing about real sign-in. In a normal build VITE_DEV_AUTH is unset, DEV_AUTH is the constant false and
-// everything in this file is removed by tree shaking (checked by scripts/check-bundle-no-dev.mjs).
+// login demo native (VITE_DEV_AUTH=1). halamannya pilih persona tapi token-nya jwt asli dari POST
+// /dev/token. di build biasa DEV_AUTH selalu false jadi semua isi file ini kebuang (dicek
+// scripts/check-bundle.mjs)
 import { API_URL } from '../api/client';
 
 export const DEV_AUTH = import.meta.env.VITE_DEV_AUTH === '1';
@@ -13,7 +11,7 @@ export interface DevPersona {
   label: string;
 }
 
-/** Same users as infra/keycloak/realm-ijazah.demo.json and backend/internal/devauth (a test compares them). */
+// harus sama kaya realm-ijazah.demo.json sama backend/internal/devauth, ada tesnya
 export const DEV_PERSONAS: DevPersona[] = [
   { id: 'regulator1', label: 'regulator1 (regulator-admin)' },
   { id: 'itb-registrar1', label: 'itb-registrar1 (institution-registrar, ITBMSP)' },
@@ -25,7 +23,7 @@ export const DEV_PERSONAS: DevPersona[] = [
   { id: 'student-2003', label: 'student-2003 (student, NIM 13518005, Rizky Pratama)' },
 ];
 
-/** The backend origin: API_URL without its /api/v1 suffix (the dev endpoints live outside /api/v1). */
+// API_URL tanpa /api/v1, soalnya endpoint dev ada di luar situ
 export function devTokenUrl(apiUrl: string = API_URL): string {
   return `${apiUrl.replace(/\/+$/, '').replace(/\/api\/v1$/, '')}/dev/token`;
 }
@@ -39,8 +37,11 @@ export class DevLoginError extends Error {
   }
 }
 
-/** Ask the backend for a signed token for a persona. */
-export async function fetchDevToken(personaId: string, fetchImpl: typeof fetch = (...a) => fetch(...a)): Promise<string> {
+// minta token persona ke backend
+export async function fetchDevToken(
+  personaId: string,
+  fetchImpl: typeof fetch = (...a) => fetch(...a),
+): Promise<string> {
   let res: Response;
   try {
     res = await fetchImpl(devTokenUrl(), {
@@ -57,7 +58,7 @@ export async function fetchDevToken(personaId: string, fetchImpl: typeof fetch =
   return body.access_token;
 }
 
-/** True when the JWT's exp claim is in the past (or missing). */
+// true kalo exp udah lewat atau ga ada
 export function tokenExpired(payload: Record<string, unknown>, nowMs = Date.now()): boolean {
   const exp = payload.exp;
   return typeof exp !== 'number' || exp * 1000 <= nowMs;
@@ -66,7 +67,10 @@ export function tokenExpired(payload: Record<string, unknown>, nowMs = Date.now(
 function tokenKid(token: string): string | undefined {
   try {
     const part = token.split('.')[0];
-    const b64 = part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=');
+    const b64 = part
+      .replace(/-/g, '+')
+      .replace(/_/g, '/')
+      .padEnd(Math.ceil(part.length / 4) * 4, '=');
     const kid = (JSON.parse(atob(b64)) as { kid?: unknown }).kid;
     return typeof kid === 'string' ? kid : undefined;
   } catch {
@@ -74,16 +78,18 @@ function tokenKid(token: string): string | undefined {
   }
 }
 
-/**
- * The backend signs with an in-memory key that changes on every restart, so a token kept in sessionStorage
- * is useless after `make demo-native` restarts the backend. Ask the backend's key set whether it still knows
- * the token's key id; if not (or the backend is unreachable) the stored session is dropped.
- */
-export async function sessionKeyKnown(token: string, fetchImpl: typeof fetch = (...a) => fetch(...a)): Promise<boolean> {
+// kunci backend ganti tiap restart, jadi token di sessionStorage bisa basi. cek dulu key id-nya
+// masih dikenal apa engga, kalo engga sesinya dibuang
+export async function sessionKeyKnown(
+  token: string,
+  fetchImpl: typeof fetch = (...a) => fetch(...a),
+): Promise<boolean> {
   const kid = tokenKid(token);
   if (!kid) return false;
   try {
-    const res = await fetchImpl(devTokenUrl().replace(/\/token$/, '/jwks'), { headers: { Accept: 'application/json' } });
+    const res = await fetchImpl(devTokenUrl().replace(/\/token$/, '/jwks'), {
+      headers: { Accept: 'application/json' },
+    });
     if (!res.ok) return false;
     const set = (await res.json()) as { keys?: { kid?: string }[] };
     return Array.isArray(set.keys) && set.keys.some((k) => k.kid === kid);

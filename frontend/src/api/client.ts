@@ -73,18 +73,19 @@ export function createApi(getToken: TokenGetter = () => null, fetchImpl: typeof 
   const enc = encodeURIComponent;
 
   return {
-    // public
+    // publik
     verify: (req: VerifyRequest) => request<VerifyResult>('POST', '/verify', req, false),
     getShare: (token: string) => request<ShareView>('GET', `/share/${enc(token)}`, undefined, false),
     sharePdfUrl: (token: string) => `${API_URL}/share/${enc(token)}/pdf`,
 
-    // institution
+    // institusi
     listDiplomas: async () => listOf<DiplomaView>(await request<unknown>('GET', '/diplomas')),
     issueDiploma: (req: IssueRequest) => request<DiplomaView>('POST', '/diplomas', req),
     revokeDiploma: (id: string, reasonCode: RevokeReason) =>
       request<unknown>('POST', `/diplomas/${enc(id)}/revoke`, { reasonCode }),
-    replaceDiploma: (id: string, req: ReplaceRequest) => request<DiplomaView>('POST', `/diplomas/${enc(id)}/replace`, req),
-    /** GAP: no endpoint in the OpenAPI file for downloading an issued PDF; this path is proposed. */
+    replaceDiploma: (id: string, req: ReplaceRequest) =>
+      request<DiplomaView>('POST', `/diplomas/${enc(id)}/replace`, req),
+    // endpoint ini belum ada di openapi
     async downloadDiplomaPdf(id: string): Promise<Blob> {
       const headers: Record<string, string> = {};
       const token = getToken();
@@ -99,7 +100,7 @@ export function createApi(getToken: TokenGetter = () => null, fetchImpl: typeof 
       return res.blob();
     },
 
-    // student
+    // mahasiswa
     myDiplomas: async () => listOf<DiplomaView>(await request<unknown>('GET', '/me/diplomas')),
     createShare: (id: string, expiresInHours: number) =>
       request<ShareToken>('POST', `/me/diplomas/${enc(id)}/share`, { expiresInHours }),
@@ -108,7 +109,8 @@ export function createApi(getToken: TokenGetter = () => null, fetchImpl: typeof 
     // regulator
     listIssuers: async () => listOf<IssuerView>(await request<unknown>('GET', '/admin/issuers')),
     registerIssuer: (mspId: string) => request<unknown>('POST', '/admin/issuers', { mspId }),
-    setIssuerEnabled: (msp: string, enabled: boolean) => request<unknown>('PATCH', `/admin/issuers/${enc(msp)}`, { enabled }),
+    setIssuerEnabled: (msp: string, enabled: boolean) =>
+      request<unknown>('PATCH', `/admin/issuers/${enc(msp)}`, { enabled }),
     listOracleKeys: async () => listOf<OracleKeyView>(await request<unknown>('GET', '/admin/oracle-keys')),
     registerOracleKey: (req: RegisterOracleKeyRequest) => request<unknown>('POST', '/admin/oracle-keys', req),
     revokeOracleKey: (issuerMSP: string, keyId: string) =>
@@ -118,7 +120,11 @@ export function createApi(getToken: TokenGetter = () => null, fetchImpl: typeof 
       const data = await request<unknown>('GET', `/admin/audit${q}`);
       if (Array.isArray(data)) return { entries: data };
       const d = (data ?? {}) as Partial<AuditView>;
-      return { entries: Array.isArray(d.entries) ? d.entries : [], anchors: d.anchors, history: Array.isArray(d.history) ? d.history : undefined };
+      return {
+        entries: Array.isArray(d.entries) ? d.entries : [],
+        anchors: d.anchors,
+        history: Array.isArray(d.history) ? d.history : undefined,
+      };
     },
     verifyChain: () => request<ChainVerifyResult>('POST', '/admin/audit/verify-chain'),
     eraseHolder: (diplomaId: string) => request<unknown>('POST', `/admin/erasure/${enc(diplomaId)}`),

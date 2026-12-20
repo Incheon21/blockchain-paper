@@ -15,13 +15,13 @@ export interface AuthContextValue {
   status: AuthStatus;
   user: SessionUser | null;
   mock: boolean;
-  /** Native demo: persona picker, but the token is a real one from the backend's /dev/token. */
+  // demo native: pilih persona tapi token-nya asli dari backend
   devAuth: boolean;
-  /** Real mode: redirect to Keycloak. Mock mode: pass a persona id. */
+  // mode asli redirect ke keycloak, mode mock kasih id persona
   login: (opts?: { returnTo?: string; personaId?: string }) => Promise<void>;
   logout: () => Promise<void>;
   getToken: () => string | null;
-  /** Used by /auth/callback to finish the code flow; resolves to the path to return to. */
+  // dipake /auth/callback, balikin path tujuan abis login
   completeLogin: () => Promise<string>;
 }
 
@@ -33,7 +33,7 @@ function createManager(): UserManager {
     client_id: CLIENT_ID,
     redirect_uri: `${window.location.origin}/auth/callback`,
     post_logout_redirect_uri: window.location.origin,
-    response_type: 'code', // authorization code + PKCE (S256), public client, no secret
+    response_type: 'code', // authorization code + pkce, client publik tanpa secret
     scope: 'openid profile',
     automaticSilentRenew: true,
     userStore: new WebStorageStateStore({ store: window.sessionStorage }),
@@ -81,7 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         apply(null);
         return;
       }
-      // The backend's signing key is regenerated on every restart: drop a session it can no longer verify.
+      // kunci backend ganti tiap restart, jadi sesi lama yang ga bisa diverifikasi dibuang
       let alive = true;
       void sessionKeyKnown(restored.accessToken).then((known) => {
         if (!alive) return;

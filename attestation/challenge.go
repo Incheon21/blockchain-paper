@@ -5,25 +5,21 @@ import (
 	"time"
 )
 
-// ChallengeBook remembers the challenges a verifier has issued so that each can
-// be used once. Verify only checks that the attestation echoes the challenge it
-// is given; it cannot tell whether that challenge was fresh. A caller that
-// generates challenges with NewChallenge but does not track them gets no replay
-// protection if it ever reuses one.
+// nyatet challenge yang udah dikeluarin biar cuma bisa dipake sekali, soalnya Verify ga bisa
+// bedain challenge baru atau bekas.
 //
-// Typical use: Issue before querying the oracle, Verify, then Consume. Count a
-// VALID result only if Consume returns true.
+// urutannya: Issue sebelum nanya oracle, Verify, terus Consume. hasil VALID baru dihitung kalo
+// Consume balikin true.
 type ChallengeBook struct {
-	// TTL is how long an issued challenge stays redeemable.
+	// berapa lama challenge masih bisa dipake
 	TTL time.Duration
-	// Now supplies the clock; nil means time.Now.
+	// nil = time.Now
 	Now func() time.Time
 
 	mu          sync.Mutex
-	outstanding map[string]time.Time // challenge -> issue time
+	outstanding map[string]time.Time // challenge -> waktu dibikin
 }
 
-// NewChallengeBook returns an empty book.
 func NewChallengeBook(ttl time.Duration) *ChallengeBook {
 	return &ChallengeBook{TTL: ttl, outstanding: make(map[string]time.Time)}
 }
@@ -35,8 +31,7 @@ func (b *ChallengeBook) now() time.Time {
 	return time.Now()
 }
 
-// Issue creates a challenge and records it as outstanding. Expired entries are
-// dropped on the way, so the book does not grow without bound.
+// sekalian buang entri kedaluwarsa biar map-nya ga numpuk
 func (b *ChallengeBook) Issue() (string, error) {
 	c, err := NewChallenge()
 	if err != nil {
@@ -54,8 +49,7 @@ func (b *ChallengeBook) Issue() (string, error) {
 	return c, nil
 }
 
-// Consume redeems a challenge. It returns true exactly once for a challenge
-// that Issue created and that has not expired.
+// true cuma sekali buat challenge yang emang dibikin Issue dan belum kedaluwarsa
 func (b *ChallengeBook) Consume(challenge string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()

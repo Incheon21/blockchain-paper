@@ -6,7 +6,7 @@ import { hasAnyRole } from './roles';
 import { useI18n } from '../i18n';
 import { Loading } from '../components/States';
 
-/** Route guard: anonymous -> /login, wrong role -> 403 page. The backend still enforces authorization. */
+// belum login ke /login, role salah ke halaman 403. izin aslinya tetep dicek backend
 export function RequireRole({ roles, children }: { roles: readonly Role[]; children: ReactNode }) {
   const { status, user } = useAuth();
   const loc = useLocation();

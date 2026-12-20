@@ -54,12 +54,12 @@ func TestMatchesUnicodeNFC(t *testing.T) {
 	if !Matches(b, rec(a)) || !Matches(a, rec(b)) {
 		t.Fatal("NFC and NFD forms of the same name must match")
 	}
-	// Case folding still applies after normalization.
+	// huruf besar kecil tetep ga ngaruh abis normalisasi
 	b.Name = strings.ToLower(decomposed)
 	if !Matches(b, rec(a)) {
 		t.Fatal("case-insensitive name match failed on non-ASCII")
 	}
-	// Different letters never match.
+	// huruf beda ga boleh cocok
 	b.Name = "Jose Alvarez"
 	if Matches(b, rec(a)) {
 		t.Fatal("accent-stripped name must not match")
@@ -80,7 +80,7 @@ func TestCanonical(t *testing.T) {
 	if got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	// Normalization happens inside Canonical.
+	// Canonical udah normalisasi sendiri
 	c := base
 	c.Name = "  Budi Santoso "
 	if string(Canonical(c)) != want {
@@ -92,7 +92,7 @@ func TestCanonical(t *testing.T) {
 	if string(Canonical(c)) != string(Canonical(d)) {
 		t.Fatal("canonical form must be NFC")
 	}
-	// No HTML escaping, quotes escaped.
+	// html ga di-escape, tanda kutip iya
 	c = base
 	c.Program = `A & B <"x">`
 	if !strings.Contains(string(Canonical(c)), `"program":"A & B <\"x\">"`) {
@@ -151,8 +151,7 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-// The name comparison is case-insensitive only: characters that merely fold or
-// normalize to an ASCII letter must not match it, in either direction.
+// karakter yang cuma mirip huruf ascii ga boleh dianggap sama, dari dua arah
 func TestMatchesNameIsCaseInsensitiveOnly(t *testing.T) {
 	for _, tc := range []struct{ name, lookalike, ascii string }{
 		{"Kelvin sign vs k", "Ken\u212Aeth", "Kenketh"},
@@ -171,13 +170,13 @@ func TestMatchesNameIsCaseInsensitiveOnly(t *testing.T) {
 			if Matches(b, rec(a)) {
 				t.Fatalf("claim %q matched record %q", b.Name, a.Name)
 			}
-			// The same lookalike on both sides still matches itself.
+			// kalo dua duanya karakter mirip yang sama ya cocok
 			if !Matches(a, rec(a)) {
 				t.Fatal("a name must match itself")
 			}
 		})
 	}
-	// Plain case differences still match, including a non-ASCII letter.
+	// beda besar kecil doang tetep cocok, termasuk huruf non ascii
 	a, b := base, base
 	a.Name, b.Name = "BUDI \u00c9MILE", "budi \u00e9mile"
 	if !Matches(a, rec(b)) || !Matches(b, rec(a)) {

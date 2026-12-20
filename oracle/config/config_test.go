@@ -55,7 +55,7 @@ func TestInvalid(t *testing.T) {
 	}
 	for name, over := range tests {
 		t.Run(name, func(t *testing.T) {
-			// Later entries win because the map is built in order.
+			// yang belakangan menang
 			if _, err := FromEnv(env(over...)); err == nil {
 				t.Fatal("accepted")
 			} else if strings.Contains(err.Error(), "holder-key-0123456789") {

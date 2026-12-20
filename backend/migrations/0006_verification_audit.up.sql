@@ -1,22 +1,21 @@
--- 0006_verification_audit: append-only, hash-chained log of verification requests + periodic on-chain anchors.
--- NO personal data: only a pseudonymous actor, the opaque diploma id, the issuer MSP and the verdict.
+-- log verifikasi append-only pake rantai hash, plus anchor ke ledger. ga ada data pribadi di sini
 
 CREATE TABLE verification_audit (
     seq             bigserial   PRIMARY KEY,
-    prev_hash       bytea       NOT NULL,  -- hash of the previous row; 32 zero bytes for the first row
-    hash            bytea       NOT NULL,  -- see audit_entry_hash()
-    actor_pseudonym text        NOT NULL,  -- 'anonymous' or an HMAC of the Keycloak sub; never a name/email
-    diploma_id      text        NOT NULL,  -- opaque id; deliberately NOT a foreign key (log must outlive erasure)
+    prev_hash       bytea       NOT NULL,  -- hash baris sebelumnya, baris pertama 32 byte nol
+    hash            bytea       NOT NULL,  -- lihat audit_entry_hash()
+    actor_pseudonym text        NOT NULL,  -- 'anonymous' atau hmac dari sub keycloak, jangan nama/email
+    diploma_id      text        NOT NULL,  -- sengaja bukan foreign key, log harus tetep ada walaupun datanya dihapus
     issuer_msp      text        NOT NULL,
     verdict         text        NOT NULL,
     at              timestamptz NOT NULL DEFAULT clock_timestamp(),
     CONSTRAINT verification_audit_prev_len CHECK (octet_length(prev_hash) = 32),
     CONSTRAINT verification_audit_hash_len CHECK (octet_length(hash) = 32),
     CONSTRAINT verification_audit_hash_key UNIQUE (hash),
-    -- two rows can never claim the same predecessor, so the chain cannot fork
+    -- dua baris ga bisa punya pendahulu yang sama, jadi rantainya ga bisa bercabang
     CONSTRAINT verification_audit_prev_key UNIQUE (prev_hash),
     CONSTRAINT verification_audit_verdict_chk CHECK (verdict IN ('VALID', 'INVALID', 'REVOKED', 'SUPERSEDED', 'NOT_FOUND', 'INCONCLUSIVE')),
-    -- character allow-lists keep free text (names, e-mails, NIMs with spaces/@) out of the log
+    -- karakternya dibatesin biar nama atau email ga bisa masuk log
     CONSTRAINT verification_audit_actor_chk CHECK (actor_pseudonym ~ '^[A-Za-z0-9_:-]{1,128}$'),
     CONSTRAINT verification_audit_diploma_chk CHECK (diploma_id ~ '^[A-Za-z0-9._-]{1,128}$'),
     CONSTRAINT verification_audit_msp_chk CHECK (issuer_msp ~ '^[A-Za-z0-9]{1,64}$')
@@ -26,16 +25,16 @@ CREATE INDEX verification_audit_diploma_idx ON verification_audit (diploma_id, s
 CREATE INDEX verification_audit_at_idx ON verification_audit (at);
 
 CREATE TABLE audit_anchors (
-    seq       bigint      PRIMARY KEY REFERENCES verification_audit (seq),  -- last audit seq covered by this anchor
-    head_hash bytea       NOT NULL,                                          -- verification_audit.hash at that seq
-    count     bigint      NOT NULL,                                          -- number of audit rows with seq <= this seq
-    tx_id     text        NOT NULL,                                          -- AnchorAuditLog transaction id
+    seq       bigint      PRIMARY KEY REFERENCES verification_audit (seq),  -- seq terakhir yang dicakup anchor ini
+    head_hash bytea       NOT NULL,                                          -- verification_audit.hash di seq itu
+    count     bigint      NOT NULL,                                          -- jumlah baris dengan seq <= seq ini
+    tx_id     text        NOT NULL,                                          -- tx id AnchorAuditLog
     at        timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT audit_anchors_head_len CHECK (octet_length(head_hash) = 32),
     CONSTRAINT audit_anchors_count_pos CHECK (count >= 1)
 );
 
--- Append-only enforcement ---------------------------------------------------------------
+-- biar append-only
 CREATE OR REPLACE FUNCTION reject_modification() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -57,11 +56,17 @@ CREATE TRIGGER audit_anchors_no_truncate
     BEFORE TRUNCATE ON audit_anchors
     FOR EACH STATEMENT EXECUTE FUNCTION reject_modification();
 
--- Hash chain -----------------------------------------------------------------------------
--- hash = SHA-256( prev_hash || lp(seq) || lp(actor_pseudonym) || lp(diploma_id) || lp(issuer_msp) || lp(verdict) || lp(at_micros) )
--- where lp(x) = decimal(byte length of UTF-8 x) || ':' || x, seq is decimal, at_micros is decimal
--- microseconds since the Unix epoch (UTC). Length prefixes make the encoding unambiguous.
--- Go reimplementation for verify-chain: see backend/migrations/README.md.
+-- hash = SHA-256( prev_hash 
+--  lp(seq) 
+--  lp(actor) 
+--  lp(diploma_id) 
+--  lp(issuer_msp) 
+--  lp(verdict) 
+--  lp(at_micros) )
+-- lp(x) = panjang byte utf-8 x 
+--  ':' 
+--  x, at_micros = mikrodetik sejak epoch (utc)
+-- versi go-nya ada di backend/internal/audit
 CREATE OR REPLACE FUNCTION audit_lp(p text) RETURNS text
 LANGUAGE sql IMMUTABLE AS $$
     SELECT octet_length(convert_to(p, 'UTF8'))::text || ':' || p
@@ -79,8 +84,8 @@ LANGUAGE sql IMMUTABLE AS $$
     )
 $$;
 
--- Serialised append: takes a transaction-level advisory lock so concurrent verifications cannot fork the chain.
--- Backend should call this instead of INSERTing directly. Returns the inserted row.
+-- pake advisory lock biar verifikasi barengan ga bikin rantainya bercabang. backend manggil ini,
+-- jangan INSERT langsung
 CREATE OR REPLACE FUNCTION append_verification_audit(
     p_actor text, p_diploma text, p_msp text, p_verdict text, p_at timestamptz DEFAULT clock_timestamp()
 ) RETURNS verification_audit
@@ -106,8 +111,8 @@ BEGIN
 END;
 $$;
 
--- Returns NULL if the whole chain is intact, otherwise the first seq whose link or hash is wrong.
--- Note: seq values may have gaps (rolled-back transactions consume sequence numbers); the chain is defined by prev_hash links.
+-- NULL kalo rantainya utuh, kalo engga balikin seq pertama yang salah. seq bisa lompat gara gara
+-- rollback, itu normal
 CREATE OR REPLACE FUNCTION verify_audit_chain() RETURNS bigint
 LANGUAGE sql STABLE AS $$
     SELECT min(seq) FROM (

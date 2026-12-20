@@ -1,4 +1,4 @@
-// Package keys loads or generates the oracle's Ed25519 signing key.
+// package keys ngurus kunci Ed25519 oracle.
 package keys
 
 import (
@@ -12,10 +12,8 @@ import (
 	"strings"
 )
 
-// Load returns the signing key. Precedence: seedB64 (base64 of the 32-byte
-// seed, from env) then the file at path. If neither exists, a dev key is
-// generated and written to path with mode 0600 (created=true). The caller
-// must choose a path outside git-tracked directories.
+// urutannya: seedB64 dari env, terus file di path. kalo ga ada dua duanya, bikin kunci dev baru
+// (0600, created=true). path-nya jangan di folder yang masuk git
 func Load(seedB64, path string) (priv ed25519.PrivateKey, created bool, err error) {
 	if seedB64 != "" {
 		return fromSeed(seedB64)

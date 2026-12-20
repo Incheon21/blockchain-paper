@@ -26,7 +26,7 @@ func TestIssueHappyPath(t *testing.T) {
 	if v.Status != "ACTIVE" || v.Version != 1 || v.HolderName != testenv.Students[0].Name || v.IssuedAt == "" || len(v.DocumentHash) != 64 {
 		t.Fatalf("view: %+v", v)
 	}
-	// Ledger holds the hash of the stored PDF and nothing personal.
+	// ledger cuma nyimpen hash, ga ada data pribadi
 	d, err := e.Ledger.ReadDiploma(bg, testenv.ITB, v.DiplomaID)
 	if err != nil || d.DocumentHash != v.DocumentHash {
 		t.Fatalf("ledger: %+v %v", d, err)
@@ -39,7 +39,7 @@ func TestIssueHappyPath(t *testing.T) {
 	if row.State != store.StateCommitted || row.TxID == "" {
 		t.Fatalf("outbox: %+v", row)
 	}
-	// Second active diploma for the same NIM is refused by the (private) holder check.
+	// ijazah aktif kedua buat nim yang sama ditolak
 	e2 := testenv.Students[0]
 	e2.CertificateNumber = "ITB/IJZ/2025/000099"
 	_, err = e.Issuance.Issue(bg, testenv.Registrar(), e2, false)
@@ -52,7 +52,7 @@ func TestIssueHappyPath(t *testing.T) {
 func TestIssueRejectedByOracleMismatchLeavesNoPDF(t *testing.T) {
 	e := testenv.New(t)
 	forged := testenv.Students[0]
-	forged.Name = "Nama Lain" // not what SIAKAD has: oracle signs NOT_GRADUATED, chaincode refuses
+	forged.Name = "Nama Lain" // beda sama siakad, jadi NOT_GRADUATED dan ditolak chaincode
 	_, err := e.Issuance.Issue(bg, testenv.Registrar(), forged, false)
 	var rej *service.Rejection
 	if !errors.As(err, &rej) || rej.Code != "E_ATTESTATION_NOT_GRADUATED" || rej.Reason != "CLAIMS_MISMATCH" {
@@ -68,13 +68,13 @@ func TestIssueRejectedByOracleMismatchLeavesNoPDF(t *testing.T) {
 	if e.Store.PersonalDataPresent(forged.NIM) {
 		t.Fatal("personal data of a failed first issuance must be dropped")
 	}
-	// Unknown person: NO_RECORD.
+	// orangnya ga ada: NO_RECORD
 	ghost := model.Claims{Name: "Tidak Ada", NIM: "99999999", Program: "X", GraduationDate: "2025-01-01", CertificateNumber: "ITB/X/1"}
 	_, err = e.Issuance.Issue(bg, testenv.Registrar(), ghost, false)
 	if !errors.As(err, &rej) || rej.Code != "E_ATTESTATION_NO_RECORD" {
 		t.Fatalf("ghost: %v", err)
 	}
-	// The failed attempt can be retried with corrected data (same certificate number).
+	// yang gagal bisa dicoba lagi pake data bener, nomor ijazahnya sama
 	if _, err := e.Issuance.Issue(bg, testenv.Registrar(), testenv.Students[0], false); err != nil {
 		t.Fatalf("retry after failure: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestIssueValidationAndConflicts(t *testing.T) {
 	if _, err := e.Issuance.Issue(bg, testenv.Registrar(), testenv.Students[0], false); err != nil {
 		t.Fatal(err)
 	}
-	// Same certificate number again while one is live.
+	// nomor yang sama padahal masih ada yang aktif
 	if _, err := e.Issuance.Issue(bg, testenv.Registrar(), testenv.Students[0], false); !errors.Is(err, service.ErrConflict) {
 		t.Fatalf("dup cert: %v", err)
 	}
@@ -117,8 +117,7 @@ func TestIssueDisabledIssuerAndRoleChecksAtChaincode(t *testing.T) {
 	}
 }
 
-// Oracle outage during issue: 502-style error, row stays DRAFT, the
-// reconciler finishes it once the oracle is back.
+// oracle mati pas terbit: barisnya tetep DRAFT, diselesaiin reconciler kalo oracle udah nyala
 func TestOutboxRecoveryAfterOracleOutage(t *testing.T) {
 	e := testenv.New(t)
 	e.Sim.SetAvailable(false)
@@ -131,13 +130,13 @@ func TestOutboxRecoveryAfterOracleOutage(t *testing.T) {
 	if row.State != store.StateDraft {
 		t.Fatalf("state %s", row.State)
 	}
-	// Still down: reconciler keeps it pending.
+	// masih mati, jadi tetep pending
 	e.Clock.Advance(3 * time.Minute)
 	f, x, p, _ := e.Issuance.Reconcile(bg, 2*time.Minute)
 	if f != 0 || x != 0 || p != 1 {
 		t.Fatalf("reconcile while down: %d %d %d", f, x, p)
 	}
-	// PDF is not releasable yet.
+	// pdf-nya belum boleh keluar
 	if _, err := e.Store.GetDiploma(bg, un.DiplomaID); err != nil {
 		t.Fatal(err)
 	}
@@ -155,12 +154,11 @@ func TestOutboxRecoveryAfterOracleOutage(t *testing.T) {
 	}
 }
 
-// Crash after the ledger accepted the transaction but before the row was
-// marked COMMITTED: the reconciler finds it on the ledger and finishes.
+// crash abis ledger nerima tapi sebelum ditandain COMMITTED, reconciler yang beresin
 func TestOutboxRecoveryAfterCrashPostCommit(t *testing.T) {
 	e := testenv.New(t)
 	id, hash := e.IssueFirst(t, 0)
-	// Simulate the crash: roll the row back to SUBMITTED and the diploma to PENDING.
+	// simulasi crash: baris dibalikin ke SUBMITTED, ijazah ke PENDING
 	m := e.Store
 	_ = m.SetStatus(bg, id, store.StatusPending)
 	forceState(t, m, id, store.StateSubmitted)
@@ -177,11 +175,10 @@ func TestOutboxRecoveryAfterCrashPostCommit(t *testing.T) {
 	}
 }
 
-// Crash with the attestation stored but nothing submitted: the reconciler
-// submits it (or re-attests if it went stale).
+// crash pas atestasi udah disimpen tapi belum dikirim, reconciler yang ngirim
 func TestOutboxResumesAttestedRow(t *testing.T) {
 	e := testenv.New(t)
-	// Let the outbox be created, but make the ledger fail transiently so the row stays SUBMITTED.
+	// ledger dibikin gagal sebentar biar barisnya nyangkut di SUBMITTED
 	e.Ledger.Down = true
 	_, err := e.Issuance.Issue(bg, testenv.Registrar(), testenv.Students[0], false)
 	var un *service.ErrUnavailable
@@ -192,7 +189,7 @@ func TestOutboxResumesAttestedRow(t *testing.T) {
 	if row.State != store.StateSubmitted || len(row.Attestation) == 0 {
 		t.Fatalf("row: %+v", row)
 	}
-	// Ten minutes later the stored attestation is stale; the ledger comes back.
+	// sepuluh menit kemudian atestasinya udah basi dan ledger nyala lagi
 	e.Clock.Advance(10 * time.Minute)
 	e.Ledger.Down = false
 	f, _, _, _ := e.Issuance.Reconcile(bg, 2*time.Minute)
@@ -238,7 +235,7 @@ func TestPDFOnlyReleasedAfterCommit(t *testing.T) {
 	if _, err := e.Store.GetPDF(bg, un.DiplomaID); err != nil {
 		t.Fatalf("(memory store keeps the blob while pending): %v", err)
 	}
-	// Student/share/institution views exclude PENDING rows.
+	// baris PENDING ga muncul di halaman mahasiswa, link berbagi, atau institusi
 	if recs, _ := e.Store.ListByNIM(bg, testenv.Students[0].NIM); len(recs) != 0 {
 		t.Fatal("student must not see an uncommitted diploma")
 	}
@@ -265,7 +262,7 @@ func TestRevokeRules(t *testing.T) {
 	if rec.Status != store.StatusRevoked {
 		t.Fatalf("status %s", rec.Status)
 	}
-	// Local update lost after a ledger commit: repeating the call heals it.
+	// update lokal ilang abis commit, dipanggil lagi langsung bener
 	_ = e.Store.SetStatus(bg, id, store.StatusActive)
 	if err := e.Issuance.Revoke(bg, testenv.Registrar(), id, "FRAUD_CONFIRMED"); err != nil {
 		t.Fatalf("heal: %v", err)
@@ -295,7 +292,7 @@ func TestReplaceRules(t *testing.T) {
 	if old.Status != store.StatusSuperseded || old.ReplacedBy != nv.DiplomaID {
 		t.Fatalf("old: %+v", old)
 	}
-	// Replacing a superseded diploma is a conflict.
+	// ijazah yang udah diganti ga bisa diganti lagi
 	var conf *service.ConflictError
 	if _, err := e.Issuance.Replace(bg, testenv.Registrar(), id, testenv.Students[0], "ADMIN_ERROR"); !errors.As(err, &conf) {
 		t.Fatalf("replace superseded: %v", err)
@@ -327,7 +324,7 @@ func TestOracleHardErrorsAreNotOutages(t *testing.T) {
 			t.Errorf("%d: outbox %s, want %s", status, recs[0].OutboxState, tc.wantState)
 		}
 
-		// Verification: 503/401/500 -> INCONCLUSIVE, 409/413 -> hard error, never INVALID.
+		// 503/401/500 jadi INCONCLUSIVE, 409/413 jadi error, jangan pernah INVALID
 		e2 := testenv.New(t)
 		id, digest := e2.IssueFirst(t, 0)
 		e2.Verify.Oracle = oc

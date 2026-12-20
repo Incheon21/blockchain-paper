@@ -19,11 +19,11 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/model"
 )
 
-// Config holds everything the seed needs. Zero values are not usable; main fills them.
+// semua diisi dari main
 type Config struct {
 	Backend     string // http://backend:8080
 	Keycloak    string // http://keycloak:8180
-	TokenHost   string // Host header for the token request ("" = none)
+	TokenHost   string // header Host buat request token ("" = ga dipake)
 	Realm       string
 	ClientID    string
 	Siakad      string
@@ -31,8 +31,7 @@ type Config struct {
 	OutDir      string
 	FrontendURL string
 	Wait        time.Duration
-	// DevAuth logs in through the backend's POST /dev/token (backend started with DEV_AUTH=1, native
-	// demo) instead of the Keycloak token endpoint. The Docker demo leaves it false.
+	// login lewat POST /dev/token punya backend, bukan keycloak (demo native)
 	DevAuth bool
 }
 
@@ -43,7 +42,7 @@ func (c Config) authWait() string {
 	return " dan Keycloak"
 }
 
-// resetHint is the command that clears a stale demo, per demo flavour.
+// perintah reset sesuai jenis demonya
 func (c Config) resetHint() string {
 	if c.DevAuth {
 		return "make demo-native-reset"
@@ -51,10 +50,9 @@ func (c Config) resetHint() string {
 	return "make demo-reset && make demo"
 }
 
-// Logf is the logging callback (log.Printf in main, t.Logf in tests).
 type Logf func(format string, args ...any)
 
-// DEV ONLY credentials of infra/keycloak/realm-ijazah.json (the demo realm keeps them).
+// kredensial dev dari infra/keycloak/realm-ijazah.json
 const (
 	issuerMSP      = "ITBMSP"
 	registrarUser  = "itb-registrar1"
@@ -64,14 +62,14 @@ const (
 	unknownDiploma = "tidak-ada-0000"
 )
 
-// Students used for the seed (SIAKAD mock, ITB).
+// mahasiswa itb di siakad mock
 const (
-	nimActive     = "13520001" // Budi Santoso: stays ACTIVE
-	nimRevoked    = "13520002" // Siti Rahmawati: issued, then revoked
-	nimSuperseded = "13518005" // Rizky Pratama: issued, then replaced
+	nimActive     = "13520001" // Budi Santoso: tetep ACTIVE
+	nimRevoked    = "13520002" // Siti Rahmawati: diterbitin terus dicabut
+	nimSuperseded = "13518005" // Rizky Pratama: diterbitin terus diganti
 )
 
-// File names of the sample folder.
+// nama file di folder contoh
 const (
 	fileValid      = "01-ijazah-asli-budi.pdf"
 	fileRevoked    = "02-ijazah-dicabut-siti.pdf"
@@ -81,7 +79,7 @@ const (
 	fileReadme     = "README.txt"
 )
 
-// StaleError means the backend and the sample folder disagree; only a reset helps.
+// backend sama folder contoh udah ga sinkron, harus di-reset
 type StaleError struct{ Msg string }
 
 func (e *StaleError) Error() string { return e.Msg }
@@ -94,7 +92,6 @@ func exitCode(err error) int {
 	return 1
 }
 
-// HTTPError is a non-2xx answer.
 type HTTPError struct {
 	Method, Path string
 	Status       int
@@ -111,7 +108,7 @@ type client struct {
 
 func newClient() *client { return &client{http: &http.Client{Timeout: 5 * time.Minute}} }
 
-// do sends a request and decodes a JSON answer into out (nil: ignore body).
+// kirim request terus decode json ke out (nil = body diabaikan)
 func (c *client) do(ctx context.Context, method, rawURL, token string, body, out any) ([]byte, error) {
 	var rd io.Reader
 	if body != nil {
@@ -156,7 +153,6 @@ func (c *client) do(ctx context.Context, method, rawURL, token string, body, out
 	return raw, nil
 }
 
-// login does the password grant of the demo-only client and returns the access token.
 func (c *client) login(ctx context.Context, cfg Config, user, pass string) (string, error) {
 	if cfg.DevAuth {
 		return c.devLogin(ctx, cfg, user)
@@ -169,8 +165,8 @@ func (c *client) login(ctx context.Context, cfg Config, user, pass string) (stri
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if cfg.TokenHost != "" {
-		// The backend only accepts tokens whose issuer is the public URL
-		// (http://localhost:8180/realms/ijazah); Keycloak derives it from the Host header.
+		// backend cuma nerima token yang issuer-nya url publik, dan keycloak ngambil itu dari header
+		// Host
 		req.Host = cfg.TokenHost
 	}
 	resp, err := c.http.Do(req)
@@ -191,7 +187,6 @@ func (c *client) login(ctx context.Context, cfg Config, user, pass string) (stri
 	return tok.AccessToken, nil
 }
 
-// devLogin asks the backend's DEV_AUTH endpoint for a token of a demo persona (no password).
 func (c *client) devLogin(ctx context.Context, cfg Config, user string) (string, error) {
 	var tok struct {
 		AccessToken string `json:"access_token"`
@@ -213,7 +208,7 @@ func truncate(s string, n int) string {
 	return s
 }
 
-// waitReady polls the backend health endpoint and a login until both work.
+// nunggu sampe backend sehat dan login berhasil
 func (c *client) waitReady(ctx context.Context, cfg Config, logf Logf) (string, error) {
 	deadline := time.Now().Add(cfg.Wait)
 	var last error
@@ -229,8 +224,7 @@ func (c *client) waitReady(ctx context.Context, cfg Config, logf Logf) (string, 
 			if cfg.DevAuth && errors.As(err, &he) && he.Status != http.StatusServiceUnavailable {
 				return "", fmt.Errorf("%w (was the backend started with DEV_AUTH=1 and FABRIC_MOCK=1?)", err)
 			}
-			// 400/401 with valid grant parameters is a wrong password or a missing demo client:
-			// waiting will not fix it.
+			// 400/401 berarti password salah atau client demo ga ada, ditungguin juga percuma
 			if errors.As(err, &he) && (he.Status == http.StatusUnauthorized || he.Status == http.StatusBadRequest) {
 				return "", fmt.Errorf("%w (is Keycloak running with infra/keycloak/realm-ijazah.demo.json and client %q?)", err, cfg.ClientID)
 			}
@@ -249,7 +243,7 @@ func (c *client) waitReady(ctx context.Context, cfg Config, logf Logf) (string, 
 	}
 }
 
-// ---- API shapes ----
+// bentuk data api
 
 type diplomaView struct {
 	DiplomaID    string `json:"diplomaId"`
@@ -312,18 +306,17 @@ func sha256Hex(b []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
-// sample is one file of the output folder with the verdict a tester should see.
+// satu file contoh plus hasil yang harusnya keluar
 type sample struct {
 	File      string
-	NIM       string // the student this sample belongs to (for the SIAKAD demo panel)
-	DiplomaID string // the ID to enter when verifying this file
+	NIM       string // mahasiswa pemilik ijazah ini (buat panel siakad)
+	DiplomaID string // id yang diisi pas verifikasi
 	Expect    string
 	Note      string
 	PDF       []byte
 }
 
-// Run executes the whole seed. It is safe to call again: when the backend already
-// holds diplomas it only checks consistency and changes nothing.
+// aman dipanggil ulang: kalo ijazahnya udah ada cuma ngecek, ga ngubah apa apa
 func Run(ctx context.Context, cfg Config, logf Logf) error {
 	c := newClient()
 	regTok, err := c.waitReady(ctx, cfg, logf)
@@ -340,8 +333,7 @@ func Run(ctx context.Context, cfg Config, logf Logf) error {
 		return c.alreadySeeded(ctx, cfg, regTok, existing, logf)
 	}
 
-	admTok, err := c.login(ctx, cfg, adminUser, adminPass)
-	if err != nil {
+	if _, err := c.login(ctx, cfg, adminUser, adminPass); err != nil {
 		return fmt.Errorf("login %s: %w", adminUser, err)
 	}
 
@@ -381,8 +373,9 @@ func Run(ctx context.Context, cfg Config, logf Logf) error {
 		return err
 	}
 
-	// The admin token is fetched here, not earlier, so its 5 minute lifetime starts now.
-	if admTok, err = c.login(ctx, cfg, adminUser, adminPass); err != nil {
+	// token admin baru diambil di sini biar umur 5 menitnya ga kebuang
+	admTok, err := c.login(ctx, cfg, adminUser, adminPass)
+	if err != nil {
 		return fmt.Errorf("login %s: %w", adminUser, err)
 	}
 	if _, err := c.do(ctx, http.MethodPost, api+"/diplomas/"+b.DiplomaID+"/revoke", admTok, map[string]string{"reasonCode": "ADMIN_ERROR"}, nil); err != nil {
@@ -419,7 +412,7 @@ func Run(ctx context.Context, cfg Config, logf Logf) error {
 	if err != nil {
 		return err
 	}
-	// The ledger hash is the digest of the stored PDF; if they differ the demo files would lie.
+	// hash di ledger harus sama kaya pdf yang disimpen
 	for _, x := range []struct {
 		v diplomaView
 		p []byte
@@ -439,7 +432,7 @@ func Run(ctx context.Context, cfg Config, logf Logf) error {
 	}
 	files := map[string][]byte{fileValid: pa, fileRevoked: pb, fileSuperseded: pc, fileReplacer: pd, fileTampered: tampered}
 
-	// Self-check through the public API before declaring the demo ready.
+	// cek sendiri lewat api publik sebelum dibilang siap
 	logf("memeriksa hasil verifikasi setiap contoh ...")
 	var problems []string
 	for _, s := range samples {
@@ -480,8 +473,7 @@ func Run(ctx context.Context, cfg Config, logf Logf) error {
 	return nil
 }
 
-// alreadySeeded handles a re-run: it must not fail the stack, but it must not
-// stay silent about an inconsistent state either.
+// jalan kedua kali ga boleh gagal, tapi kalo datanya ga konsisten tetep harus ketauan
 func (c *client) alreadySeeded(ctx context.Context, cfg Config, regTok string, existing []diplomaView, logf Logf) error {
 	api := strings.TrimRight(cfg.Backend, "/") + "/api/v1"
 	for _, d := range existing {
@@ -519,11 +511,9 @@ func writeFile(path string, data []byte) error {
 	return nil
 }
 
-// tamperPDF returns a copy of pdf that is still a structurally valid PDF but has a
-// different SHA-256. The generated PDFs are uncompressed, so the printed
-// certificate number appears in a content stream: its last character is changed
-// in place (same length, so every xref offset stays valid). If the number cannot
-// be found, a PDF comment is appended after %%EOF instead.
+// bikin salinan pdf yang masih valid tapi hash-nya beda: digit terakhir nomor ijazah diganti di
+// tempat (panjangnya sama jadi offset xref aman). kalo nomornya ga ketemu, tambahin komentar abis
+// %%EOF
 func tamperPDF(pdf []byte, cl model.Claims) []byte {
 	out := append([]byte(nil), pdf...)
 	if cert := []byte(cl.CertificateNumber); len(cert) > 0 {
@@ -574,8 +564,7 @@ func renderReadme(frontendURL string, samples []sample, native bool) string {
 	return b.String()
 }
 
-// pushPanelRefs shows each sample diploma (file, expected verdict, ID, link) next to its student in the SIAKAD
-// demo panel. Best effort: the panel only exists in the demo stacks, so a failure is a note, not an error.
+// nampilin ijazah contoh di panel siakad. panelnya cuma ada di demo, jadi kalo gagal cukup dicatet
 func (c *client) pushPanelRefs(ctx context.Context, cfg Config, samples []sample, logf Logf) {
 	type ref struct {
 		File      string `json:"file"`

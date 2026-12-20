@@ -1,4 +1,4 @@
-// `npm run dev:mock`: mock API + Vite dev server with the fake role-picker login.
+// mock api plus vite, login-nya pilih role
 import { spawn } from 'node:child_process';
 
 const apiPort = process.env.MOCK_PORT ?? '8081';

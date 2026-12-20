@@ -29,7 +29,7 @@ func TestRenderHashesFinalBytesAndQRHasNoHash(t *testing.T) {
 	if digest != hex.EncodeToString(sum[:]) {
 		t.Fatal("digest is not the SHA-256 of the final bytes")
 	}
-	// The document cannot contain its own hash.
+	// dokumen ga mungkin isi hash dirinya sendiri
 	if bytes.Contains(pdf, []byte(digest)) {
 		t.Fatal("the PDF must not embed its own hash")
 	}

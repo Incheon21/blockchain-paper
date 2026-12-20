@@ -1,4 +1,4 @@
-// Command siakad-mock runs the synthetic SIAKAD server.
+// command siakad-mock jalanin siakad tiruan.
 package main
 
 import (
@@ -25,7 +25,7 @@ func getenv(k, def string) string {
 	return def
 }
 
-// healthURL turns a listen address such as ":8091" into the local /healthz URL.
+// ubah ":8091" jadi url /healthz lokal
 func healthURL(addr string) string {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -37,8 +37,7 @@ func healthURL(addr string) string {
 	return "http://" + net.JoinHostPort(host, port) + "/healthz"
 }
 
-// healthcheck does one GET against /healthz. The distroless image has no shell,
-// wget or curl, so the container healthcheck runs `/siakad-mock -healthcheck`.
+// image-nya distroless jadi healthcheck container manggil binary ini pake -healthcheck
 func healthcheck(url string) error {
 	c := &http.Client{Timeout: 3 * time.Second}
 	resp, err := c.Get(url)
@@ -52,7 +51,7 @@ func healthcheck(url string) error {
 	return nil
 }
 
-// demoPanelEnabled is the gate for GET /demo: only the literal value "1" enables it.
+// cuma "1" yang dianggap nyala
 func demoPanelEnabled(v string) bool { return v == "1" }
 
 func main() {
@@ -109,7 +108,6 @@ func main() {
 	_ = hs.Shutdown(ctx)
 }
 
-// splitList splits a comma separated list and drops empty items.
 func splitList(s string) []string {
 	var out []string
 	for _, p := range strings.Split(s, ",") {

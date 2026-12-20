@@ -1,6 +1,4 @@
-// `npm run dev:native`: Vite only, with the native-demo login (persona picker + a REAL token from the
-// backend's POST /dev/token). The backend (DEV_AUTH=1, FABRIC_MOCK=1) is started by `make demo-native`
-// (scripts/demo-native.sh), which also runs this script. Use `npm run dev:mock` for the self-contained fake API.
+// vite doang, token-nya asli dari POST /dev/token. backend-nya dinyalain make demo-native
 import { spawn } from 'node:child_process';
 
 const env = {

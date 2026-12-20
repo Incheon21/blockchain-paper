@@ -24,7 +24,11 @@ export function RegulatorDashboard() {
     else if (e.key === 'ArrowLeft') setTab(TABS[(i + TABS.length - 1) % TABS.length].id);
     else return;
     e.preventDefault();
-    requestAnimationFrame(() => document.getElementById(`tab-${TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length].id}`)?.focus());
+    requestAnimationFrame(() =>
+      document
+        .getElementById(`tab-${TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length].id}`)
+        ?.focus(),
+    );
   }
 
   return (
@@ -98,10 +102,14 @@ function Issuers() {
     e.preventDefault();
     const v = msp.trim();
     if (!v) return;
-    void act(() => api.registerIssuer(v), t('reg.issuer.registered'), () => {
-      setMsp('');
-      reload();
-    });
+    void act(
+      () => api.registerIssuer(v),
+      t('reg.issuer.registered'),
+      () => {
+        setMsp('');
+        reload();
+      },
+    );
   }
 
   return (
@@ -110,7 +118,13 @@ function Issuers() {
       <form className="card inline-form" onSubmit={register}>
         <div className="field">
           <label htmlFor="new-msp">{t('reg.issuer.new')}</label>
-          <input id="new-msp" value={msp} onChange={(e) => setMsp(e.target.value)} placeholder="UnivBMSP" autoComplete="off" />
+          <input
+            id="new-msp"
+            value={msp}
+            onChange={(e) => setMsp(e.target.value)}
+            placeholder="UnivBMSP"
+            autoComplete="off"
+          />
         </div>
         <button type="submit" className="btn primary" disabled={busy || !msp.trim()}>
           {t('reg.issuer.register')}
@@ -137,15 +151,25 @@ function Issuers() {
             <tbody>
               {data.map((i) => (
                 <tr key={i.mspId}>
-                  <td><code>{i.mspId}</code></td>
-                  <td><span className={`badge ${i.enabled ? 'badge-active' : 'badge-revoked'}`}>{i.enabled ? t('reg.issuer.enabled') : t('reg.issuer.disabled')}</span></td>
+                  <td>
+                    <code>{i.mspId}</code>
+                  </td>
+                  <td>
+                    <span className={`badge ${i.enabled ? 'badge-active' : 'badge-revoked'}`}>
+                      {i.enabled ? t('reg.issuer.enabled') : t('reg.issuer.disabled')}
+                    </span>
+                  </td>
                   <td>
                     <button
                       type="button"
                       className={`btn small ${i.enabled ? 'danger' : ''}`}
                       disabled={busy}
                       onClick={() =>
-                        void act(() => api.setIssuerEnabled(i.mspId, !i.enabled), t(i.enabled ? 'reg.issuer.nowDisabled' : 'reg.issuer.nowEnabled'), reload)
+                        void act(
+                          () => api.setIssuerEnabled(i.mspId, !i.enabled),
+                          t(i.enabled ? 'reg.issuer.nowDisabled' : 'reg.issuer.nowEnabled'),
+                          reload,
+                        )
                       }
                     >
                       {i.enabled ? t('reg.issuer.disable') : t('reg.issuer.enable')}
@@ -175,7 +199,12 @@ function OracleKeys() {
     e.preventDefault();
     if (!issuerMSP.trim() || !keyId.trim()) return;
     void act(
-      () => api.registerOracleKey({ issuerMSP: issuerMSP.trim(), keyId: keyId.trim(), publicKey: publicKey.trim() || undefined }),
+      () =>
+        api.registerOracleKey({
+          issuerMSP: issuerMSP.trim(),
+          keyId: keyId.trim(),
+          publicKey: publicKey.trim() || undefined,
+        }),
       t('reg.key.registered'),
       () => {
         setKeyId('');
@@ -192,7 +221,13 @@ function OracleKeys() {
         <div className="grid2">
           <div className="field">
             <label htmlFor="key-msp">{t('reg.key.issuer')}</label>
-            <input id="key-msp" value={issuerMSP} onChange={(e) => setIssuerMSP(e.target.value)} placeholder="ITBMSP" autoComplete="off" />
+            <input
+              id="key-msp"
+              value={issuerMSP}
+              onChange={(e) => setIssuerMSP(e.target.value)}
+              placeholder="ITBMSP"
+              autoComplete="off"
+            />
           </div>
           <div className="field">
             <label htmlFor="key-id">{t('reg.key.id')}</label>
@@ -232,9 +267,17 @@ function OracleKeys() {
                 const rid = `${k.issuerMSP}/${k.keyId}`;
                 return (
                   <tr key={rid}>
-                    <td><code>{k.issuerMSP}</code></td>
-                    <td><code>{k.keyId}</code></td>
-                    <td><span className={`badge ${k.revoked ? 'badge-revoked' : 'badge-active'}`}>{k.revoked ? t('reg.key.revoked') : t('reg.key.active')}</span></td>
+                    <td>
+                      <code>{k.issuerMSP}</code>
+                    </td>
+                    <td>
+                      <code>{k.keyId}</code>
+                    </td>
+                    <td>
+                      <span className={`badge ${k.revoked ? 'badge-revoked' : 'badge-active'}`}>
+                        {k.revoked ? t('reg.key.revoked') : t('reg.key.active')}
+                      </span>
+                    </td>
                     <td>
                       {!k.revoked &&
                         (confirm === rid ? (
@@ -245,7 +288,11 @@ function OracleKeys() {
                               disabled={busy}
                               onClick={() => {
                                 setConfirm(null);
-                                void act(() => api.revokeOracleKey(k.issuerMSP, k.keyId), t('reg.key.nowRevoked'), reload);
+                                void act(
+                                  () => api.revokeOracleKey(k.issuerMSP, k.keyId),
+                                  t('reg.key.nowRevoked'),
+                                  reload,
+                                );
                               }}
                             >
                               {t('reg.key.revoke.confirm')}
@@ -299,13 +346,19 @@ function Audit() {
             {chain === 'busy' ? t('reg.audit.verifying') : t('reg.audit.verify')}
           </button>
           <div aria-live="polite" data-testid="chain-result">
-            {chain && typeof chain === 'object' && chain.ok && <span className="banner ok">{t('reg.audit.chainOk')}</span>}
+            {chain && typeof chain === 'object' && chain.ok && (
+              <span className="banner ok">{t('reg.audit.chainOk')}</span>
+            )}
             {chain && typeof chain === 'object' && !chain.ok && (
               <span className="banner err" role="alert">
                 {t('reg.audit.chainBad')} {chain.firstBadSeq !== undefined && `(#${chain.firstBadSeq})`}
               </span>
             )}
-            {chain === 'error' && <span className="banner err" role="alert">{t('err.network')}</span>}
+            {chain === 'error' && (
+              <span className="banner err" role="alert">
+                {t('err.network')}
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -320,7 +373,9 @@ function Audit() {
           <label htmlFor="audit-filter">{t('reg.audit.filter')}</label>
           <input id="audit-filter" value={filter} onChange={(e) => setFilter(e.target.value)} autoComplete="off" />
         </div>
-        <button type="submit" className="btn">{t('reg.audit.apply')}</button>
+        <button type="submit" className="btn">
+          {t('reg.audit.apply')}
+        </button>
       </form>
       {loading && <Loading label={t('common.loading')} />}
       {!loading && Boolean(error) && (
@@ -352,9 +407,14 @@ function Audit() {
                   {data.history.map((h, i) => (
                     <tr key={`${h.txId ?? ''}-${i}`}>
                       <td>{i + 1}</td>
-                      <td><code title={h.txId}>{shortHash(h.txId, 16)}</code></td>
+                      <td>
+                        <code title={h.txId}>{shortHash(h.txId, 16)}</code>
+                      </td>
                       <td>{formatDateTime(h.timestamp, lang)}</td>
-                      <td>{h.status ?? '-'}{h.isDelete ? ` (${t('reg.audit.deleted')})` : ''}</td>
+                      <td>
+                        {h.status ?? '-'}
+                        {h.isDelete ? ` (${t('reg.audit.deleted')})` : ''}
+                      </td>
                       <td>{h.version ?? '-'}</td>
                     </tr>
                   ))}
@@ -386,12 +446,20 @@ function Audit() {
                 <tr key={e.seq ?? idx} className={bad !== undefined && e.seq === bad ? 'row-bad' : undefined}>
                   <td>{e.seq ?? idx + 1}</td>
                   <td>{e.kind ?? '-'}</td>
-                  <td><code>{e.actor ?? '-'}</code></td>
-                  <td><code>{e.diplomaId ?? '-'}</code></td>
+                  <td>
+                    <code>{e.actor ?? '-'}</code>
+                  </td>
+                  <td>
+                    <code>{e.diplomaId ?? '-'}</code>
+                  </td>
                   <td>{e.verdict ?? '-'}</td>
                   <td>{formatDateTime(e.at, lang)}</td>
-                  <td><code title={e.prevHash}>{shortHash(e.prevHash, 6)}</code></td>
-                  <td><code title={e.hash}>{shortHash(e.hash, 6)}</code></td>
+                  <td>
+                    <code title={e.prevHash}>{shortHash(e.prevHash, 6)}</code>
+                  </td>
+                  <td>
+                    <code title={e.hash}>{shortHash(e.hash, 6)}</code>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -405,7 +473,8 @@ function Audit() {
             {data.anchors.map((a, i) => (
               <li key={a.seq ?? i}>
                 #{a.seq ?? i + 1} <code title={a.headHash ?? a.hash}>{shortHash(a.headHash ?? a.hash, 8)}</code>
-                {a.count !== undefined && ` (${t('reg.audit.anchorCount')}: ${a.count})`} {a.at ? formatDateTime(a.at, lang) : ''}
+                {a.count !== undefined && ` (${t('reg.audit.anchorCount')}: ${a.count})`}{' '}
+                {a.at ? formatDateTime(a.at, lang) : ''}
               </li>
             ))}
           </ul>

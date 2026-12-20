@@ -14,30 +14,26 @@ import (
 	"github.com/Incheon21/blockchain-paper/attestation"
 )
 
-// Mock is an in-memory fake of the chaincode (contracts/chaincode-api.md). It
-// enforces roles, the issuer registry, oracle-key checks, attestation
-// verification with the real attestation module, challenge replay protection,
-// holder uniqueness and the ACTIVE/REVOKED/SUPERSEDED state machine. It does
-// not model endorsement, MVCC conflicts or block structure.
+// chaincode palsu di memori. aturannya sama: role, penerbit, kunci oracle, atestasi, challenge, satu
+// pemegang satu ijazah aktif. yang ga ditiru itu endorsement, mvcc, sama blok
 type Mock struct {
-	// Clock is the transaction timestamp source (nil = time.Now).
+	// sumber timestamp transaksi (nil = time.Now)
 	Clock func() time.Time
 
 	mu         sync.Mutex
 	issuers    map[string]*Issuer
 	keys       map[string][]OracleKey
-	diplomas   map[string]*Diploma // key issuerMSP/diplomaID
+	diplomas   map[string]*Diploma // kuncinya issuerMSP/diplomaID
 	holderOf   map[string]string   // diplomaID -> holderRef (byDiploma~)
-	holders    map[string]string   // holderRef -> active diplomaID
+	holders    map[string]string   // holderRef -> diplomaID yang aktif
 	challenges map[string]string
 	history    map[string][]HistoryEntry
 	anchors    []Anchor
 	txSeq      int
-	// Down simulates an unreachable peer: every call returns UnavailableError.
+	// pura pura peer mati, semua panggilan jadi UnavailableError
 	Down bool
 }
 
-// NewMock returns an empty fake ledger.
 func NewMock() *Mock {
 	return &Mock{
 		issuers: map[string]*Issuer{}, keys: map[string][]OracleKey{}, diplomas: map[string]*Diploma{},
@@ -97,9 +93,8 @@ func (m *Mock) requireIssuer(id Identity, want Role) (*Issuer, error) {
 	return is, nil
 }
 
-// verifyAttestation checks an attestation the way the chaincode does: keys from
-// the registry (non-revoked), v2 verification with the tx timestamp, ISSUE
-// purpose, GRADUATED status. It returns the verified result.
+// cek atestasi kaya di chaincode: kunci dari registry, waktu dari transaksi, harus ISSUE dan
+// GRADUATED
 func (m *Mock) verifyAttestation(raw []byte, issuerMSP, diplomaID, hash string) (attestation.Result, error) {
 	if len(raw) == 0 {
 		return attestation.Result{}, rej(CodeAttPrefix+"UNAVAILABLE", "attestation missing")
@@ -109,8 +104,8 @@ func (m *Mock) verifyAttestation(raw []byte, issuerMSP, diplomaID, hash string) 
 	if json.Unmarshal(raw, &env) != nil || json.Unmarshal(env.Payload, &pl) != nil {
 		return attestation.Result{}, rej(CodeAttPrefix+"MALFORMED", "attestation is not parseable")
 	}
-	// The challenge is read from the unauthenticated payload only to build the
-	// request; Verify re-checks it inside the signed bytes.
+	// challenge diambil dari payload yang belum diverifikasi cuma buat bikin request, nanti dicek
+	// lagi sama Verify
 	req := attestation.Request{Purpose: attestation.PurposeIssue, IssuerMSP: issuerMSP, DiplomaID: diplomaID, DocumentDigest: hash, Challenge: pl.Challenge}
 	v := attestation.NewVerifier(attestation.Policy{MaxAge: mockMaxAge, ClockSkew: mockSkew, Now: m.now})
 	for _, k := range m.keys[issuerMSP] {
@@ -427,14 +422,14 @@ func (m *Mock) PurgeHolder(_ context.Context, id Identity, diplomaID string) (Tx
 func (m *Mock) Network() string { return "mock-ledger (in-memory, FABRIC_MOCK=1)" }
 func (m *Mock) Close() error    { return nil }
 
-// HolderEntries is a test helper returning how many private holder entries remain.
+// buat tes: sisa entri pemegang
 func (m *Mock) HolderEntries() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return len(m.holders) + len(m.holderOf)
 }
 
-// Issuers lists registered issuers sorted by MSP (test/dev helper).
+// buat tes: penerbit urut msp
 func (m *Mock) Issuers() []Issuer {
 	m.mu.Lock()
 	defer m.mu.Unlock()

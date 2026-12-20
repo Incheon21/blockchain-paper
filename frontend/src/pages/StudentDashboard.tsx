@@ -31,7 +31,10 @@ export function StudentDashboard() {
     setMsg(null);
     try {
       const r = await api.createShare(d.diplomaId, hours);
-      persist([{ token: r.token, diplomaId: d.diplomaId, expiresAt: r.expiresAt, createdAt: new Date().toISOString() }, ...shares]);
+      persist([
+        { token: r.token, diplomaId: d.diplomaId, expiresAt: r.expiresAt, createdAt: new Date().toISOString() },
+        ...shares,
+      ]);
       setMsg({ type: 'ok', text: t('student.share.created') });
     } catch (e) {
       setMsg({ type: 'err', text: explainError(e, t).message });
@@ -44,7 +47,7 @@ export function StudentDashboard() {
       await api.revokeShare(s.token);
     } catch (e) {
       const ex = explainError(e, t);
-      // 404 means the server no longer knows the token (expired or already revoked): treat as revoked
+      // 404 berarti token-nya udah kedaluwarsa atau dicabut
       if (!(e instanceof ApiError && e.status === 404)) {
         setMsg({ type: 'err', text: ex.message });
         return;
@@ -114,7 +117,9 @@ function DiplomaCard({
   return (
     <article className="card" aria-labelledby={`dip-${d.diplomaId}`}>
       <header className="card-head">
-        <h2 id={`dip-${d.diplomaId}`}>{t('student.diploma')} {d.certificateNumber ?? d.diplomaId}</h2>
+        <h2 id={`dip-${d.diplomaId}`}>
+          {t('student.diploma')} {d.certificateNumber ?? d.diplomaId}
+        </h2>
         <StatusBadge status={d.status} />
       </header>
       <dl className="meta">
@@ -174,7 +179,12 @@ function DiplomaCard({
                     {t('student.share.until')} {formatDateTime(s.expiresAt, lang)}
                   </span>
                 </div>
-                <input readOnly value={url} aria-label={t('student.share.link')} onFocus={(e) => e.currentTarget.select()} />
+                <input
+                  readOnly
+                  value={url}
+                  aria-label={t('student.share.link')}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
                 <div className="row">
                   <button
                     type="button"

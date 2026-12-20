@@ -1,5 +1,5 @@
--- 0001_graduates: off-chain personal data of diploma holders.
--- This is the ONLY place (besides pdf_blobs content) where name/NIM live. Nothing here goes on-chain.
+-- data pribadi pemegang ijazah. nama sama nim cuma ada di sini (plus isi pdf_blobs), ga ada yang ke
+-- ledger
 
 CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -17,8 +17,7 @@ CREATE TABLE graduates (
     graduation_date    date        NOT NULL,
     certificate_number text        NOT NULL,
     issuer_msp         text        NOT NULL,
-    -- Keycloak subject. Usually NULL: the backend matches students by the `nim` token claim.
-    -- It may be filled on first login to speed up lookups.
+    -- biasanya NULL soalnya mahasiswa dicocokin dari klaim nim di token
     keycloak_sub       text,
     created_at         timestamptz NOT NULL DEFAULT now(),
     updated_at         timestamptz NOT NULL DEFAULT now(),

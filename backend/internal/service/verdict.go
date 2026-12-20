@@ -5,20 +5,16 @@ import (
 	"github.com/Incheon21/blockchain-paper/backend/internal/model"
 )
 
-// MapVerdict implements decision D5 exactly as documented on the VerifyResult
-// schema in contracts/backend.openapi.yaml, evaluated in this order:
+// nentuin putusan, dicek urut:
 //
-//	NOT_FOUND     if the ledger has no record
-//	REVOKED       if the registry status is REVOKED
-//	SUPERSEDED    if the registry status is SUPERSEDED
-//	INVALID       if the presented hash differs, or the academic status is
-//	              NOT_GRADUATED or NO_RECORD (from VALID evidence only)
-//	INCONCLUSIVE  if the evidence is anything but VALID (oracle unavailable,
-//	              expired, stale, bad signature, ...) or the registry status is
-//	              unknown
-//	VALID         only for found + hash match + ACTIVE + GRADUATED evidence
+//	NOT_FOUND     ga ada di ledger
+//	REVOKED       statusnya REVOKED
+//	SUPERSEDED    statusnya SUPERSEDED
+//	INVALID       hash beda, atau bukti VALID bilang NOT_GRADUATED / NO_RECORD
+//	INCONCLUSIVE  buktinya ga VALID (oracle mati, basi, dll) atau status ga dikenal
+//	VALID         ketemu + hash cocok + ACTIVE + GRADUATED
 //
-// Unavailable or bad evidence can therefore never yield INVALID.
+// jadi bukti yang jelek atau ga ada ga akan pernah jadi INVALID.
 func MapVerdict(r attestation.Report) string {
 	if !r.Found {
 		return model.VerdictNotFound
@@ -47,8 +43,7 @@ func MapVerdict(r attestation.Report) string {
 	return model.VerdictInconclusive
 }
 
-// Message returns a plain-language Indonesian and English explanation for a
-// non-technical verifier.
+// penjelasan buat orang awam, indonesia sama inggris
 func Message(verdict string, r attestation.Report) string {
 	switch verdict {
 	case model.VerdictValid:

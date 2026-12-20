@@ -38,12 +38,12 @@ func TestVerifyValidAndTampered(t *testing.T) {
 		t.Fatalf("missing fields: %+v", r)
 	}
 
-	// An edited PDF has another digest.
+	// pdf diedit, digest-nya beda
 	bad := strings.Repeat("0", 64)
 	if r := verify(t, e, id, bad); r.Verdict != model.VerdictInvalid || r.Checks.DocumentMatch {
 		t.Fatalf("tampered file must be INVALID, got %+v", r)
 	}
-	// Upper-case digests are accepted (normalised).
+	// digest huruf besar tetep diterima
 	if r := verify(t, e, id, strings.ToUpper(digest)); r.Verdict != model.VerdictValid {
 		t.Fatalf("uppercase digest should normalise, got %s", r.Verdict)
 	}
@@ -58,7 +58,7 @@ func TestVerifyNotFoundDoesNotCallOracle(t *testing.T) {
 	if e.Sim.Calls[oracle.PurposeVerify] != 0 {
 		t.Fatal("oracle must not be queried for unknown diplomas")
 	}
-	// Hash mismatch does not need the oracle either.
+	// hash ga cocok juga ga perlu nanya oracle
 	id, _ := e.IssueFirst(t, 0)
 	verify(t, e, id, strings.Repeat("b", 64))
 	if e.Sim.Calls[oracle.PurposeVerify] != 0 {
@@ -83,7 +83,7 @@ func TestVerifyOracleDownIsInconclusiveNotInvalid(t *testing.T) {
 func TestVerifyStaleOrExpiredEvidenceIsInconclusive(t *testing.T) {
 	e := testenv.New(t)
 	id, digest := e.IssueFirst(t, 0)
-	e.Sim.Now = func() time.Time { return e.Clock.Now().Add(-10 * time.Minute) } // oracle clock far behind
+	e.Sim.Now = func() time.Time { return e.Clock.Now().Add(-10 * time.Minute) } // jam oracle telat jauh
 	r := verify(t, e, id, digest)
 	if r.Verdict != model.VerdictInconclusive || (r.Checks.AcademicEvidence != "EXPIRED" && r.Checks.AcademicEvidence != "STALE") {
 		t.Fatalf("got %+v", r)
@@ -112,7 +112,7 @@ func TestVerifyNoLongerGraduatedIsInvalid(t *testing.T) {
 	}
 }
 
-// replayOracle returns a previously captured envelope for every request.
+// selalu balikin envelope lama
 type replayOracle struct {
 	oracle.Client
 	captured *oracle.Response
@@ -134,7 +134,7 @@ func TestVerifyReplayedAttestationIsRejected(t *testing.T) {
 	if r := verify(t, e, id, digest); r.Verdict != model.VerdictValid {
 		t.Fatalf("first verification: %+v", r)
 	}
-	r := verify(t, e, id, digest) // same envelope, new challenge
+	r := verify(t, e, id, digest) // envelope sama, challenge baru
 	if r.Verdict != model.VerdictInconclusive || r.Checks.AcademicEvidence != "CHALLENGE_MISMATCH" {
 		t.Fatalf("replay must not verify: %+v", r)
 	}
@@ -254,11 +254,11 @@ func TestAnchorsAndTruncationDetected(t *testing.T) {
 	if done, _ := a.Once(bg); !done {
 		t.Fatal("new head must be anchored")
 	}
-	// Rewrite history consistently from the start (valid chain, different content).
+	// riwayat ditulis ulang dari awal, rantainya valid tapi isinya beda
 	e2 := testenv.New(t)
 	e2.Ledger = e.Ledger
 	e2.Verify.Ledger, e2.Admin.Ledger = e.Ledger, e.Ledger
-	id2, digest2 := e2.IssueFirst(t, 1) // different ledger content: fresh ids
+	id2, digest2 := e2.IssueFirst(t, 1) // isi ledger beda, id baru
 	_ = id2
 	for i := 0; i < 4; i++ {
 		verify(t, e2, id2, digest2)
@@ -274,7 +274,7 @@ func TestShareTokenLifecycle(t *testing.T) {
 	id, digest := e.IssueFirst(t, 0)
 	nim := testenv.Students[0].NIM
 
-	// Only the owner (by NIM) can share.
+	// cuma pemiliknya yang bisa bikin link
 	if _, _, err := e.Shares.Create(bg, "stu", "13521002", id, 24); !errors.Is(err, service.ErrNotFound) {
 		t.Fatalf("other student: %v", err)
 	}
@@ -297,12 +297,12 @@ func TestShareTokenLifecycle(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(pdf), "%PDF-") {
 		t.Fatalf("pdf: %v", err)
 	}
-	// The token is stored hashed.
+	// token disimpen dalam bentuk hash
 	if rec, _ := e.Store.GetShare(bg, []byte(token)); rec != nil {
 		t.Fatal("raw token must not be a store key")
 	}
 
-	// Another user cannot revoke; the owner can; then it is dead.
+	// user lain ga bisa cabut, pemiliknya bisa, abis itu mati
 	if err := e.Shares.Revoke(bg, "someone-else", token); !errors.Is(err, service.ErrNotFound) {
 		t.Fatalf("foreign revoke: %v", err)
 	}
@@ -319,7 +319,7 @@ func TestShareTokenLifecycle(t *testing.T) {
 		t.Fatalf("revoked pdf: %v", err)
 	}
 
-	// Expiry.
+	// kedaluwarsa
 	token2, _, _ := e.Shares.Create(bg, "stu", nim, id, 1)
 	e.Clock.Advance(59 * time.Minute)
 	if _, err := e.Shares.View(bg, token2); err != nil {
@@ -332,7 +332,7 @@ func TestShareTokenLifecycle(t *testing.T) {
 	if _, err := e.Shares.PDF(bg, token2); !errors.Is(err, service.ErrNotFound) {
 		t.Fatalf("expired pdf: %v", err)
 	}
-	// Unknown / junk tokens.
+	// token ngaco
 	for _, junk := range []string{"", "short", strings.Repeat("A", 43), strings.Repeat("x", 500)} {
 		if _, err := e.Shares.View(bg, junk); !errors.Is(err, service.ErrNotFound) {
 			t.Errorf("junk %q: %v", junk, err)
@@ -347,7 +347,7 @@ func TestErasure(t *testing.T) {
 	nim := testenv.Students[0].NIM
 	token, _, _ := e.Shares.Create(bg, "stu", nim, id, 5)
 
-	// Another institution may not erase it (indistinguishable from not found).
+	// institusi lain ga boleh hapus, jawabannya sama kaya not found
 	if _, err := e.Erasure.Erase(bg, service.ErasureActor{Sub: "x", MSP: "UnivBMSP"}, id, ""); !errors.Is(err, service.ErrNotFound) {
 		t.Fatalf("foreign issuer: %v", err)
 	}
@@ -367,7 +367,7 @@ func TestErasure(t *testing.T) {
 	if _, err := e.Shares.View(bg, token); !errors.Is(err, service.ErrNotFound) {
 		t.Fatal("share tokens must die with the data")
 	}
-	// The diploma record survives and still verifies.
+	// catatan ijazahnya masih ada dan masih bisa diverifikasi
 	rec, err := e.Store.GetDiploma(bg, id)
 	if err != nil || rec.DocumentHash != digest || rec.HolderName != "" || rec.NIM != "" {
 		t.Fatalf("record: %+v %v", rec, err)
@@ -375,7 +375,7 @@ func TestErasure(t *testing.T) {
 	if r := verify(t, e, id, digest); r.Verdict != model.VerdictValid && r.Verdict != model.VerdictInvalid {
 		t.Fatalf("verification must still work after erasure, got %s", r.Verdict)
 	}
-	// Idempotent.
+	// aman diulang
 	if res, err := e.Erasure.Erase(bg, service.ErasureActor{Sub: "reg", Regulator: true}, id, ""); err != nil || res.State != store.ErasureCompleted {
 		t.Fatalf("second erase: %+v %v", res, err)
 	}
@@ -390,7 +390,7 @@ func TestErasureDeletesTheOraclesCopyIncludingReplacedDiplomas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, _ := e.IssueFirst(t, 0) // a different holder, must keep its binding
+	other, _ := e.IssueFirst(t, 0) // pemegang lain, binding-nya harus tetep ada
 	for _, d := range []string{id, nv.DiplomaID, other} {
 		if !e.Sim.HasBinding(testenv.ITB, d) {
 			t.Fatalf("precondition: oracle has no binding for %s", d)
@@ -421,7 +421,7 @@ func TestErasureOracleFailureIsNotSilentAndIsRetryable(t *testing.T) {
 	if !errors.As(err, &unavailable) || unavailable.Dependency != "oracle" {
 		t.Fatalf("want an oracle ErrUnavailable, got %v", err)
 	}
-	// Nothing was reported as done: the off-chain rows are still there for the retry.
+	// data off-chain masih ada buat dicoba lagi
 	if !e.Store.PersonalDataPresent(nim) {
 		t.Fatal("off-chain data was erased although the oracle copy could not be")
 	}
@@ -455,13 +455,13 @@ func TestAdminRegisterOracleKeyFetchesFromOracle(t *testing.T) {
 	if err != nil || len(keys) != 3 {
 		t.Fatalf("keys: %+v %v", keys, err)
 	}
-	// Duplicate registration is a chaincode rejection.
+	// daftar dua kali ditolak chaincode
 	var rej *service.Rejection
 	if err := e.Admin.RegisterOracleKey(bg, "NewUniMSP", "sim-key-1", ""); !errors.As(err, &rej) || rej.Code != fabric.CodeExists {
 		t.Fatalf("duplicate: %v", err)
 	}
 	is, err := e.Admin.ListIssuers(bg)
-	if err != nil || len(is) != 2 { // NewUniMSP is not in the known list until it is registered via this process
+	if err != nil || len(is) != 2 { // NewUniMSP baru dikenal abis didaftarin
 		t.Logf("issuers: %+v", is)
 	}
 }

@@ -1,8 +1,7 @@
 package attestation
 
-// RegistryResult mirrors the chaincode's RegistryVerification JSON so a backend
-// can decode the ledger answer directly. This module does not import the
-// chaincode, which keeps it free of Fabric dependencies.
+// bentuknya sama kaya RegistryVerification di chaincode, sengaja ga import chaincode biar ga narik
+// dependency fabric
 type RegistryResult struct {
 	Found            bool   `json:"found"`
 	DocumentMatch    bool   `json:"documentMatch"`
@@ -10,41 +9,34 @@ type RegistryResult struct {
 	IssuerRegistered bool   `json:"issuerRegistered"`
 	IssuerEnabled    bool   `json:"issuerEnabled"`
 	ReplacedBy       string `json:"replacedBy,omitempty"`
-	// Version is the record's version (1, 2, ...); zero when not found.
+	// 1, 2, dst. nol kalo ga ketemu
 	Version int `json:"version,omitempty"`
 }
 
-// Report presents the registry and academic findings side by side. There is no
-// overall verdict field on purpose: how to weigh "revoked but graduated" or
-// "active but evidence unavailable" is a decision for the relying party.
+// hasil registry sama akademik ditaro sebelahan. sengaja ga ada putusan gabungan, itu urusan yang
+// make
 type Report struct {
-	// IssuerMSP, DiplomaID and DocumentDigest repeat the request this report
-	// answers, so a report can be checked against the file that was presented.
+	// ngulang isi request biar laporannya bisa dicocokin sama file yang dikasih
 	IssuerMSP      string
 	DiplomaID      string
 	DocumentDigest string
-	// Found, DocumentMatch, RegistryStatus, IssuerRegistered, IssuerEnabled and
-	// ReplacedBy come from the ledger. RegistryStatus is the diploma's
-	// lifecycle status, or "NOT_FOUND".
+	// ini semua dari ledger. RegistryStatus isinya status ijazah atau "NOT_FOUND"
 	Found            bool
 	DocumentMatch    bool
 	RegistryStatus   string
 	IssuerRegistered bool
 	IssuerEnabled    bool
 	ReplacedBy       string
-	// AcademicStatus is INCONCLUSIVE unless EvidenceStatus is VALID.
+	// INCONCLUSIVE kecuali EvidenceStatus-nya VALID
 	AcademicStatus AcademicStatus
 	EvidenceStatus EvidenceStatus
 }
 
-// Combine merges the ledger answer with the checked attestation for the request
-// both were obtained for. It never upgrades or downgrades one finding using the
-// other, with one exception: a VALID result whose payload does not match req is
-// reported as BINDING_MISMATCH, which catches a caller pairing evidence from
-// one request with a ledger answer or request for another.
+// gabungin jawaban ledger sama atestasi buat request yang sama. dua hasilnya ga saling ngubah,
+// kecuali payload yang ga cocok sama req jadi BINDING_MISMATCH.
 //
-// The ledger answer carries no diploma identifier, so the caller must make
-// sure registry was fetched for the same issuer and diploma ID as req.
+// jawaban ledger ga bawa id ijazah, jadi pemanggil harus mastiin sendiri registry-nya buat req
+// yang sama.
 func Combine(req Request, registry RegistryResult, evidence Result) Report {
 	if evidence.Status == Valid && (evidence.Payload == nil ||
 		evidence.Payload.Purpose != req.Purpose || evidence.Payload.IssuerMSP != req.IssuerMSP || evidence.Payload.DiplomaID != req.DiplomaID ||

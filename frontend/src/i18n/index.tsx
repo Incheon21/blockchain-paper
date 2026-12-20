@@ -29,9 +29,9 @@ function initialLang(): Lang {
     const s = localStorage.getItem(STORAGE);
     if (s === 'id' || s === 'en') return s;
   } catch {
-    /* storage unavailable */
+    // storage ga bisa dipake
   }
-  return 'id'; // Indonesian is the primary language
+  return 'id'; // defaultnya indonesia
 }
 
 export function I18nProvider({ children, initial }: { children: ReactNode; initial?: Lang }) {
@@ -47,7 +47,7 @@ export function I18nProvider({ children, initial }: { children: ReactNode; initi
         try {
           localStorage.setItem(STORAGE, l);
         } catch {
-          /* ignore */
+          // biarin aja
         }
       },
       t: (key, vars) => translate(lang, key, vars),

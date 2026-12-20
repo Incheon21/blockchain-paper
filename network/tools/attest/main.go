@@ -1,11 +1,10 @@
-// Command attest is a small smoke-test helper. It is NOT the oracle: it mints a
-// throwaway Ed25519 key and signs a v2 ISSUE attestation with the repository's
-// attestation module so network/scripts can exercise IssueDiploma end to end.
+// command attest itu helper smoke test, bukan oracle. bikin kunci Ed25519 buangan terus tanda
+// tangan atestasi ISSUE v2.
 //
-//	attest genkey -out KEYFILE            writes the private seed, prints the public key (base64)
+//	attest genkey -out KEYFILE            simpen seed, print kunci publik (base64)
 //	attest sign   -key KEYFILE -issuer ITBMSP -key-id ID -diploma-id D -digest HEX64
 //	              [-nim N] [-challenge HEX64] [-status GRADUATED] [-purpose ISSUE]
-//	                                        prints the envelope JSON, base64 encoded (transient value)
+//	                                        print envelope json dalam base64
 package main
 
 import (
@@ -93,8 +92,7 @@ func sign(args []string) {
 	}
 	var binding attestation.Binding
 	if req.Purpose == attestation.PurposeIssue {
-		// Throwaway HMAC keys stand in for the oracle's secrets. The chaincode
-		// never sees the NIM, only these pseudonymous values.
+		// kunci hmac buangan, chaincode ga pernah lihat nim-nya
 		binding = attestation.Binding{
 			HolderRef:    hmacHex("smoke-holder-key", *nim),
 			ClaimsDigest: hmacHex("smoke-claims-key", "claims-for-"+*nim),

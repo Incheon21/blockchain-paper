@@ -1,16 +1,16 @@
--- 0004_issuance_outbox: durable state machine for issue/replace so a crash between oracle, submit and commit is recoverable.
---   DRAFT -> ATTESTED -> SUBMITTED -> COMMITTED | FAILED   (FAILED reachable from any non-terminal state)
--- The reconciler picks rows with state IN ('DRAFT','ATTESTED','SUBMITTED') by (state, updated_at).
+-- outbox terbit/ganti biar crash di tengah jalan masih bisa dilanjut
+--   DRAFT -> ATTESTED -> SUBMITTED -> COMMITTED | FAILED
+-- reconciler ngambil baris yang masih DRAFT, ATTESTED, atau SUBMITTED
 
 CREATE TABLE issuance_outbox (
     id          bigserial   PRIMARY KEY,
     diploma_id  text        NOT NULL REFERENCES diplomas_offchain (diploma_id) ON DELETE CASCADE,
     operation   text        NOT NULL DEFAULT 'ISSUE',
-    reason_code text,                       -- ReplaceDiploma reasonCode
+    reason_code text,                       -- reasonCode buat ReplaceDiploma
     state       text        NOT NULL DEFAULT 'DRAFT',
-    -- single-use oracle challenge; also the anti-replay key checked by the chaincode
+    -- challenge sekali pake, dicek juga di chaincode
     challenge   text        NOT NULL,
-    -- signed envelope {keyId,payload,signature}; carries claimsDigest only, no plaintext claims
+    -- envelope {keyId,payload,signature}, klaimnya cuma digest
     attestation jsonb,
     tx_id       text,
     last_error  text,
@@ -26,7 +26,7 @@ CREATE TABLE issuance_outbox (
     CONSTRAINT issuance_outbox_committed_has_tx CHECK (state <> 'COMMITTED' OR tx_id IS NOT NULL)
 );
 
--- at most one in-flight operation per diploma
+-- satu ijazah maksimal satu operasi yang lagi jalan
 CREATE UNIQUE INDEX issuance_outbox_inflight_key ON issuance_outbox (diploma_id) WHERE state IN ('DRAFT', 'ATTESTED', 'SUBMITTED');
 CREATE INDEX issuance_outbox_reconcile_idx ON issuance_outbox (state, updated_at) WHERE state IN ('DRAFT', 'ATTESTED', 'SUBMITTED');
 CREATE INDEX issuance_outbox_diploma_idx ON issuance_outbox (diploma_id);

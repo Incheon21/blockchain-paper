@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
-  // VITE_PORT is only set by scripts/demo-native.sh (DEMO_FRONTEND_PORT) when 5173 is taken.
+  // VITE_PORT cuma diisi scripts/demo-native.sh kalo 5173 udah kepake
   server: { port: Number(process.env.VITE_PORT) || 5173, strictPort: true },
   test: {
     environment: 'jsdom',

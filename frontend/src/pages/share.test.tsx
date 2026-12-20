@@ -22,7 +22,16 @@ const diploma: DiplomaView = {
 
 const valid: VerifyResult = {
   verdict: 'VALID',
-  checks: { found: true, documentMatch: true, registryStatus: 'ACTIVE', issuerRegistered: true, issuerEnabled: true, academicEvidence: 'VALID', academicStatus: 'GRADUATED', version: 1 },
+  checks: {
+    found: true,
+    documentMatch: true,
+    registryStatus: 'ACTIVE',
+    issuerRegistered: true,
+    issuerEnabled: true,
+    academicEvidence: 'VALID',
+    academicStatus: 'GRADUATED',
+    version: 1,
+  },
   verifiedAt: '2026-12-16T06:50:56Z',
 };
 
@@ -33,7 +42,9 @@ describe('student share-link flow', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const api = {
       myDiplomas: vi.fn().mockResolvedValue([diploma]),
-      createShare: vi.fn().mockResolvedValue({ token: 'tok123', expiresAt: new Date(Date.now() + 7 * 86400_000).toISOString() }),
+      createShare: vi
+        .fn()
+        .mockResolvedValue({ token: 'tok123', expiresAt: new Date(Date.now() + 7 * 86400_000).toISOString() }),
       revokeShare: vi.fn().mockResolvedValue(undefined),
     };
     renderApp(<StudentDashboard />, { roles: ['student'], api });
@@ -47,13 +58,13 @@ describe('student share-link flow', () => {
 
     const link = (await screen.findByLabelText('Tautan berbagi', { selector: 'input' })) as HTMLInputElement;
     expect(link.value).toBe(`${window.location.origin}/s/tok123`);
-    expect(loadShares('u1')).toHaveLength(1); // remembered in the browser: the API has no list endpoint
+    expect(loadShares('u1')).toHaveLength(1); // diinget di browser, api-nya ga punya daftar link
 
     await user.click(screen.getByRole('button', { name: 'Salin tautan' }));
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/s/tok123`);
     expect(await screen.findByRole('button', { name: 'Tersalin' })).toBeInTheDocument();
 
-    // revoke needs a second, explicit confirmation
+    // cabut harus dikonfirmasi dulu
     await user.click(screen.getByRole('button', { name: 'Cabut tautan' }));
     expect(api.revokeShare).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Ya, cabut' }));
@@ -76,7 +87,10 @@ describe('student share-link flow', () => {
 
   it('shows the API error when creating a link fails', async () => {
     const user = userEvent.setup();
-    const api = { myDiplomas: vi.fn().mockResolvedValue([diploma]), createShare: vi.fn().mockRejectedValue(new ApiError(403)) };
+    const api = {
+      myDiplomas: vi.fn().mockResolvedValue([diploma]),
+      createShare: vi.fn().mockRejectedValue(new ApiError(403)),
+    };
     renderApp(<StudentDashboard />, { roles: ['student'], api });
     await user.click(await screen.findByRole('button', { name: 'Buat tautan berbagi' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/tidak berhak/);
@@ -86,13 +100,18 @@ describe('student share-link flow', () => {
 describe('share view /s/:token', () => {
   it('shows the verdict, expiry and a PDF link for a live token', async () => {
     const api = {
-      getShare: vi.fn().mockResolvedValue({ result: valid, expiresAt: '2030-01-01T00:00:00Z', pdfUrl: '/api/v1/share/tok/pdf' }),
+      getShare: vi
+        .fn()
+        .mockResolvedValue({ result: valid, expiresAt: '2030-01-01T00:00:00Z', pdfUrl: '/api/v1/share/tok/pdf' }),
       sharePdfUrl: (t: string) => `http://api/share/${t}/pdf`,
     };
     renderApp(<ShareViewPage />, { path: '/s/:token', route: '/s/tok', api });
     expect(await screen.findByRole('heading', { name: /ASLI dan berlaku/ })).toBeInTheDocument();
     expect(api.getShare).toHaveBeenCalledWith('tok');
-    expect(screen.getByRole('link', { name: /Buka berkas ijazah/ })).toHaveAttribute('href', 'http://api/share/tok/pdf');
+    expect(screen.getByRole('link', { name: /Buka berkas ijazah/ })).toHaveAttribute(
+      'href',
+      'http://api/share/tok/pdf',
+    );
   });
 
   it('explains an expired or revoked link (404) without a verdict', async () => {
@@ -117,7 +136,11 @@ describe('public verification', () => {
 
     const expected = await sha256Hex(new TextEncoder().encode(pdfBytes));
     await waitFor(() => expect(api.verify).toHaveBeenCalledTimes(1));
-    expect(api.verify).toHaveBeenCalledWith({ issuerMSP: 'ITBMSP', diplomaId: 'dpl-valid-0001', documentDigest: expected });
+    expect(api.verify).toHaveBeenCalledWith({
+      issuerMSP: 'ITBMSP',
+      diplomaId: 'dpl-valid-0001',
+      documentDigest: expected,
+    });
     expect(await screen.findByRole('heading', { name: /ASLI dan berlaku/ })).toBeInTheDocument();
   });
 
@@ -125,7 +148,10 @@ describe('public verification', () => {
     const user = userEvent.setup();
     const api = { verify: vi.fn() };
     renderApp(<VerifyPage />, { path: '/verify', route: '/verify', api });
-    await user.upload(screen.getByLabelText('Berkas PDF ijazah'), new File(['<html></html>'], 'x.pdf', { type: 'application/pdf' }));
+    await user.upload(
+      screen.getByLabelText('Berkas PDF ijazah'),
+      new File(['<html></html>'], 'x.pdf', { type: 'application/pdf' }),
+    );
     expect(await screen.findByText(/bukan PDF/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Periksa ijazah' })).toBeDisabled();
     expect(api.verify).not.toHaveBeenCalled();

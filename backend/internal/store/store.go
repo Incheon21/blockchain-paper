@@ -1,6 +1,4 @@
-// Package store defines the persistence boundary of the backend. The
-// PostgreSQL implementation follows backend/migrations; a memory
-// implementation backs unit tests and FABRIC_MOCK development.
+// package store ngurus penyimpanan: postgres buat beneran, memori buat tes sama FABRIC_MOCK.
 package store
 
 import (
@@ -13,14 +11,13 @@ import (
 
 var (
 	ErrNotFound = errors.New("not found")
-	// ErrConflict means a uniqueness rule was violated (duplicate certificate
-	// number, in-flight operation).
+	// bentrok aturan unik (nomor ijazah dobel, operasi masih jalan)
 	ErrConflict = errors.New("conflict")
-	// ErrInFlight is returned by erasure when an issuance is still running.
+	// hapus data ditolak soalnya masih ada penerbitan yang jalan
 	ErrInFlight = errors.New("issuance in flight")
 )
 
-// Outbox states.
+// status outbox
 const (
 	StateDraft     = "DRAFT"
 	StateAttested  = "ATTESTED"
@@ -29,7 +26,7 @@ const (
 	StateFailed    = "FAILED"
 )
 
-// Diploma off-chain statuses.
+// status ijazah off-chain
 const (
 	StatusPending    = "PENDING"
 	StatusActive     = "ACTIVE"
@@ -37,22 +34,21 @@ const (
 	StatusSuperseded = "SUPERSEDED"
 )
 
-// Operations.
 const (
 	OpIssue   = "ISSUE"
 	OpReplace = "REPLACE"
 )
 
-// DiplomaRecord is the off-chain index row, joined with holder name.
+// index ijazah off-chain, digabung sama nama pemegang
 type DiplomaRecord struct {
 	DiplomaID         string
 	IssuerMSP         string
-	NIM               string // empty after erasure
-	HolderName        string // empty after erasure
+	NIM               string // kosong abis data dihapus
+	HolderName        string // kosong abis data dihapus
 	CertificateNumber string
 	Version           int
 	Status            string
-	// OutboxState is the latest outbox state, set while Status is PENDING.
+	// status outbox terakhir, diisi selama masih PENDING
 	OutboxState  string
 	DocumentHash string
 	IssuedTxID   string
@@ -64,7 +60,6 @@ type DiplomaRecord struct {
 	CreatedAt    time.Time
 }
 
-// OutboxRow is the issuance state machine row.
 type OutboxRow struct {
 	ID          int64
 	DiplomaID   string
@@ -77,15 +72,14 @@ type OutboxRow struct {
 	TxID        string
 	LastError   string
 	Attempts    int
-	// Replaces is the predecessor diploma for REPLACE.
+	// ijazah yang diganti (REPLACE doang)
 	Replaces     string
 	DocumentHash string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
 
-// DraftInput creates the PENDING diploma, PDF blob, graduate row and DRAFT
-// outbox row in one transaction.
+// ijazah PENDING, pdf, data lulusan, sama outbox DRAFT dibikin dalam satu transaksi
 type DraftInput struct {
 	DiplomaID    string
 	IssuerMSP    string
@@ -100,7 +94,7 @@ type DraftInput struct {
 	Challenge    string
 }
 
-// ShareRecord is a stored share token (hash only).
+// cuma hash token-nya
 type ShareRecord struct {
 	TokenHash []byte
 	DiplomaID string
@@ -110,7 +104,6 @@ type ShareRecord struct {
 	RevokedAt *time.Time
 }
 
-// AuditEntry is one verification log row.
 type AuditEntry struct {
 	Seq       int64
 	PrevHash  []byte
@@ -122,7 +115,6 @@ type AuditEntry struct {
 	At        time.Time
 }
 
-// AnchorRecord is a stored on-chain anchor.
 type AnchorRecord struct {
 	Seq      int64
 	HeadHash []byte
@@ -131,7 +123,7 @@ type AnchorRecord struct {
 	At       time.Time
 }
 
-// Erasure states.
+// status penghapusan data
 const (
 	ErasureRequested   = "REQUESTED"
 	ErasureChainPurged = "CHAIN_PURGED"
@@ -139,7 +131,7 @@ const (
 	ErasureFailed      = "FAILED"
 )
 
-// ErasureRecord is an erasure_requests row (no personal data).
+// ga ada data pribadi
 type ErasureRecord struct {
 	ID        int64
 	DiplomaID string
@@ -147,12 +139,11 @@ type ErasureRecord struct {
 	PurgeTxID string
 }
 
-// Store is the persistence interface.
 type Store interface {
 	Ping(ctx context.Context) error
 	Close()
 
-	// Issuance
+	// penerbitan
 	CreateDraft(ctx context.Context, in DraftInput) error
 	GetOutbox(ctx context.Context, diplomaID string) (*OutboxRow, error)
 	MarkAttested(ctx context.Context, diplomaID string, attestation []byte) error
@@ -162,29 +153,29 @@ type Store interface {
 	ListInFlight(ctx context.Context, olderThan time.Time) ([]OutboxRow, error)
 	GetClaims(ctx context.Context, diplomaID string) (model.Claims, error)
 
-	// Diplomas
+	// ijazah
 	GetDiploma(ctx context.Context, diplomaID string) (*DiplomaRecord, error)
 	ListByIssuer(ctx context.Context, issuerMSP string, limit, offset int) ([]DiplomaRecord, error)
 	ListByNIM(ctx context.Context, nim string) ([]DiplomaRecord, error)
 	GetPDF(ctx context.Context, diplomaID string) ([]byte, error)
 	SetStatus(ctx context.Context, diplomaID, status string) error
 
-	// Share tokens
+	// link berbagi
 	CreateShare(ctx context.Context, r ShareRecord) error
 	GetShare(ctx context.Context, tokenHash []byte) (*ShareRecord, error)
 	RevokeShare(ctx context.Context, tokenHash []byte, createdBy string, at time.Time) (bool, error)
 
-	// Audit chain
+	// rantai audit
 	AppendAudit(ctx context.Context, actor, diplomaID, issuerMSP, verdict string, at time.Time) (AuditEntry, error)
-	// ListAudit returns entries with seq > afterSeq in ascending order.
+	// entri dengan seq > afterSeq, urut naik
 	ListAudit(ctx context.Context, afterSeq int64, limit int) ([]AuditEntry, error)
 	ListAuditByDiploma(ctx context.Context, diplomaID string, limit int) ([]AuditEntry, error)
-	// AuditHead returns the last entry and the number of entries (nil, 0 when empty).
+	// entri terakhir sama jumlahnya (nil, 0 kalo kosong)
 	AuditHead(ctx context.Context) (*AuditEntry, int64, error)
 	InsertAnchor(ctx context.Context, a AnchorRecord) error
 	ListAnchors(ctx context.Context) ([]AnchorRecord, error)
 
-	// Erasure
+	// penghapusan data
 	CreateErasure(ctx context.Context, diplomaID, sub, role, reason string) (ErasureRecord, error)
 	UpdateErasure(ctx context.Context, id int64, state, purgeTxID, lastErr string) error
 	EraseHolder(ctx context.Context, diplomaID string) (int, error)

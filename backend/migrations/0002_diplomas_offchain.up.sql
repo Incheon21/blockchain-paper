@@ -1,17 +1,15 @@
--- 0002_diplomas_offchain: off-chain mirror/index of on-chain diploma records.
--- Rows are created as PENDING at issuance start and flipped to ACTIVE once the Fabric tx is committed.
--- On-chain data is authoritative; this table is a query/ownership index.
+-- salinan ijazah di ledger buat query. mulai dari PENDING, jadi ACTIVE abis commit. yang jadi acuan
+-- tetep ledger
 
 CREATE TABLE diplomas_offchain (
     diploma_id         text        PRIMARY KEY,
     issuer_msp         text        NOT NULL,
-    -- Nullable on purpose: right-to-erasure deletes the graduates row and the FK sets this to NULL,
-    -- while the diploma record itself (hash, status, tx id) is kept.
+    -- boleh NULL: kalo data lulusan dihapus, fk-nya jadi NULL tapi catatan ijazahnya tetep ada
     nim                text        REFERENCES graduates (nim) ON DELETE SET NULL ON UPDATE CASCADE,
     certificate_number text        NOT NULL,
     version            integer     NOT NULL DEFAULT 1,
     status             text        NOT NULL DEFAULT 'PENDING',
-    -- lowercase hex SHA-256 of the final PDF bytes (equals pdf_blobs.sha256 for the same diploma)
+    -- sha-256 hex dari pdf final, sama kaya pdf_blobs.sha256
     document_hash      text        NOT NULL,
     issued_tx_id       text,
     issued_at          timestamptz,
@@ -27,12 +25,12 @@ CREATE TABLE diplomas_offchain (
     CONSTRAINT diplomas_offchain_status_chk CHECK (status IN ('PENDING', 'ACTIVE', 'REVOKED', 'SUPERSEDED')),
     CONSTRAINT diplomas_offchain_hash_hex CHECK (document_hash ~ '^[0-9a-f]{64}$'),
     CONSTRAINT diplomas_offchain_no_self_replace CHECK (replaces IS DISTINCT FROM diploma_id AND replaced_by IS DISTINCT FROM diploma_id),
-    -- version 1 has no predecessor; version > 1 must point at its predecessor
+    -- versi 1 ga punya pendahulu, versi > 1 wajib punya
     CONSTRAINT diplomas_offchain_version_chain CHECK ((version = 1) = (replaces IS NULL)),
     CONSTRAINT diplomas_offchain_superseded_has_successor CHECK (status <> 'SUPERSEDED' OR replaced_by IS NOT NULL),
     CONSTRAINT diplomas_offchain_committed_has_tx CHECK (status = 'PENDING' OR issued_tx_id IS NOT NULL)
 );
--- backfill rows (D12) go through the normal issue flow, so they also carry issued_tx_id once committed.
+-- ijazah lama yang di-backfill juga lewat alur terbit biasa
 
 CREATE UNIQUE INDEX diplomas_offchain_cert_version_key ON diplomas_offchain (issuer_msp, certificate_number, version);
 CREATE INDEX diplomas_offchain_nim_idx ON diplomas_offchain (nim) WHERE nim IS NOT NULL;
